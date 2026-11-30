@@ -9,6 +9,7 @@
     "typecheck": "pnpm --recursive exec tsc --noEmit",
     "test": "pnpm --filter @sintetizing/wire test",
     "dev:relay": "pnpm --filter @sintetizing/network start",
+    "dev:media": "pnpm --filter @sintetizing/media-worker build && pnpm --filter @sintetizing/media-worker dev",
     "dev:web": "pnpm --filter @sintetizing/web dev"
   },
   "devDependencies": {

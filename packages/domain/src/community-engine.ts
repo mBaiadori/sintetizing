@@ -20,6 +20,8 @@ import {
   readInvitePolicyBlock,
   readInvtEnabledBlock,
   readInvtQuorumPctBlock,
+  readMediaOrphanDaysBlock,
+  readMediaServerUrlBlock,
   readPickTargetBlock,
   readTimestampBlock,
   readUtf8Block,
@@ -190,6 +192,8 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
   const parentCommBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_COMMUNITY_HASH);
   const invtEnabledBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_ENABLED);
   const invtQuorumBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_QUORUM_PCT);
+  const mediaServerBlock = env.doc.blocks.find((b) => b.tag === Tag.MEDIA_SERVER_URL);
+  const mediaOrphanBlock = env.doc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS);
 
   const parsedQuorum = quorumBlock ? readQuorumPctUnsafe(quorumBlock.value) : 51;
 
@@ -206,6 +210,8 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
     parentCommunityHashHex: parentCommBlock ? bytesToHex(parentCommBlock.value) : null,
     invtEnabled: invtEnabledBlock ? readInvtEnabledBlock(invtEnabledBlock) : false,
     invtQuorumPct: invtQuorumBlock ? readInvtQuorumPctBlock(invtQuorumBlock) : null,
+    mediaServerUrl: mediaServerBlock ? readMediaServerUrlBlock(mediaServerBlock) : null,
+    mediaOrphanDays: mediaOrphanBlock ? readMediaOrphanDaysBlock(mediaOrphanBlock) : 15,
     timestampMs: env.timestampMs,
     seq: env.doc.seq,
   };
@@ -1315,6 +1321,8 @@ export async function projectCommunityState(
       parentCommunityHashHex: draft.parentCommunityHashHex,
       invtEnabled: draft.invtEnabled,
       invtQuorumPct: draft.invtQuorumPct,
+      mediaServerUrl: draft.mediaServerUrl,
+      mediaOrphanDays: draft.mediaOrphanDays,
       timestampMs: draft.timestampMs,
       activatedAtMs: activatedAtMap.get(draft.docIdHex) ?? null,
       supportCount: supporterPubs.length,

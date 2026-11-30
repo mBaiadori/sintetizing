@@ -1,4 +1,4 @@
-import type { DocUniverse } from "@sintetizing/wire";
+import type { DocUniverse, MediaMimeType } from "@sintetizing/wire";
 export interface LocalIdentity {
     readonly id: "self";
     readonly displayName: string;
@@ -52,6 +52,13 @@ export type DraftFieldInput = {
     readonly fieldId: string;
     readonly label: string;
     readonly url: string;
+} | {
+    readonly kind: "MEDIA";
+    readonly fieldId: string;
+    readonly label: string;
+    readonly sha256: string;
+    readonly mimeType: MediaMimeType;
+    readonly sizeBytes: number;
 } | {
     readonly kind: "TABLE";
     readonly fieldId: string;

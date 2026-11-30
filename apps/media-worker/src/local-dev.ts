@@ -1,0 +1,217 @@
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname, join, resolve } from "node:path";
+import { handleMediaRequest } from "./handler.js";
+import type {
+  R2Bucket,
+  R2HTTPMetadata,
+  R2ListOptions,
+  R2Object,
+  R2ObjectBody,
+  R2Objects,
+  R2PutOptions,
+} from "./r2-types.js";
+
+const META_SUFFIX = ".__r2meta.json";
+
+interface DiskMeta {
+  readonly httpMetadata?: R2HTTPMetadata | undefined;
+  readonly customMetadata?: Readonly<Record<string, string>> | undefined;
+}
+
+class LocalDiskR2Bucket implements R2Bucket {
+  constructor(private readonly rootDir: string) {}
+
+  private dataPath(key: string): string {
+    const safeRel = key.replace(/^\/+/, "");
+    return resolve(this.rootDir, safeRel);
+  }
+
+  private metaPath(key: string): string {
+    return `${this.dataPath(key)}${META_SUFFIX}`;
+  }
+
+  private async readMeta(key: string): Promise<DiskMeta> {
+    try {
+      const raw = await readFile(this.metaPath(key), "utf8");
+      return JSON.parse(raw) as DiskMeta;
+    } catch {
+      return {};
+    }
+  }
+
+  async head(key: string): Promise<R2Object | null> {
+    try {
+      const st = await stat(this.dataPath(key));
+      const meta = await this.readMeta(key);
+      return {
+        key,
+        size: st.size,
+        etag: `"${key}"`,
+        ...(meta.httpMetadata ? { httpMetadata: meta.httpMetadata } : {}),
+        ...(meta.customMetadata ? { customMetadata: meta.customMetadata } : {}),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async get(key: string): Promise<R2ObjectBody | null> {
+    try {
+      const bytes = new Uint8Array(await readFile(this.dataPath(key)));
+      const meta = await this.readMeta(key);
+      return {
+        key,
+        size: bytes.length,
+        etag: `"${key}"`,
+        ...(meta.httpMetadata ? { httpMetadata: meta.httpMetadata } : {}),
+        ...(meta.customMetadata ? { customMetadata: meta.customMetadata } : {}),
+        body: null,
+        async arrayBuffer(): Promise<ArrayBuffer> {
+          return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        },
+        async text(): Promise<string> {
+          return new TextDecoder().decode(bytes);
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async put(
+    key: string,
+    value: ArrayBuffer | Uint8Array | string,
+    options?: R2PutOptions
+  ): Promise<R2Object> {
+    const filePath = this.dataPath(key);
+    await mkdir(dirname(filePath), { recursive: true });
+    const bytes =
+      typeof value === "string"
+        ? new TextEncoder().encode(value)
+        : value instanceof Uint8Array
+          ? value
+          : new Uint8Array(value);
+    await writeFile(filePath, bytes);
+    const meta: DiskMeta = {
+      ...(options?.httpMetadata ? { httpMetadata: options.httpMetadata } : {}),
+      ...(options?.customMetadata ? { customMetadata: options.customMetadata } : {}),
+    };
+    await writeFile(this.metaPath(key), JSON.stringify(meta), "utf8");
+    return {
+      key,
+      size: bytes.length,
+      etag: `"${key}"`,
+      ...(options?.httpMetadata ? { httpMetadata: options.httpMetadata } : {}),
+      ...(options?.customMetadata ? { customMetadata: options.customMetadata } : {}),
+    };
+  }
+
+  async delete(keys: string | readonly string[]): Promise<void> {
+    const list = typeof keys === "string" ? [keys] : keys;
+    for (const k of list) {
+      await rm(this.dataPath(k), { force: true });
+      await rm(this.metaPath(k), { force: true });
+    }
+  }
+
+  async list(options?: R2ListOptions): Promise<R2Objects> {
+    const prefix = options?.prefix ?? "";
+    const objects: R2Object[] = [];
+    const walk = async (dir: string, relBase: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          await walk(full, rel);
+        } else if (!entry.name.endsWith(META_SUFFIX) && rel.startsWith(prefix)) {
+          const obj = await this.head(rel);
+          if (obj) {
+            objects.push(obj);
+          }
+        }
+      }
+    };
+    await walk(this.rootDir, "");
+    return { objects, truncated: false };
+  }
+}
+
+async function readIncomingBody(req: IncomingMessage): Promise<Uint8Array> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer));
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
+async function toWebRequest(req: IncomingMessage, origin: string): Promise<Request> {
+  const method = req.method ?? "GET";
+  const url = `${origin}${req.url ?? "/"}`;
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (typeof v === "string") {
+      headers.set(k, v);
+    } else if (Array.isArray(v)) {
+      headers.set(k, v.join(", "));
+    }
+  }
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    return new Request(url, { method, headers });
+  }
+  const body = await readIncomingBody(req);
+  return new Request(url, {
+    method,
+    headers,
+    body: new Uint8Array(body).buffer,
+  });
+}
+
+async function writeWebResponse(res: ServerResponse, webRes: Response): Promise<void> {
+  res.statusCode = webRes.status;
+  webRes.headers.forEach((value, key) => {
+    res.setHeader(key, value);
+  });
+  if (!webRes.body) {
+    res.end();
+    return;
+  }
+  const bytes = new Uint8Array(await webRes.arrayBuffer());
+  res.end(bytes);
+}
+
+const port = Number(process.env["PORT"] ?? 8787);
+const host = process.env["HOST"] ?? "127.0.0.1";
+const dataDir = resolve(process.cwd(), process.env["LOCAL_R2_DIR"] ?? ".local-r2");
+const bucket = new LocalDiskR2Bucket(dataDir);
+const origin = `http://${host}:${port}`;
+
+const server = createServer((req, res) => {
+  void (async () => {
+    try {
+      const webReq = await toWebRequest(req, origin);
+      const webRes = await handleMediaRequest(webReq, {
+        MEDIA_BUCKET: bucket,
+        DEFAULT_ORPHAN_DAYS: process.env["DEFAULT_ORPHAN_DAYS"] ?? "15",
+        SERVER_MAX_ORPHAN_DAYS: process.env["SERVER_MAX_ORPHAN_DAYS"] ?? "30",
+        ALLOWED_ORIGINS: process.env["ALLOWED_ORIGINS"] ?? "*",
+        ...(process.env["ADMIN_TOKEN"] ? { ADMIN_TOKEN: process.env["ADMIN_TOKEN"] } : {}),
+      });
+      await writeWebResponse(res, webRes);
+    } catch (err) {
+      res.statusCode = 500;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+    }
+  })();
+});
+
+server.listen(port, host, () => {
+  console.log(`[media-worker] Local R2/Blossom server ouvindo em ${origin} (dados em ${dataDir})`);
+});

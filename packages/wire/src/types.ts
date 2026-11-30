@@ -119,7 +119,17 @@ export const Tag = {
   INVT_UNITS: 40,
   INVT_INVESTOR_PUB: 41,
   INVT_PICK_ACTION: 42,
+  FIELD_MEDIA: 43,
+  MEDIA_SERVER_URL: 44,
+  MEDIA_ORPHAN_DAYS: 45,
 } as const;
+
+export const MEDIA_MIME_MAX_BYTES = {
+  "image/webp": 512_000,
+  "application/pdf": 2_097_152,
+} as const;
+
+export type MediaMimeType = keyof typeof MEDIA_MIME_MAX_BYTES;
 
 export type TagValue = (typeof Tag)[keyof typeof Tag] | number;
 
@@ -145,6 +155,14 @@ export interface StructuredLinkField {
   readonly fieldId: string;
   readonly label: string;
   readonly url: string;
+}
+
+export interface StructuredMediaField {
+  readonly fieldId: string;
+  readonly label: string;
+  readonly sha256: string;
+  readonly mimeType: MediaMimeType;
+  readonly sizeBytes: number;
 }
 
 export interface StructuredTableField {

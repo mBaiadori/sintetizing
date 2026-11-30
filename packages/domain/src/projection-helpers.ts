@@ -3,6 +3,7 @@ import {
   InvitePolicyValue,
   readCurrencyBlock,
   readFieldLinkBlock,
+  readFieldMediaBlock,
   readFieldSubtitleBlock,
   readFieldTableBlock,
   readFieldTextBlock,
@@ -37,6 +38,8 @@ export interface ParsedCmntDraft {
   readonly parentCommunityHashHex: string | null;
   readonly invtEnabled: boolean;
   readonly invtQuorumPct: number | null;
+  readonly mediaServerUrl: string | null;
+  readonly mediaOrphanDays: number;
   readonly timestampMs: number;
   readonly seq: number;
 }
@@ -181,6 +184,9 @@ export function extractProposalFields(doc: BinaryDocument, rawBody: string): Pro
       }
       case Tag.FIELD_LINK:
         fields.push({ kind: "LINK", ...readFieldLinkBlock(block) });
+        break;
+      case Tag.FIELD_MEDIA:
+        fields.push({ kind: "MEDIA", ...readFieldMediaBlock(block) });
         break;
       case Tag.FIELD_TABLE:
         fields.push({ kind: "TABLE", ...readFieldTableBlock(block) });

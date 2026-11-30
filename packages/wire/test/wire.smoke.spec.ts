@@ -18,6 +18,7 @@ import {
   createDraftIdBlock,
   createDraftStatusBlock,
   createFieldLinkBlock,
+  createFieldMediaBlock,
   createFieldSubtitleBlock,
   createFieldTableBlock,
   createFieldTextBlock,
@@ -33,6 +34,8 @@ import {
   createInvtQuorumPctBlock,
   createInvtUnitsBlock,
   createLawArticleBlock,
+  createMediaOrphanDaysBlock,
+  createMediaServerUrlBlock,
   createParentHashBlock,
   createPickTargetBlock,
   createQuorumPctBlock,
@@ -57,6 +60,7 @@ import {
   readDraftIdBlock,
   readDraftStatusBlock,
   readFieldLinkBlock,
+  readFieldMediaBlock,
   readFieldSubtitleBlock,
   readFieldTableBlock,
   readFieldTextBlock,
@@ -70,6 +74,8 @@ import {
   readInvtPickActionBlock,
   readInvtQuorumPctBlock,
   readInvtUnitsBlock,
+  readMediaOrphanDaysBlock,
+  readMediaServerUrlBlock,
   readTimestampBlock,
   Tag,
   unpackAndVerifyDocument,
@@ -890,5 +896,118 @@ describe("Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)", () => {
         alice.priv
       )
     ).rejects.toThrow(/seq = 1/);
+  });
+
+  it("empacota e valida FIELD_MEDIA, MEDIA_SERVER_URL e MEDIA_ORPHAN_DAYS", async () => {
+    const founder = await makeKeyPair();
+    const alice = await makeKeyPair();
+    const communityId = "bairro-sul-media";
+    const nowMs = 1_760_000_400_000;
+    const sampleSha = "a".repeat(64);
+    const samplePdfSha = "0123456789abcdef".repeat(4);
+
+    // 1. .cmnt com configuração opcional de mídia e dias para limpeza de órfãos
+    const cmntBytes = await packDocument(
+      {
+        docType: DocType.CONFIG,
+        authorPub: founder.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(communityId),
+          createConfigKindBlock(ConfigKind.COMMUNITY),
+          createTitleBlock("Bairro Sul"),
+          createBodyBlock("Comunidade com servidor próprio de mídia."),
+          createQuorumPctBlock(51),
+          createMediaServerUrlBlock("https://media.bairrosul.org"),
+          createMediaOrphanDaysBlock(30),
+          createTimestampBlock(nowMs),
+        ],
+      },
+      founder.priv
+    );
+    const cmntDoc = await unpackAndVerifyDocument(cmntBytes);
+    expect(readMediaServerUrlBlock(cmntDoc.blocks.find((b) => b.tag === Tag.MEDIA_SERVER_URL)!)).toBe(
+      "https://media.bairrosul.org"
+    );
+    expect(readMediaOrphanDaysBlock(cmntDoc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS)!)).toBe(30);
+
+    // 2. Proposta .stze referenciando imagem WebP e documento PDF via FIELD_MEDIA
+    const propBytes = await packDocument(
+      {
+        docType: DocType.PROPOSAL,
+        authorPub: alice.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(`${communityId}/portao`),
+          createTitleBlock("Troca do motor do portão"),
+          createFieldMediaBlock({
+            fieldId: "med-foto-1",
+            label: "Foto do portão atual",
+            sha256: sampleSha.toUpperCase(),
+            mimeType: "image/webp",
+            sizeBytes: 145_000,
+          }),
+          createFieldMediaBlock({
+            fieldId: "med-orc-1",
+            label: "Orçamento assinado.pdf",
+            sha256: samplePdfSha,
+            mimeType: "application/pdf",
+            sizeBytes: 1_850_000,
+          }),
+          createTimestampBlock(nowMs + 1000),
+        ],
+      },
+      alice.priv
+    );
+    const propDoc = await unpackAndVerifyDocument(propBytes);
+    const mediaBlocks = propDoc.blocks.filter((b) => b.tag === Tag.FIELD_MEDIA).map(readFieldMediaBlock);
+    expect(mediaBlocks).toEqual([
+      {
+        fieldId: "med-foto-1",
+        label: "Foto do portão atual",
+        sha256: sampleSha,
+        mimeType: "image/webp",
+        sizeBytes: 145_000,
+      },
+      {
+        fieldId: "med-orc-1",
+        label: "Orçamento assinado.pdf",
+        sha256: samplePdfSha,
+        mimeType: "application/pdf",
+        sizeBytes: 1_850_000,
+      },
+    ]);
+
+    // 3. Rejeições de limites estritos
+    expect(() =>
+      createFieldMediaBlock({
+        fieldId: "m1",
+        label: "Foto",
+        sha256: "xyz",
+        mimeType: "image/webp",
+        sizeBytes: 1000,
+      })
+    ).toThrow();
+    expect(() =>
+      createFieldMediaBlock({
+        fieldId: "m2",
+        label: "Foto pesada",
+        sha256: sampleSha,
+        mimeType: "image/webp",
+        sizeBytes: 512_001,
+      })
+    ).toThrow();
+    expect(() =>
+      createFieldMediaBlock({
+        fieldId: "m3",
+        label: "PDF pesado",
+        sha256: samplePdfSha,
+        mimeType: "application/pdf",
+        sizeBytes: 2_097_153,
+      })
+    ).toThrow();
+    expect(() => createMediaOrphanDaysBlock(0)).toThrow();
+    expect(() => createMediaOrphanDaysBlock(366)).toThrow();
+    expect(() => createMediaServerUrlBlock("ftp://invalido.com")).toThrow();
   });
 });

@@ -41,6 +41,7 @@ import {
   createDraftIdBlock,
   createDraftStatusBlock,
   createFieldLinkBlock,
+  createFieldMediaBlock,
   createFieldSubtitleBlock,
   createFieldTableBlock,
   createFieldTextBlock,
@@ -56,6 +57,8 @@ import {
   createInvtQuorumPctBlock,
   createInvtUnitsBlock,
   createLawArticleBlock,
+  createMediaOrphanDaysBlock,
+  createMediaServerUrlBlock,
   createParentHashBlock,
   createPickTargetBlock,
   createQuorumPctBlock,
@@ -80,6 +83,13 @@ import {
 } from "@sintetizing/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GENERAL_CATEGORY_ID } from "../utils/format.js";
+import {
+  notifyMediaServerPin,
+  prepareMediaFileForUpload,
+  resolveMediaServerUrl,
+  uploadPreparedMedia,
+  type UploadedMediaResult,
+} from "../utils/media-client.js";
 import { buildRouteHref } from "../utils/router.js";
 import { generateSeedDataset, SeedScale } from "../utils/seed-generator.js";
 
@@ -91,6 +101,8 @@ export interface CreateCommunityInput {
   readonly invitePolicy: InvitePolicyValue;
   readonly invtEnabled?: boolean | undefined;
   readonly invtQuorumPct?: number | null | undefined;
+  readonly mediaServerUrl?: string | null | undefined;
+  readonly mediaOrphanDays?: number | undefined;
   readonly relays: readonly string[];
 }
 
@@ -102,6 +114,8 @@ export interface ProposeConfigVersionInput {
   readonly invitePolicy: InvitePolicyValue;
   readonly invtEnabled?: boolean | undefined;
   readonly invtQuorumPct?: number | null | undefined;
+  readonly mediaServerUrl?: string | null | undefined;
+  readonly mediaOrphanDays?: number | undefined;
 }
 
 export interface CreateInvestmentInput {
@@ -212,6 +226,17 @@ function buildStructuredFieldBlocks(
             fieldId: field.fieldId,
             label: field.label,
             url: field.url,
+          })
+        );
+        break;
+      case "MEDIA":
+        structuredBlocks.push(
+          createFieldMediaBlock({
+            fieldId: field.fieldId,
+            label: field.label,
+            sha256: field.sha256,
+            mimeType: field.mimeType,
+            sizeBytes: field.sizeBytes,
           })
         );
         break;
@@ -617,6 +642,13 @@ export function useExplorer() {
       const nextProj = await refreshProjection(communityId);
       await refreshWorkshops(communityId, nextProj);
 
+      if (saved.universe === "stze" || saved.universe === "cmnt") {
+        const mediaUrl = resolveMediaServerUrl(nextProj?.activeConfig?.mediaServerUrl);
+        if (mediaUrl) {
+          void notifyMediaServerPin(mediaUrl, rawBytes);
+        }
+      }
+
       const cleanRelays = normalizeRelayList(relays);
       if (cleanRelays.length === 0) {
         return { ...saved, acceptedCount: 0, totalRelays: 0 };
@@ -778,6 +810,14 @@ export function useExplorer() {
                 : []),
             ]
           : [];
+        const mediaBlocks: TLVBlock[] = [
+          ...(input.mediaServerUrl?.trim()
+            ? [createMediaServerUrlBlock(input.mediaServerUrl.trim())]
+            : []),
+          ...(input.mediaOrphanDays !== undefined
+            ? [createMediaOrphanDaysBlock(input.mediaOrphanDays)]
+            : []),
+        ];
 
         const rawBytes = await packDocument(
           {
@@ -793,6 +833,7 @@ export function useExplorer() {
               createInactivityDaysBlock(input.inactivityDays),
               createInvitePolicyBlock(input.invitePolicy),
               ...invtBlocks,
+              ...mediaBlocks,
               createAuthorNameBlock(identity.displayName),
               createTimestampBlock(nowMs),
             ],
@@ -831,6 +872,14 @@ export function useExplorer() {
             ? [createInvtQuorumPctBlock(input.invtQuorumPct)]
             : []),
         ];
+        const mediaBlocks: TLVBlock[] = [
+          ...(input.mediaServerUrl?.trim()
+            ? [createMediaServerUrlBlock(input.mediaServerUrl.trim())]
+            : []),
+          ...(input.mediaOrphanDays !== undefined
+            ? [createMediaOrphanDaysBlock(input.mediaOrphanDays)]
+            : []),
+        ];
 
         const rawBytes = await packDocument(
           {
@@ -847,6 +896,7 @@ export function useExplorer() {
               createInactivityDaysBlock(input.inactivityDays),
               createInvitePolicyBlock(input.invitePolicy),
               ...invtBlocks,
+              ...mediaBlocks,
               createAuthorNameBlock(identity.displayName),
               createTimestampBlock(Date.now()),
             ],
@@ -1824,6 +1874,38 @@ export function useExplorer() {
     [identity, refreshProjection, refreshWorkshops, runAction]
   );
 
+  const uploadCommunityMedia = useCallback(
+    async (
+      file: File
+    ): Promise<UploadedMediaResult & { readonly label: string; readonly originalSizeBytes: number }> => {
+      if (!identity || !selectedCommunity) {
+        throw new Error("Selecione uma comunidade e crie sua identidade antes de enviar mídia.");
+      }
+      const mediaUrl = resolveMediaServerUrl(projection?.activeConfig?.mediaServerUrl);
+      if (!mediaUrl) {
+        throw new Error(
+          "Servidor de mídia não configurado. Informe a URL na aba Arquivos ou nas regras da comunidade (.cmnt)."
+        );
+      }
+      const prepared = await prepareMediaFileForUpload(file);
+      const uploaded = await uploadPreparedMedia({
+        serverUrl: mediaUrl,
+        prepared,
+        ed25519PrivateKey: identity.privateKey,
+        communityId: selectedCommunity.communityId,
+      });
+      if (uploaded.deduplicated) {
+        notifyStatus(`Mídia já existia no servidor — hash #${uploaded.sha256.slice(0, 8)} reutilizado.`);
+      }
+      return {
+        ...uploaded,
+        label: prepared.label,
+        originalSizeBytes: prepared.originalSizeBytes,
+      };
+    },
+    [identity, notifyStatus, projection?.activeConfig?.mediaServerUrl, selectedCommunity]
+  );
+
   const resetAllData = useCallback(
     () =>
       runAction(async () => {
@@ -1895,6 +1977,7 @@ export function useExplorer() {
     listAllStoredPackets,
     listAllChatFiles,
     seedLargeDataset,
+    uploadCommunityMedia,
     resetAllData,
     notifyStatus,
   };

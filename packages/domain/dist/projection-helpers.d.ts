@@ -23,6 +23,8 @@ export interface ParsedCmntDraft {
     readonly parentCommunityHashHex: string | null;
     readonly invtEnabled: boolean;
     readonly invtQuorumPct: number | null;
+    readonly mediaServerUrl: string | null;
+    readonly mediaOrphanDays: number;
     readonly timestampMs: number;
     readonly seq: number;
 }

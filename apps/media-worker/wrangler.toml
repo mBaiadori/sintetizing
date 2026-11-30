@@ -1,0 +1,15 @@
+name = "sintetize-media-worker"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "sintetize-media"
+
+[vars]
+DEFAULT_ORPHAN_DAYS = "15"
+SERVER_MAX_ORPHAN_DAYS = "30"
+ALLOWED_ORIGINS = "*"
+
+[triggers]
+crons = ["0 3 * * *"]

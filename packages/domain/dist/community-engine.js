@@ -1,5 +1,5 @@
 import { bytesToHex } from "@noble/hashes/utils";
-import { calculateDocId, ConfigKind, DeliberationMode, DocType, DraftStatus, getDocumentUniverse, InvitePolicy, readActiveMembersTableBlock, readConfigKindBlock, readCosignaturesBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readInactivityDaysBlock, readInvitePolicyBlock, readInvtEnabledBlock, readInvtQuorumPctBlock, readPickTargetBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, verifyInviteEndorsement, verifyInviteProof, } from "@sintetizing/wire";
+import { calculateDocId, ConfigKind, DeliberationMode, DocType, DraftStatus, getDocumentUniverse, InvitePolicy, readActiveMembersTableBlock, readConfigKindBlock, readCosignaturesBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readInactivityDaysBlock, readInvitePolicyBlock, readInvtEnabledBlock, readInvtQuorumPctBlock, readMediaOrphanDaysBlock, readMediaServerUrlBlock, readPickTargetBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, verifyInviteEndorsement, verifyInviteProof, } from "@sintetizing/wire";
 import { buildInspectedDocument } from "./inspector.js";
 import { collectInvestmentPickRecords, projectInvestmentLedger, } from "./investment-engine.js";
 import { compareChronological, computeQuorumRequired, DAY_MS, extractProposalFields, getActiveMembersSetAt, isNewerSeqOrTime, MAX_CLOCK_SKEW_MS, } from "./projection-helpers.js";
@@ -82,6 +82,8 @@ function parseCmntDraft(env) {
     const parentCommBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_COMMUNITY_HASH);
     const invtEnabledBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_ENABLED);
     const invtQuorumBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_QUORUM_PCT);
+    const mediaServerBlock = env.doc.blocks.find((b) => b.tag === Tag.MEDIA_SERVER_URL);
+    const mediaOrphanBlock = env.doc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS);
     const parsedQuorum = quorumBlock ? readQuorumPctUnsafe(quorumBlock.value) : 51;
     return {
         docIdHex: env.docIdHex,
@@ -96,6 +98,8 @@ function parseCmntDraft(env) {
         parentCommunityHashHex: parentCommBlock ? bytesToHex(parentCommBlock.value) : null,
         invtEnabled: invtEnabledBlock ? readInvtEnabledBlock(invtEnabledBlock) : false,
         invtQuorumPct: invtQuorumBlock ? readInvtQuorumPctBlock(invtQuorumBlock) : null,
+        mediaServerUrl: mediaServerBlock ? readMediaServerUrlBlock(mediaServerBlock) : null,
+        mediaOrphanDays: mediaOrphanBlock ? readMediaOrphanDaysBlock(mediaOrphanBlock) : 15,
         timestampMs: env.timestampMs,
         seq: env.doc.seq,
     };
@@ -988,6 +992,8 @@ export async function projectCommunityState(packets, communityId, nowMs) {
             parentCommunityHashHex: draft.parentCommunityHashHex,
             invtEnabled: draft.invtEnabled,
             invtQuorumPct: draft.invtQuorumPct,
+            mediaServerUrl: draft.mediaServerUrl,
+            mediaOrphanDays: draft.mediaOrphanDays,
             timestampMs: draft.timestampMs,
             activatedAtMs: activatedAtMap.get(draft.docIdHex) ?? null,
             supportCount: supporterPubs.length,

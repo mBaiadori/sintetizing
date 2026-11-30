@@ -18,6 +18,7 @@ export type AppViewMode =
   | "graph"
   | "workspace"
   | "templates"
+  | "files"
   | "investments"
   | "communities"
   | "profile"
@@ -610,6 +611,26 @@ export function NavigationRail({
                     filled={activeView === "templates"}
                   />
                   <span className="tree-channel__title">Modelos</span>
+                </AppLink>
+
+                <AppLink
+                  to={{
+                    kind: "files",
+                    communityId: selectedCommunityId,
+                  }}
+                  onNavigate={onNavigate}
+                  className={
+                    activeView === "files"
+                      ? "sidebar-feed-btn sidebar-feed-btn--active"
+                      : "sidebar-feed-btn"
+                  }
+                  aria-current={activeView === "files" ? "page" : undefined}
+                >
+                  <MaterialIcon
+                    name="folder_open"
+                    filled={activeView === "files"}
+                  />
+                  <span className="tree-channel__title">Arquivos</span>
                 </AppLink>
 
                 {(invtEnabled || activeView === "investments") && (

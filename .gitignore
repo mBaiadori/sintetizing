@@ -13,3 +13,4 @@ packages/wire/coverage/
 simulacao-rede-resultado.json
 teste-carga-resultado.json
 rede-local/
+.local-r2/

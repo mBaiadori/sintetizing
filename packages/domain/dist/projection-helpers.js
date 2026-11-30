@@ -1,4 +1,4 @@
-import { readCurrencyBlock, readFieldLinkBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readLawArticleBlock, Tag, } from "@sintetizing/wire";
+import { readCurrencyBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readLawArticleBlock, Tag, } from "@sintetizing/wire";
 export const DAY_MS = 86_400_000;
 export const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 /**
@@ -100,6 +100,9 @@ export function extractProposalFields(doc, rawBody) {
             }
             case Tag.FIELD_LINK:
                 fields.push({ kind: "LINK", ...readFieldLinkBlock(block) });
+                break;
+            case Tag.FIELD_MEDIA:
+                fields.push({ kind: "MEDIA", ...readFieldMediaBlock(block) });
                 break;
             case Tag.FIELD_TABLE:
                 fields.push({ kind: "TABLE", ...readFieldTableBlock(block) });

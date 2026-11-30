@@ -37,6 +37,11 @@ export const SINTETIZE_CHAT_NOSTR_KIND = 4546;
  */
 export const SINTETIZE_DRAFT_NOSTR_KIND = 30545;
 
+/**
+ * Evento efêmero/assinado de autorização Blossom (BUD-02) para upload de mídia.
+ */
+export const BLOSSOM_UPLOAD_AUTH_KIND = 24242;
+
 const INVITE_PREFIX = "stze-inv:";
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
@@ -338,4 +343,41 @@ export function decodeInviteCode(rawCode: string): InvitePayload {
     relays,
     ...(endorsementBytes ? { endorsementBytes } : {}),
   };
+}
+
+/**
+ * Gera o cabeçalho `Authorization: Nostr <base64>` (Blossom kind 24242)
+ * assinado com a chave derivada da comunidade para autenticar `PUT /upload`.
+ */
+export function createBlossomUploadAuthHeader(
+  ed25519PrivateKey: Uint8Array,
+  communityId: string,
+  sha256Hex: string,
+  nowSec = Math.floor(Date.now() / 1000)
+): string {
+  const cleanCommunityId = communityId.trim();
+  if (!cleanCommunityId || cleanCommunityId.length > 128) {
+    throw new Error("communityId inválido para autorização Blossom.");
+  }
+  const cleanSha = sha256Hex.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(cleanSha)) {
+    throw new Error("sha256Hex inválido para autorização Blossom.");
+  }
+  const nostrSecret = deriveNostrSecretKey(ed25519PrivateKey, cleanCommunityId);
+  const authEvent = finalizeEvent(
+    {
+      kind: BLOSSOM_UPLOAD_AUTH_KIND,
+      created_at: nowSec,
+      tags: [
+        ["t", "upload"],
+        ["x", cleanSha],
+        ["c", cleanCommunityId],
+        ["expiration", String(nowSec + 180)],
+      ],
+      content: "Sintetize media upload",
+    },
+    nostrSecret
+  );
+  const b64 = bytesToBase64(textEncoder.encode(JSON.stringify(authEvent)));
+  return `Nostr ${b64}`;
 }

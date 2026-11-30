@@ -1,5 +1,5 @@
 import { bytesToHex } from "@noble/hashes/utils";
-import { calculateDocId, ConfigKind, DeliberationMode, DraftStatus, getDocTypeName, getDocumentUniverse, InvitePolicy, InvestmentOperation, InvestmentPickAction, parseInviteEndorsement, parseInviteProof, readActiveMembersTableBlock, readConfigKindBlock, readCosignaturesBlock, readCurrencyBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readFieldLinkBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readInactivityDaysBlock, readInvitePolicyBlock, readInvtEnabledBlock, readInvtInvestorPubBlock, readInvtOperationBlock, readInvtPickActionBlock, readInvtQuorumPctBlock, readInvtUnitsBlock, readLawArticleBlock, readPickTargetBlock, readQuorumPctBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, } from "@sintetizing/wire";
+import { calculateDocId, ConfigKind, DeliberationMode, DraftStatus, getDocTypeName, getDocumentUniverse, InvitePolicy, InvestmentOperation, InvestmentPickAction, parseInviteEndorsement, parseInviteProof, readActiveMembersTableBlock, readConfigKindBlock, readCosignaturesBlock, readCurrencyBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readInactivityDaysBlock, readInvitePolicyBlock, readInvtEnabledBlock, readInvtInvestorPubBlock, readInvtOperationBlock, readInvtPickActionBlock, readInvtQuorumPctBlock, readInvtUnitsBlock, readLawArticleBlock, readMediaOrphanDaysBlock, readMediaServerUrlBlock, readPickTargetBlock, readQuorumPctBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, } from "@sintetizing/wire";
 const TAG_NAMES = {
     [Tag.SCOPE]: "SCOPE",
     [Tag.PARENT_HASH]: "PARENT_HASH",
@@ -37,6 +37,9 @@ const TAG_NAMES = {
     [Tag.INVT_UNITS]: "INVT_UNITS",
     [Tag.INVT_INVESTOR_PUB]: "INVT_INVESTOR_PUB",
     [Tag.INVT_PICK_ACTION]: "INVT_PICK_ACTION",
+    [Tag.FIELD_MEDIA]: "FIELD_MEDIA",
+    [Tag.MEDIA_SERVER_URL]: "MEDIA_SERVER_URL",
+    [Tag.MEDIA_ORPHAN_DAYS]: "MEDIA_ORPHAN_DAYS",
 };
 function shortHex(hex) {
     return hex.length > 16 ? `${hex.slice(0, 12)}...${hex.slice(-4)}` : hex;
@@ -191,6 +194,17 @@ function decodeBlockForDisplay(block) {
                 action === InvestmentPickAction.WITHDRAW ? "WITHDRAW (2)" : "SUPPORT (1)";
             break;
         }
+        case Tag.FIELD_MEDIA: {
+            const f = readFieldMediaBlock(block);
+            displayValue = `[${f.fieldId}] ${f.label ? `${f.label} → ` : ""}#${shortHex(f.sha256)} (${f.mimeType}, ${f.sizeBytes} B)`;
+            break;
+        }
+        case Tag.MEDIA_SERVER_URL:
+            displayValue = readMediaServerUrlBlock(block);
+            break;
+        case Tag.MEDIA_ORPHAN_DAYS:
+            displayValue = `${readMediaOrphanDaysBlock(block)} dia(s)`;
+            break;
         default:
             displayValue = `0x${bytesToHex(block.value)}`;
             break;

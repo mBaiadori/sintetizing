@@ -1,0 +1,431 @@
+import * as ed25519 from "@noble/ed25519";
+import { webcrypto } from "node:crypto";
+import { finalizeEvent, generateSecretKey } from "nostr-tools";
+import { describe, expect, it } from "vitest";
+import {
+  ConfigKind,
+  createConfigKindBlock,
+  createFieldMediaBlock,
+  createMediaOrphanDaysBlock,
+  createQuorumPctBlock,
+  createScopeBlock,
+  createTimestampBlock,
+  createTitleBlock,
+  DocType,
+  packDocument,
+} from "@sintetizing/wire";
+import {
+  BLOSSOM_AUTH_KIND,
+  computeSha256Hex,
+  handleMediaRequest,
+  type MediaWorkerEnv,
+  type R2Bucket,
+  type R2ListOptions,
+  type R2Object,
+  type R2ObjectBody,
+  type R2Objects,
+  type R2PutOptions,
+  runOrphanGc,
+} from "../src/index.js";
+
+if (!globalThis.crypto) {
+  Object.defineProperty(globalThis, "crypto", { value: webcrypto });
+}
+
+interface StoredEntry {
+  readonly bytes: Uint8Array;
+  readonly options?: R2PutOptions | undefined;
+}
+
+class MemoryR2Bucket implements R2Bucket {
+  readonly store = new Map<string, StoredEntry>();
+
+  async head(key: string): Promise<R2Object | null> {
+    const entry = this.store.get(key);
+    if (!entry) {
+      return null;
+    }
+    return {
+      key,
+      size: entry.bytes.length,
+      etag: `"${key}"`,
+      ...(entry.options?.httpMetadata ? { httpMetadata: entry.options.httpMetadata } : {}),
+      ...(entry.options?.customMetadata ? { customMetadata: entry.options.customMetadata } : {}),
+    };
+  }
+
+  async get(key: string): Promise<R2ObjectBody | null> {
+    const entry = this.store.get(key);
+    if (!entry) {
+      return null;
+    }
+    const copy = new Uint8Array(entry.bytes);
+    return {
+      key,
+      size: copy.length,
+      etag: `"${key}"`,
+      ...(entry.options?.httpMetadata ? { httpMetadata: entry.options.httpMetadata } : {}),
+      ...(entry.options?.customMetadata ? { customMetadata: entry.options.customMetadata } : {}),
+      body: null,
+      async arrayBuffer(): Promise<ArrayBuffer> {
+        return copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength);
+      },
+      async text(): Promise<string> {
+        return new TextDecoder().decode(copy);
+      },
+    };
+  }
+
+  async put(
+    key: string,
+    value: ArrayBuffer | Uint8Array | string,
+    options?: R2PutOptions
+  ): Promise<R2Object> {
+    const bytes =
+      typeof value === "string"
+        ? new TextEncoder().encode(value)
+        : value instanceof Uint8Array
+          ? new Uint8Array(value)
+          : new Uint8Array(value);
+    this.store.set(key, { bytes, options });
+    return {
+      key,
+      size: bytes.length,
+      etag: `"${key}"`,
+      ...(options?.httpMetadata ? { httpMetadata: options.httpMetadata } : {}),
+      ...(options?.customMetadata ? { customMetadata: options.customMetadata } : {}),
+    };
+  }
+
+  async delete(keys: string | readonly string[]): Promise<void> {
+    const list = typeof keys === "string" ? [keys] : keys;
+    for (const k of list) {
+      this.store.delete(k);
+    }
+  }
+
+  async list(options?: R2ListOptions): Promise<R2Objects> {
+    const prefix = options?.prefix ?? "";
+    const objects: R2Object[] = [];
+    for (const [key, entry] of this.store.entries()) {
+      if (key.startsWith(prefix)) {
+        objects.push({
+          key,
+          size: entry.bytes.length,
+          etag: `"${key}"`,
+          ...(entry.options?.httpMetadata ? { httpMetadata: entry.options.httpMetadata } : {}),
+          ...(entry.options?.customMetadata ? { customMetadata: entry.options.customMetadata } : {}),
+        });
+      }
+    }
+    return { objects, truncated: false };
+  }
+}
+
+function makeFakeWebp(payloadBytes = 64): Uint8Array {
+  const bytes = new Uint8Array(Math.max(16, payloadBytes));
+  // "RIFF" .... "WEBP"
+  bytes[0] = 0x52;
+  bytes[1] = 0x49;
+  bytes[2] = 0x46;
+  bytes[3] = 0x46;
+  bytes[8] = 0x57;
+  bytes[9] = 0x45;
+  bytes[10] = 0x42;
+  bytes[11] = 0x50;
+  bytes[12] = 0x56;
+  return bytes;
+}
+
+function makeFakePdf(text = "%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"): Uint8Array {
+  return new TextEncoder().encode(text);
+}
+
+function makeUploadAuthHeader(
+  sk: Uint8Array,
+  sha256: string,
+  communityId: string,
+  nowMs: number,
+  expiresInSec = 120
+): string {
+  const nowSec = Math.floor(nowMs / 1000);
+  const event = finalizeEvent(
+    {
+      kind: BLOSSOM_AUTH_KIND,
+      created_at: nowSec,
+      tags: [
+        ["t", "upload"],
+        ["x", sha256],
+        ["c", communityId],
+        ["expiration", String(nowSec + expiresInSec)],
+      ],
+      content: "Sintetize media upload",
+    },
+    sk
+  );
+  return `Nostr ${btoa(JSON.stringify(event))}`;
+}
+
+describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
+  it("aceita WebP/PDF válidos, deduplica upload repetido e serve com cache imutável", async () => {
+    const bucket = new MemoryR2Bucket();
+    const env: MediaWorkerEnv = {
+      MEDIA_BUCKET: bucket,
+      ADMIN_TOKEN: "secret-admin-token",
+    };
+    const sk = generateSecretKey();
+    const nowMs = 1_760_000_000_000;
+    const webp = makeFakeWebp(128);
+    const sha = computeSha256Hex(webp);
+
+    const res1 = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, sha, "bairro-sul", nowMs),
+        },
+        body: new Uint8Array(webp),
+      }),
+      env,
+      nowMs
+    );
+    expect(res1.status).toBe(201);
+    const body1 = (await res1.json()) as { sha256: string; deduplicated: boolean; mimeType: string };
+    expect(body1.sha256).toBe(sha);
+    expect(body1.deduplicated).toBe(false);
+    expect(body1.mimeType).toBe("image/webp");
+
+    // Reupload do mesmo hash retorna 200 idempotente sem sobrescrever
+    const res2 = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, sha, "bairro-sul", nowMs),
+        },
+        body: new Uint8Array(webp),
+      }),
+      env,
+      nowMs
+    );
+    expect(res2.status).toBe(200);
+    const body2 = (await res2.json()) as { deduplicated: boolean };
+    expect(body2.deduplicated).toBe(true);
+
+    // HEAD e GET funcionam com Cache-Control imutável
+    const headRes = await handleMediaRequest(
+      new Request(`https://media.sintetize.local/${sha}.webp`, { method: "HEAD" }),
+      env,
+      nowMs
+    );
+    expect(headRes.status).toBe(200);
+    expect(headRes.headers.get("Cache-Control")).toContain("immutable");
+
+    const getRes = await handleMediaRequest(
+      new Request(`https://media.sintetize.local/${sha}`, { method: "GET" }),
+      env,
+      nowMs
+    );
+    expect(getRes.status).toBe(200);
+    expect(new Uint8Array(await getRes.arrayBuffer())).toEqual(webp);
+  });
+
+  it("rejeita magic bytes inválidos, payload acima do teto, token expirado e DELETE de cliente", async () => {
+    const bucket = new MemoryR2Bucket();
+    const env: MediaWorkerEnv = { MEDIA_BUCKET: bucket };
+    const sk = generateSecretKey();
+    const nowMs = 1_760_000_000_000;
+
+    // 1. Magic bytes inválidos (ex: script disfarçado)
+    const evilBytes = new TextEncoder().encode("<script>alert(1)</script>");
+    const evilSha = computeSha256Hex(evilBytes);
+    const badMimeRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, evilSha, "comm-1", nowMs),
+          "Content-Type": "image/webp",
+        },
+        body: new Uint8Array(evilBytes),
+      }),
+      env,
+      nowMs
+    );
+    expect(badMimeRes.status).toBe(415);
+
+    // 2. WebP acima de 500 KB (512_000)
+    const oversizedWebp = makeFakeWebp(512_001);
+    const oversizedSha = computeSha256Hex(oversizedWebp);
+    const oversizedRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, oversizedSha, "comm-1", nowMs),
+        },
+        body: new Uint8Array(oversizedWebp),
+      }),
+      env,
+      nowMs
+    );
+    expect(oversizedRes.status).toBe(413);
+
+    // 3. Token expirado
+    const pdf = makeFakePdf();
+    const pdfSha = computeSha256Hex(pdf);
+    const expiredRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, pdfSha, "comm-1", nowMs, -10),
+        },
+        body: new Uint8Array(pdf),
+      }),
+      env,
+      nowMs
+    );
+    expect(expiredRes.status).toBe(401);
+
+    // 4. DELETE direto de cliente sempre bloqueado (405)
+    const delRes = await handleMediaRequest(
+      new Request(`https://media.sintetize.local/${pdfSha}`, { method: "DELETE" }),
+      env,
+      nowMs
+    );
+    expect(delRes.status).toBe(405);
+  });
+
+  it("fixa arquivos citados em .stze (.pin), expira órfãos respeitando min(.cmnt, teto) e suporta takedown", async () => {
+    const bucket = new MemoryR2Bucket();
+    const env: MediaWorkerEnv = {
+      MEDIA_BUCKET: bucket,
+      DEFAULT_ORPHAN_DAYS: "15",
+      SERVER_MAX_ORPHAN_DAYS: "30",
+      ADMIN_TOKEN: "top-secret-token",
+    };
+    const sk = generateSecretKey();
+    const nowMs = 1_760_000_000_000;
+    const priv = ed25519.utils.randomPrivateKey();
+    const pub = await ed25519.getPublicKeyAsync(priv);
+
+    // Sobe 2 arquivos: um será fixado por proposta .stze e o outro ficará órfão
+    const pinnedWebp = makeFakeWebp(200);
+    const pinnedSha = computeSha256Hex(pinnedWebp);
+    const orphanPdf = makeFakePdf("%PDF-1.7\norphan\n");
+    const orphanSha = computeSha256Hex(orphanPdf);
+
+    await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: { Authorization: makeUploadAuthHeader(sk, pinnedSha, "comm-gc", nowMs) },
+        body: new Uint8Array(pinnedWebp),
+      }),
+      env,
+      nowMs
+    );
+    await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: { Authorization: makeUploadAuthHeader(sk, orphanSha, "comm-gc", nowMs) },
+        body: new Uint8Array(orphanPdf),
+      }),
+      env,
+      nowMs
+    );
+
+    // Publica .cmnt configurando MEDIA_ORPHAN_DAYS = 5 dias
+    const cmntBytes = await packDocument(
+      {
+        docType: DocType.CONFIG,
+        authorPub: pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock("comm-gc"),
+          createConfigKindBlock(ConfigKind.COMMUNITY),
+          createTitleBlock("Comunidade GC"),
+          createQuorumPctBlock(51),
+          createMediaOrphanDaysBlock(5),
+          createTimestampBlock(nowMs),
+        ],
+      },
+      priv
+    );
+    const cmntPinRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/pin", {
+        method: "POST",
+        body: new Uint8Array(cmntBytes),
+      }),
+      env,
+      nowMs + 1000
+    );
+    expect(cmntPinRes.status).toBe(200);
+
+    // Publica proposta .stze citando apenas pinnedSha
+    const propBytes = await packDocument(
+      {
+        docType: DocType.PROPOSAL,
+        authorPub: pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock("comm-gc/reforma"),
+          createTitleBlock("Reforma com foto"),
+          createFieldMediaBlock({
+            fieldId: "foto-1",
+            label: "Fachada",
+            sha256: pinnedSha,
+            mimeType: "image/webp",
+            sizeBytes: pinnedWebp.length,
+          }),
+          createTimestampBlock(nowMs + 2000),
+        ],
+      },
+      priv
+    );
+    const pinRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/pin", {
+        method: "POST",
+        body: new Uint8Array(propBytes),
+      }),
+      env,
+      nowMs + 2000
+    );
+    expect(pinRes.status).toBe(200);
+    expect(((await pinRes.json()) as { pinnedHashes: string[] }).pinnedHashes).toEqual([pinnedSha]);
+
+    // Em +3 dias: nada expira ainda
+    const gcDay3 = await runOrphanGc(env, nowMs + 3 * 86_400_000);
+    expect(gcDay3.deletedExpired).toBe(0);
+
+    // Em +6 dias: orphanPdf expira (5 dias no .cmnt), pinnedWebp permanece intacto
+    const gcDay6 = await runOrphanGc(env, nowMs + 6 * 86_400_000);
+    expect(gcDay6.deletedExpired).toBe(1);
+    expect(await bucket.head(`blobs/${orphanSha}`)).toBeNull();
+    expect(await bucket.head(`blobs/${pinnedSha}`)).not.toBeNull();
+
+    // Takedown administrativo remove e bloqueia reupload
+    const badTokenRes = await handleMediaRequest(
+      new Request(`https://media.sintetize.local/admin/takedown/${pinnedSha}`, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer wrong" },
+      }),
+      env,
+      nowMs + 7 * 86_400_000
+    );
+    expect(badTokenRes.status).toBe(403);
+
+    const takedownRes = await handleMediaRequest(
+      new Request(`https://media.sintetize.local/admin/takedown/${pinnedSha}`, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer top-secret-token" },
+      }),
+      env,
+      nowMs + 7 * 86_400_000
+    );
+    expect(takedownRes.status).toBe(200);
+
+    const goneRes = await handleMediaRequest(
+      new Request(`https://media.sintetize.local/${pinnedSha}`, { method: "GET" }),
+      env,
+      nowMs + 7 * 86_400_000
+    );
+    expect(goneRes.status).toBe(410);
+  });
+});

@@ -34,6 +34,8 @@ function areFieldsEqual(a, b) {
             return b.kind === "VALUE" && a.amountCents === b.amountCents && a.unit === b.unit;
         case "LINK":
             return b.kind === "LINK" && a.url === b.url;
+        case "MEDIA":
+            return b.kind === "MEDIA" && a.sha256 === b.sha256;
         case "ARTICLE":
             return b.kind === "ARTICLE" && a.articleNum === b.articleNum && a.text === b.text;
         case "TABLE":

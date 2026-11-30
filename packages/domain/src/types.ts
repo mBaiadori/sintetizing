@@ -1,4 +1,4 @@
-import type { DocUniverse, InvitePolicyValue } from "@sintetizing/wire";
+import type { DocUniverse, InvitePolicyValue, MediaMimeType } from "@sintetizing/wire";
 
 export interface DecodedBlockView {
   readonly tag: number;
@@ -32,6 +32,14 @@ export type ProposalFieldView =
   | { readonly kind: "TEXT"; readonly fieldId: string; readonly label: string; readonly text: string }
   | { readonly kind: "VALUE"; readonly fieldId: string; readonly label: string; readonly amountCents: number; readonly unit: string }
   | { readonly kind: "LINK"; readonly fieldId: string; readonly label: string; readonly url: string }
+  | {
+      readonly kind: "MEDIA";
+      readonly fieldId: string;
+      readonly label: string;
+      readonly sha256: string;
+      readonly mimeType: MediaMimeType;
+      readonly sizeBytes: number;
+    }
   | { readonly kind: "TABLE"; readonly fieldId: string; readonly label: string; readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "ARTICLE"; readonly fieldId: string; readonly label: string; readonly articleNum: number; readonly text: string };
 
@@ -49,6 +57,8 @@ export interface CommunityConfigVersion {
   readonly parentCommunityHashHex: string | null;
   readonly invtEnabled: boolean;
   readonly invtQuorumPct: number | null;
+  readonly mediaServerUrl: string | null;
+  readonly mediaOrphanDays: number;
   readonly timestampMs: number;
   readonly activatedAtMs: number | null;
   readonly supportCount: number;
@@ -319,4 +329,49 @@ export interface SubjectWorkshopView {
   readonly subjectScope: string;
   readonly messages: readonly ChatMessageView[];
   readonly activeDrafts: readonly SharedDraftView[];
+}
+
+export interface CommunityFileUsageView {
+  readonly sourceKind: "PROPOSAL" | "DRAFT";
+  readonly docIdHex: string;
+  readonly title: string;
+  readonly subjectScope: string;
+  readonly subjectTitle: string;
+  readonly authorPubHex: string;
+  readonly timestampMs: number;
+}
+
+export interface CommunityMediaFileView {
+  readonly sha256: string;
+  readonly mimeType: MediaMimeType;
+  readonly sizeBytes: number;
+  readonly latestLabel: string;
+  readonly labels: readonly string[];
+  readonly usageCount: number;
+  readonly proposalCount: number;
+  readonly draftCount: number;
+  readonly isPinnedInPublishedProposal: boolean;
+  readonly firstSeenMs: number;
+  readonly lastSeenMs: number;
+  readonly usages: readonly CommunityFileUsageView[];
+}
+
+export interface CommunityExternalVideoView {
+  readonly url: string;
+  readonly provider: string;
+  readonly latestLabel: string;
+  readonly labels: readonly string[];
+  readonly usageCount: number;
+  readonly firstSeenMs: number;
+  readonly lastSeenMs: number;
+  readonly usages: readonly CommunityFileUsageView[];
+}
+
+export interface CommunityFilesIndexView {
+  readonly mediaFiles: readonly CommunityMediaFileView[];
+  readonly externalVideos: readonly CommunityExternalVideoView[];
+  readonly totalBytesUnique: number;
+  readonly imageCount: number;
+  readonly documentCount: number;
+  readonly videoCount: number;
 }

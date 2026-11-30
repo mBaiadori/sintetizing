@@ -21,6 +21,7 @@ import {
   readDraftIdBlock,
   readDraftStatusBlock,
   readFieldLinkBlock,
+  readFieldMediaBlock,
   readFieldSubtitleBlock,
   readFieldTableBlock,
   readFieldTextBlock,
@@ -34,6 +35,8 @@ import {
   readInvtQuorumPctBlock,
   readInvtUnitsBlock,
   readLawArticleBlock,
+  readMediaOrphanDaysBlock,
+  readMediaServerUrlBlock,
   readPickTargetBlock,
   readQuorumPctBlock,
   readTimestampBlock,
@@ -81,6 +84,9 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.INVT_UNITS]: "INVT_UNITS",
   [Tag.INVT_INVESTOR_PUB]: "INVT_INVESTOR_PUB",
   [Tag.INVT_PICK_ACTION]: "INVT_PICK_ACTION",
+  [Tag.FIELD_MEDIA]: "FIELD_MEDIA",
+  [Tag.MEDIA_SERVER_URL]: "MEDIA_SERVER_URL",
+  [Tag.MEDIA_ORPHAN_DAYS]: "MEDIA_ORPHAN_DAYS",
 };
 
 function shortHex(hex: string): string {
@@ -266,6 +272,20 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
         action === InvestmentPickAction.WITHDRAW ? "WITHDRAW (2)" : "SUPPORT (1)";
       break;
     }
+
+    case Tag.FIELD_MEDIA: {
+      const f = readFieldMediaBlock(block);
+      displayValue = `[${f.fieldId}] ${f.label ? `${f.label} → ` : ""}#${shortHex(f.sha256)} (${f.mimeType}, ${f.sizeBytes} B)`;
+      break;
+    }
+
+    case Tag.MEDIA_SERVER_URL:
+      displayValue = readMediaServerUrlBlock(block);
+      break;
+
+    case Tag.MEDIA_ORPHAN_DAYS:
+      displayValue = `${readMediaOrphanDaysBlock(block)} dia(s)`;
+      break;
 
     default:
       displayValue = `0x${bytesToHex(block.value)}`;

@@ -70,6 +70,8 @@ export function CommunitiesView({
   );
   const [newCommInvtEnabled, setNewCommInvtEnabled] = useState(false);
   const [newCommInvtQuorum, setNewCommInvtQuorum] = useState("");
+  const [newCommMediaUrl, setNewCommMediaUrl] = useState("");
+  const [newCommMediaOrphanDays, setNewCommMediaOrphanDays] = useState(15);
 
   const [inviteInput, setInviteInput] = useState("");
   const [endorseInput, setEndorseInput] = useState("");
@@ -85,6 +87,8 @@ export function CommunitiesView({
   );
   const [v2InvtEnabled, setV2InvtEnabled] = useState(false);
   const [v2InvtQuorum, setV2InvtQuorum] = useState("");
+  const [v2MediaUrl, setV2MediaUrl] = useState("");
+  const [v2MediaOrphanDays, setV2MediaOrphanDays] = useState(15);
 
   useEffect(() => {
     setRelaysDraft(selectedCommunity ? selectedCommunity.relays.join("\n") : "");
@@ -102,6 +106,8 @@ export function CommunitiesView({
       setV2Policy(active.invitePolicy);
       setV2InvtEnabled(active.invtEnabled);
       setV2InvtQuorum(active.invtQuorumPct !== null ? String(active.invtQuorumPct) : "");
+      setV2MediaUrl(active.mediaServerUrl ?? "");
+      setV2MediaOrphanDays(active.mediaOrphanDays);
     }
   }, [projection?.activeConfig?.docIdHex]);
 
@@ -132,12 +138,16 @@ export function CommunitiesView({
       invitePolicy: newCommPolicy,
       invtEnabled: newCommInvtEnabled,
       invtQuorumPct: newCommInvtEnabled ? parseOptionalQuorum(newCommInvtQuorum) : null,
+      mediaServerUrl: newCommMediaUrl.trim() || null,
+      mediaOrphanDays: newCommMediaOrphanDays,
       relays: getInitialDefaultRelays(),
     });
     setNewCommTitle("");
     setNewCommBody("");
     setNewCommInvtEnabled(false);
     setNewCommInvtQuorum("");
+    setNewCommMediaUrl("");
+    setNewCommMediaOrphanDays(15);
   };
 
   const handleJoinInvite = async (e: FormEvent) => {
@@ -360,6 +370,31 @@ export function CommunitiesView({
                   </div>
                 )}
               </div>
+              <div className="row-2">
+                <div className="field">
+                  <label htmlFor="comm-media-url">Servidor de mídia (opcional, R2/Blossom)</label>
+                  <input
+                    id="comm-media-url"
+                    className="input"
+                    type="url"
+                    placeholder="Padrão da plataforma"
+                    value={newCommMediaUrl}
+                    onChange={(e) => setNewCommMediaUrl(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="comm-media-days">Retenção de rascunhos/órfãos (dias)</label>
+                  <input
+                    id="comm-media-days"
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={newCommMediaOrphanDays}
+                    onChange={(e) => setNewCommMediaOrphanDays(Number(e.target.value))}
+                  />
+                </div>
+              </div>
               <button
                 type="submit"
                 className="btn btn--primary"
@@ -576,6 +611,15 @@ export function CommunitiesView({
                       : "Desabilitado"}
                   </strong>
                 </div>
+                <div className="kv-box">
+                  <span className="md-label-medium">Mídia &amp; Retenção de órfãos</span>
+                  <strong className="md-title-medium gov-tabular">
+                    {projection.activeConfig.mediaOrphanDays} dias
+                    {projection.activeConfig.mediaServerUrl
+                      ? ` · ${projection.activeConfig.mediaServerUrl}`
+                      : " · Padrão da plataforma"}
+                  </strong>
+                </div>
               </div>
 
               <p className="detail-body">{projection.activeConfig.body}</p>
@@ -594,6 +638,8 @@ export function CommunitiesView({
                         invitePolicy: v2Policy,
                         invtEnabled: v2InvtEnabled,
                         invtQuorumPct: v2InvtEnabled ? parseOptionalQuorum(v2InvtQuorum) : null,
+                        mediaServerUrl: v2MediaUrl.trim() || null,
+                        mediaOrphanDays: v2MediaOrphanDays,
                       });
                       setShowProposeV2Form(false);
                     })();
@@ -691,6 +737,31 @@ export function CommunitiesView({
                         />
                       </div>
                     )}
+                  </div>
+                  <div className="row-2">
+                    <div className="field">
+                      <label htmlFor="v2-media-url">Servidor de mídia próprio (opcional)</label>
+                      <input
+                        id="v2-media-url"
+                        className="input"
+                        type="url"
+                        placeholder="Padrão da plataforma"
+                        value={v2MediaUrl}
+                        onChange={(e) => setV2MediaUrl(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="v2-media-days">Retenção de órfãos (dias)</label>
+                      <input
+                        id="v2-media-days"
+                        className="input"
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={v2MediaOrphanDays}
+                        onChange={(e) => setV2MediaOrphanDays(Number(e.target.value))}
+                      />
+                    </div>
                   </div>
                   <button
                     type="submit"

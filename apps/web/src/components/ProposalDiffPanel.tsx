@@ -20,6 +20,8 @@ function describeFieldCompact(field: ProposalFieldView | null): string {
       return formatValueAmount(field.amountCents, field.unit);
     case "LINK":
       return field.url;
+    case "MEDIA":
+      return `${field.label || "Mídia"} (#${field.sha256.slice(0, 8)} · ${field.mimeType})`;
     case "ARTICLE":
       return `Art. ${field.articleNum}: ${field.text}`;
     case "TABLE":

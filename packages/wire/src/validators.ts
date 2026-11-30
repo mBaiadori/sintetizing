@@ -1,3 +1,4 @@
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import { INVITE_ENDORSEMENT_SIZE, INVITE_PROOF_SIZE } from "./invite.js";
 import {
   ActiveMemberSnapshotRow,
@@ -17,7 +18,10 @@ import {
   InvestmentOperationValue,
   InvestmentPickAction,
   InvestmentPickActionValue,
+  MEDIA_MIME_MAX_BYTES,
+  MediaMimeType,
   StructuredLinkField,
+  StructuredMediaField,
   StructuredSubtitleField,
   StructuredTableField,
   StructuredTextField,
@@ -38,6 +42,9 @@ const MAX_FIELD_TEXT_BYTES = 4000;
 const MAX_VALUE_UNIT_BYTES = 16;
 const MIN_LINK_URL_BYTES = 8;
 const MAX_LINK_URL_BYTES = 1024;
+const MAX_MEDIA_MIME_BYTES = 64;
+const MAX_MEDIA_ORPHAN_DAYS = 365;
+const SHA256_BYTES = 32;
 const MAX_TABLE_COLS = 12;
 const MAX_TABLE_ROWS = 200;
 const MAX_TABLE_CELL_BYTES = 500;
@@ -169,17 +176,9 @@ export function validateBlock(block: TLVBlock): void {
       break;
     }
 
-    case Tag.INACTIVITY_DAYS: {
-      assertExactBytes(value, 2, "INACTIVITY_DAYS (18)");
-      const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
-      const days = view.getUint16(0, false);
-      if (days < 1 || days > 3650) {
-        throw new Error(
-          `Tag INACTIVITY_DAYS (18) inválida: valor ${days} fora do intervalo [1..3650].`
-        );
-      }
+    case Tag.INACTIVITY_DAYS:
+      readUint16RangeBlock(block, 1, 3650, "INACTIVITY_DAYS (18)");
       break;
-    }
 
     case Tag.INVITE_POLICY: {
       assertExactBytes(value, 1, "INVITE_POLICY (19)");
@@ -294,6 +293,18 @@ export function validateBlock(block: TLVBlock): void {
 
     case Tag.INVT_PICK_ACTION:
       readInvtPickActionBlock(block);
+      break;
+
+    case Tag.FIELD_MEDIA:
+      readFieldMediaBlock(block);
+      break;
+
+    case Tag.MEDIA_SERVER_URL:
+      readMediaServerUrlBlock(block);
+      break;
+
+    case Tag.MEDIA_ORPHAN_DAYS:
+      readMediaOrphanDaysBlock(block);
       break;
 
     default:
@@ -594,14 +605,39 @@ export function createCategoryHashBlock(hash: Uint8Array): TLVBlock {
   return { tag: Tag.CATEGORY_HASH, value: new Uint8Array(hash) };
 }
 
-export function createInactivityDaysBlock(days: number): TLVBlock {
-  if (!Number.isInteger(days) || days < 1 || days > 3650) {
-    throw new Error(`INACTIVITY_DAYS inválido: ${days}. Esperado inteiro em [1..3650].`);
+function createUint16RangeBlock(
+  tag: number,
+  val: number,
+  min: number,
+  max: number,
+  label: string
+): TLVBlock {
+  if (!Number.isInteger(val) || val < min || val > max) {
+    throw new Error(`${label} inválido: ${val}. Esperado inteiro em [${min}..${max}].`);
   }
   const value = new Uint8Array(2);
   const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
-  view.setUint16(0, days, false);
-  return { tag: Tag.INACTIVITY_DAYS, value };
+  view.setUint16(0, val, false);
+  return { tag, value };
+}
+
+function readUint16RangeBlock(
+  block: TLVBlock,
+  min: number,
+  max: number,
+  label: string
+): number {
+  assertExactBytes(block.value, 2, label);
+  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
+  const val = view.getUint16(0, false);
+  if (val < min || val > max) {
+    throw new Error(`Bloco ${label} corrompido: valor ${val} fora do intervalo [${min}..${max}].`);
+  }
+  return val;
+}
+
+export function createInactivityDaysBlock(days: number): TLVBlock {
+  return createUint16RangeBlock(Tag.INACTIVITY_DAYS, days, 1, 3650, "INACTIVITY_DAYS");
 }
 
 export function createInvitePolicyBlock(policy: InvitePolicyValue): TLVBlock {
@@ -780,13 +816,40 @@ function decodeFieldHeader(
   };
 }
 
-function assertValidLinkUrl(url: string): void {
+function assertValidHttpUrl(url: string, label: string): void {
   if (!url.startsWith("https://") && !url.startsWith("http://")) {
-    throw new Error("URL do bloco FIELD_LINK deve iniciar com http:// ou https://.");
+    throw new Error(`URL do bloco ${label} deve iniciar com http:// ou https://.`);
   }
   if (/[\s\x00-\x1f\x7f]/.test(url)) {
-    throw new Error("URL do bloco FIELD_LINK não pode conter espaços ou caracteres de controle.");
+    throw new Error(`URL do bloco ${label} não pode conter espaços ou caracteres de controle.`);
   }
+}
+
+function encodeHttpUrlBytes(url: string, label: string): Uint8Array {
+  const cleanUrl = url.trim();
+  assertValidHttpUrl(cleanUrl, label);
+  const urlBytes = textEncoder.encode(cleanUrl);
+  if (urlBytes.length < MIN_LINK_URL_BYTES || urlBytes.length > MAX_LINK_URL_BYTES) {
+    throw new Error(
+      `${label} inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`
+    );
+  }
+  return urlBytes;
+}
+
+function decodeHttpUrlBytes(urlBytes: Uint8Array, label: string): string {
+  if (urlBytes.length < MIN_LINK_URL_BYTES || urlBytes.length > MAX_LINK_URL_BYTES) {
+    throw new Error(
+      `Bloco ${label} inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`
+    );
+  }
+  const url = decodeStrictUtf8(urlBytes, label);
+  assertValidHttpUrl(url, label);
+  return url;
+}
+
+function isAllowedMediaMime(mime: string): mime is MediaMimeType {
+  return Object.prototype.hasOwnProperty.call(MEDIA_MIME_MAX_BYTES, mime);
 }
 
 export function createDeliberationModeBlock(mode: DeliberationModeValue): TLVBlock {
@@ -861,18 +924,53 @@ export function createFieldLinkBlock(field: StructuredLinkField): TLVBlock {
     MAX_FIELD_LABEL_BYTES,
     "FIELD_LINK (28)"
   );
-  const cleanUrl = field.url.trim();
-  assertValidLinkUrl(cleanUrl);
-  const urlBytes = textEncoder.encode(cleanUrl);
-  if (urlBytes.length < MIN_LINK_URL_BYTES || urlBytes.length > MAX_LINK_URL_BYTES) {
-    throw new Error(
-      `FIELD_LINK (28) inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`
-    );
-  }
+  const urlBytes = encodeHttpUrlBytes(field.url, "FIELD_LINK (28)");
   const value = new Uint8Array(header.length + urlBytes.length);
   value.set(header, 0);
   value.set(urlBytes, header.length);
   return { tag: Tag.FIELD_LINK, value };
+}
+
+export function createFieldMediaBlock(field: StructuredMediaField): TLVBlock {
+  const header = encodeFieldHeader(
+    field.fieldId,
+    field.label,
+    0,
+    MAX_FIELD_LABEL_BYTES,
+    "FIELD_MEDIA (43)"
+  );
+  const cleanSha = field.sha256.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(cleanSha)) {
+    throw new Error("FIELD_MEDIA (43) inválido: sha256 deve conter exatamente 64 caracteres hexadecimais.");
+  }
+  const cleanMime = field.mimeType.trim().toLowerCase();
+  if (!isAllowedMediaMime(cleanMime)) {
+    throw new Error(`FIELD_MEDIA (43) inválido: MIME "${field.mimeType}" não permitido.`);
+  }
+  const maxBytes = MEDIA_MIME_MAX_BYTES[cleanMime];
+  if (!Number.isSafeInteger(field.sizeBytes) || field.sizeBytes < 1 || field.sizeBytes > maxBytes) {
+    throw new Error(
+      `FIELD_MEDIA (43) inválido: sizeBytes (${field.sizeBytes}) fora de [1..${maxBytes}] para ${cleanMime}.`
+    );
+  }
+  const mimeBytes = textEncoder.encode(cleanMime);
+  if (mimeBytes.length < 1 || mimeBytes.length > MAX_MEDIA_MIME_BYTES) {
+    throw new Error(`FIELD_MEDIA (43) inválido: MIME excede ${MAX_MEDIA_MIME_BYTES} bytes.`);
+  }
+  const shaBytes = hexToBytes(cleanSha);
+  const value = new Uint8Array(header.length + SHA256_BYTES + 4 + 1 + mimeBytes.length);
+  const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
+  let offset = 0;
+  value.set(header, offset);
+  offset += header.length;
+  value.set(shaBytes, offset);
+  offset += SHA256_BYTES;
+  view.setUint32(offset, field.sizeBytes, false);
+  offset += 4;
+  value[offset] = mimeBytes.length;
+  offset += 1;
+  value.set(mimeBytes, offset);
+  return { tag: Tag.FIELD_MEDIA, value };
 }
 
 export function createFieldTableBlock(field: StructuredTableField): TLVBlock {
@@ -1020,13 +1118,7 @@ export function readConfigKindBlock(block: TLVBlock): ConfigKindValue {
 }
 
 export function readInactivityDaysBlock(block: TLVBlock): number {
-  assertExactBytes(block.value, 2, "INACTIVITY_DAYS (18)");
-  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
-  const days = view.getUint16(0, false);
-  if (days < 1 || days > 3650) {
-    throw new Error(`Bloco INACTIVITY_DAYS corrompido: valor ${days} fora do intervalo [1..3650].`);
-  }
-  return days;
+  return readUint16RangeBlock(block, 1, 3650, "INACTIVITY_DAYS (18)");
 }
 
 export function readInvitePolicyBlock(block: TLVBlock): InvitePolicyValue {
@@ -1144,15 +1236,47 @@ export function readFieldLinkBlock(block: TLVBlock): StructuredLinkField {
     0,
     MAX_FIELD_LABEL_BYTES
   );
-  const urlBytes = block.value.subarray(payloadOffset);
-  if (urlBytes.length < MIN_LINK_URL_BYTES || urlBytes.length > MAX_LINK_URL_BYTES) {
+  const url = decodeHttpUrlBytes(block.value.subarray(payloadOffset), "FIELD_LINK (28)");
+  return { fieldId, label, url };
+}
+
+export function readFieldMediaBlock(block: TLVBlock): StructuredMediaField {
+  const { fieldId, label, payloadOffset } = decodeFieldHeader(
+    block.value,
+    "FIELD_MEDIA (43)",
+    0,
+    MAX_FIELD_LABEL_BYTES
+  );
+  const minTail = SHA256_BYTES + 4 + 1 + 1;
+  if (block.value.length < payloadOffset + minTail) {
+    throw new Error("Bloco FIELD_MEDIA (43) truncado.");
+  }
+  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
+  let offset = payloadOffset;
+  const sha256 = bytesToHex(block.value.subarray(offset, offset + SHA256_BYTES));
+  offset += SHA256_BYTES;
+  const sizeBytes = view.getUint32(offset, false);
+  offset += 4;
+  const mimeLen = block.value[offset]!;
+  offset += 1;
+  if (
+    mimeLen < 1 ||
+    mimeLen > MAX_MEDIA_MIME_BYTES ||
+    offset + mimeLen !== block.value.length
+  ) {
+    throw new Error("Bloco FIELD_MEDIA (43) corrompido: tamanho de MIME inválido.");
+  }
+  const mimeRaw = decodeStrictUtf8(block.value.subarray(offset), "FIELD_MEDIA (43)");
+  if (!isAllowedMediaMime(mimeRaw)) {
+    throw new Error(`Bloco FIELD_MEDIA (43) inválido: MIME "${mimeRaw}" não permitido.`);
+  }
+  const maxBytes = MEDIA_MIME_MAX_BYTES[mimeRaw];
+  if (sizeBytes < 1 || sizeBytes > maxBytes) {
     throw new Error(
-      `Bloco FIELD_LINK (28) inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`
+      `Bloco FIELD_MEDIA (43) inválido: sizeBytes (${sizeBytes}) fora de [1..${maxBytes}] para ${mimeRaw}.`
     );
   }
-  const url = decodeStrictUtf8(urlBytes, "FIELD_LINK (28)");
-  assertValidLinkUrl(url);
-  return { fieldId, label, url };
+  return { fieldId, label, sha256, mimeType: mimeRaw, sizeBytes };
 }
 
 export function readFieldTableBlock(block: TLVBlock): StructuredTableField {
@@ -1352,4 +1476,27 @@ export function readInvtPickActionBlock(block: TLVBlock): InvestmentPickActionVa
     throw new Error(`Bloco INVT_PICK_ACTION (42) corrompido: ação ${action} inválida.`);
   }
   return action;
+}
+
+export function createMediaServerUrlBlock(url: string): TLVBlock {
+  const value = encodeHttpUrlBytes(url, "MEDIA_SERVER_URL (44)");
+  return { tag: Tag.MEDIA_SERVER_URL, value };
+}
+
+export function readMediaServerUrlBlock(block: TLVBlock): string {
+  return decodeHttpUrlBytes(block.value, "MEDIA_SERVER_URL (44)");
+}
+
+export function createMediaOrphanDaysBlock(days: number): TLVBlock {
+  return createUint16RangeBlock(
+    Tag.MEDIA_ORPHAN_DAYS,
+    days,
+    1,
+    MAX_MEDIA_ORPHAN_DAYS,
+    "MEDIA_ORPHAN_DAYS (45)"
+  );
+}
+
+export function readMediaOrphanDaysBlock(block: TLVBlock): number {
+  return readUint16RangeBlock(block, 1, MAX_MEDIA_ORPHAN_DAYS, "MEDIA_ORPHAN_DAYS (45)");
 }

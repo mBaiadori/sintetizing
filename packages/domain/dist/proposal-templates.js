@@ -265,6 +265,8 @@ export function instantiateTemplateFields(fields, clearExamples = false) {
                     ...field,
                     url: clearExamples && isExampleString(field.url) ? "https://" : field.url,
                 };
+            case "MEDIA":
+                return { ...field };
             case "ARTICLE":
                 return {
                     ...field,
@@ -309,6 +311,8 @@ export function convertProposalFieldsToTemplateExamples(fields) {
                     ...field,
                     url: "https://exemplo.com/documento-referencia",
                 };
+            case "MEDIA":
+                return { ...field };
             case "ARTICLE":
                 return {
                     ...field,

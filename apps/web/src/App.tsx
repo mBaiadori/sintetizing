@@ -1,5 +1,6 @@
 import {
   BUILTIN_TEMPLATE_CATEGORIES,
+  projectCommunityFiles,
   type ProposalFieldView,
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
@@ -8,6 +9,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { AppLink } from "./components/AppLink.js";
 import { CommunitiesTab, CommunitiesView } from "./components/CommunitiesView.js";
 import { CommunityFeedView } from "./components/CommunityFeedView.js";
+import { CommunityFilesView } from "./components/CommunityFilesView.js";
 import { CommunityGraphView } from "./components/CommunityGraphView.js";
 import { CommunityTemplatesView } from "./components/CommunityTemplatesView.js";
 import { InvestmentsView } from "./components/InvestmentsView.js";
@@ -19,6 +21,8 @@ import { WorkspaceColumns } from "./components/WorkspaceColumns.js";
 import { NavigateOptions, useAppRouter } from "./hooks/useAppRouter.js";
 import { buildProposalShareUrl, useExplorer } from "./hooks/useExplorer.js";
 import { GENERAL_CATEGORY_ID } from "./utils/format.js";
+import { resolveMediaServerUrl } from "./utils/media-client.js";
+import { MediaRuntimeProvider } from "./utils/media-context.js";
 import {
   AppRoute,
   graphFocusToRoute,
@@ -174,8 +178,10 @@ export function App() {
         ? "workspace"
         : route.kind === "templates"
           ? "templates"
-          : route.kind === "investments"
-            ? "investments"
+          : route.kind === "files"
+            ? "files"
+            : route.kind === "investments"
+              ? "investments"
             : route.kind === "community-settings" || route.kind === "add-community"
             ? "communities"
             : route.kind === "profile"
@@ -233,6 +239,9 @@ export function App() {
       case "templates":
         document.title = `Modelos${commSuffix} — Sintetize`;
         break;
+      case "files":
+        document.title = `Arquivos${commSuffix} — Sintetize`;
+        break;
       default:
         document.title = communityTitle
           ? `Home${commSuffix} — Sintetize`
@@ -274,6 +283,19 @@ export function App() {
     }
     return scopes;
   }, [explorer.workshopsByScope]);
+
+  const mediaRuntimeValue = useMemo(() => {
+    const mediaServerUrl = resolveMediaServerUrl(projection?.activeConfig?.mediaServerUrl);
+    const filesIndex = projectCommunityFiles(projection, explorer.workshopsByScope, {
+      includeDrafts: true,
+    });
+    return {
+      mediaServerUrl,
+      communityMediaFiles: filesIndex.mediaFiles,
+      onUploadMedia: explorer.uploadCommunityMedia,
+      onNotifyStatus: explorer.notifyStatus,
+    };
+  }, [explorer.notifyStatus, explorer.uploadCommunityMedia, explorer.workshopsByScope, projection]);
 
   if (explorer.loading) {
     return (
@@ -554,7 +576,7 @@ export function App() {
     }
   };
 
-  const handleJumpToProposalFromProfile = (scope: string, targetHashHex: string) => {
+  const jumpToWorkspaceScope = (scope: string, proposalId: string | null) => {
     if (!explorer.selectedCommunityId) {
       return;
     }
@@ -568,13 +590,18 @@ export function App() {
       communityId: explorer.selectedCommunityId,
       categoryId,
       subjectScope: scope,
-      proposalId: targetHashHex,
+      proposalId,
       newSubject: false,
     });
   };
 
+  const handleJumpToProposalFromProfile = (scope: string, targetHashHex: string) => {
+    jumpToWorkspaceScope(scope, targetHashHex);
+  };
+
   return (
-    <div className="explorer-shell">
+    <MediaRuntimeProvider value={mediaRuntimeValue}>
+      <div className="explorer-shell">
       <div className="app-shell">
         <NavigationRail
           activeView={activeView}
@@ -791,6 +818,7 @@ export function App() {
             activeView === "graph" ||
             activeView === "workspace" ||
             activeView === "templates" ||
+            activeView === "files" ||
             activeView === "investments") &&
             (!explorer.selectedCommunity || routeCommunityMissing) && (
               <div className="subview-frame">
@@ -957,6 +985,23 @@ export function App() {
                     newSubject: false,
                   });
                 }}
+              />
+            )}
+
+          {activeView === "files" &&
+            explorer.selectedCommunity &&
+            !routeCommunityMissing && (
+              <CommunityFilesView
+                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+                projection={projection}
+                workshopsByScope={explorer.workshopsByScope}
+                sidebarCollapsed={sidebarCollapsed}
+                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                onOpenProposal={(scope, proposalDocIdHex) =>
+                  jumpToWorkspaceScope(scope, proposalDocIdHex)
+                }
+                onOpenSubject={(scope) => jumpToWorkspaceScope(scope, null)}
+                onNotifyStatus={explorer.notifyStatus}
               />
             )}
 
@@ -1208,5 +1253,6 @@ export function App() {
         </div>
       )}
     </div>
+    </MediaRuntimeProvider>
   );
 }

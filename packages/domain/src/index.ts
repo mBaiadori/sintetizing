@@ -4,3 +4,4 @@ export * from "./community-engine.js";
 export * from "./investment-engine.js";
 export * from "./proposal-diff.js";
 export * from "./proposal-templates.js";
+export * from "./media-index.js";

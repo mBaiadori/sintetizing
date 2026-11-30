@@ -1,15 +1,18 @@
-import type {
-  DeliberationModeKind,
-  ProposalFieldView,
+import {
+  type DeliberationModeKind,
+  detectExternalVideoProvider,
+  type ProposalFieldView,
 } from "@sintetizing/domain";
 import type { ProposalDraftRecord } from "@sintetizing/storage";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SaveDraftInput } from "../hooks/useExplorer.js";
 import {
   formatDateMs,
   formatDeadlineShort,
   formatValueAmount,
 } from "../utils/format.js";
+import { fetchVerifiedMediaBytes } from "../utils/media-client.js";
+import { useMediaRuntime } from "../utils/media-context.js";
 import { MaterialIcon } from "./MaterialIcon.js";
 
 function makeFieldId(prefix: string): string {
@@ -43,6 +46,15 @@ export function createDefaultField(kind: ProposalFieldView["kind"]): ProposalFie
         fieldId: makeFieldId("lnk"),
         label: "Referência",
         url: "https://",
+      };
+    case "MEDIA":
+      return {
+        kind: "MEDIA",
+        fieldId: makeFieldId("med"),
+        label: "Arquivo anexo",
+        sha256: "",
+        mimeType: "image/webp",
+        sizeBytes: 0,
       };
     case "TABLE":
       return {
@@ -102,6 +114,291 @@ export function localInputToUnixSeconds(value: string): number | undefined {
   return Math.floor(ms / 1000);
 }
 
+function ProposalMediaFieldView({
+  field,
+}: {
+  readonly field: Extract<ProposalFieldView, { readonly kind: "MEDIA" }>;
+}) {
+  const { mediaServerUrl } = useMediaRuntime();
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    setPreviewUrl(null);
+    setError(null);
+
+    if (field.mimeType !== "image/webp" || !mediaServerUrl) {
+      return;
+    }
+
+    void fetchVerifiedMediaBytes(mediaServerUrl, field.sha256)
+      .then((bytes) => {
+        if (!active) {
+          return;
+        }
+        const blob = new Blob([new Uint8Array(bytes).buffer], { type: field.mimeType });
+        objectUrl = URL.createObjectURL(blob);
+        setPreviewUrl(objectUrl);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Imagem indisponível");
+        }
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [field.mimeType, field.sha256, mediaServerUrl]);
+
+  const handleDownload = async () => {
+    if (!mediaServerUrl) {
+      setError("Servidor de mídia não configurado.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const bytes = await fetchVerifiedMediaBytes(mediaServerUrl, field.sha256);
+      const blob = new Blob([new Uint8Array(bytes).buffer], { type: field.mimeType });
+      const url = URL.createObjectURL(blob);
+      const ext = field.mimeType === "application/pdf" ? "pdf" : "webp";
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${(field.label || "arquivo").replace(/[^\w.-]+/g, "_")}.${ext}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Falha ao baixar arquivo.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="proposal-field-card stack-sm">
+      <div className="proposal-field-link">
+        <MaterialIcon name={field.mimeType === "application/pdf" ? "picture_as_pdf" : "image"} />
+        <div className="proposal-field-link__main">
+          <span className="proposal-field-link__label">
+            {field.label || "Arquivo"}
+          </span>
+          <span className="proposal-field-link__url gov-tabular">
+            #{field.sha256.slice(0, 12)} · {field.mimeType} · {Math.max(1, Math.round(field.sizeBytes / 1024))} KB
+          </span>
+        </div>
+        {mediaServerUrl && (
+          <button
+            type="button"
+            className="btn btn--outlined btn--sm"
+            disabled={busy}
+            onClick={() => void handleDownload()}
+            title="Baixar e conferir SHA-256"
+          >
+            <MaterialIcon name="download" />
+            <span>{busy ? "..." : "Baixar"}</span>
+          </button>
+        )}
+      </div>
+
+      {previewUrl && (
+        <img
+          src={previewUrl}
+          alt={field.label || "Imagem anexada"}
+          style={{
+            maxWidth: "100%",
+            maxHeight: 280,
+            borderRadius: 8,
+            objectFit: "contain",
+            border: "1px solid var(--outline-variant)",
+          }}
+        />
+      )}
+
+      {error && (
+        <span className="md-label-medium" style={{ color: "var(--error)" }}>
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ProposalMediaFieldEditor({
+  field,
+  onChange,
+}: {
+  readonly field: Extract<ProposalFieldView, { readonly kind: "MEDIA" }>;
+  readonly onChange: (next: Extract<ProposalFieldView, { readonly kind: "MEDIA" }>) => void;
+}) {
+  const { communityMediaFiles, mediaServerUrl, onUploadMedia } = useMediaRuntime();
+  const [uploading, setUploading] = useState(false);
+  const [uploadInfo, setUploadInfo] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    setPreviewUrl(null);
+    if (field.mimeType !== "image/webp" || !field.sha256 || !mediaServerUrl) {
+      return;
+    }
+    void fetchVerifiedMediaBytes(mediaServerUrl, field.sha256)
+      .then((bytes) => {
+        if (!active) {
+          return;
+        }
+        const blob = new Blob([new Uint8Array(bytes).buffer], { type: field.mimeType });
+        objectUrl = URL.createObjectURL(blob);
+        setPreviewUrl(objectUrl);
+      })
+      .catch(() => {
+        // Preview opcional no editor
+      });
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [field.mimeType, field.sha256, mediaServerUrl]);
+
+  const handleFileChange = async (file: File | null) => {
+    if (!file || !onUploadMedia) {
+      return;
+    }
+    setUploading(true);
+    setUploadError(null);
+    setUploadInfo(null);
+    try {
+      const result = await onUploadMedia(file);
+      const origKb = Math.max(1, Math.round(result.originalSizeBytes / 1024));
+      const finalKb = Math.max(1, Math.round(result.sizeBytes / 1024));
+      onChange({
+        ...field,
+        label: field.label.trim() === "Arquivo anexo" || !field.label.trim() ? result.label : field.label,
+        sha256: result.sha256,
+        mimeType: result.mimeType,
+        sizeBytes: result.sizeBytes,
+      });
+      setUploadInfo(
+        result.deduplicated
+          ? `Deduplicado (${finalKb} KB) · #${result.sha256.slice(0, 10)}`
+          : `${origKb} KB → ${finalKb} KB (${result.mimeType}) · #${result.sha256.slice(0, 10)}`
+      );
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : "Erro ao enviar mídia.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="stack-sm">
+      <div className="row-2">
+        <input
+          className="input"
+          value={field.label}
+          onChange={(e) => onChange({ ...field, label: e.target.value })}
+          placeholder="Legenda / nome do arquivo"
+        />
+        <label
+          className="btn btn--primary btn--sm"
+          style={{ cursor: uploading ? "wait" : "pointer", justifyContent: "center" }}
+        >
+          <MaterialIcon name="upload_file" />
+          <span>
+            {uploading
+              ? "Comprimindo e enviando..."
+              : mediaServerUrl
+                ? "Selecionar imagem ou PDF"
+                : "Servidor de mídia não configurado"}
+          </span>
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp,application/pdf"
+            disabled={uploading || !onUploadMedia}
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              void handleFileChange(file);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </div>
+
+      {previewUrl && (
+        <img
+          src={previewUrl}
+          alt={field.label || "Prévia da imagem"}
+          style={{
+            maxWidth: "100%",
+            maxHeight: 180,
+            borderRadius: 8,
+            objectFit: "contain",
+            border: "1px solid var(--outline-variant)",
+          }}
+        />
+      )}
+
+      {communityMediaFiles.length > 0 && (
+        <select
+          className="select"
+          value={communityMediaFiles.some((f) => f.sha256 === field.sha256) ? field.sha256 : ""}
+          onChange={(e) => {
+            const picked = communityMediaFiles.find((f) => f.sha256 === e.target.value);
+            if (!picked) {
+              return;
+            }
+            onChange({
+              ...field,
+              label: picked.latestLabel,
+              sha256: picked.sha256,
+              mimeType: picked.mimeType,
+              sizeBytes: picked.sizeBytes,
+            });
+            setUploadInfo(`Reutilizado da comunidade (#${picked.sha256.slice(0, 10)})`);
+            setUploadError(null);
+          }}
+        >
+          <option value="">Ou reutilize um arquivo já enviado na comunidade...</option>
+          {communityMediaFiles.map((f) => (
+            <option key={f.sha256} value={f.sha256}>
+              {f.latestLabel} (#{f.sha256.slice(0, 8)} · {Math.max(1, Math.round(f.sizeBytes / 1024))} KB · {f.mimeType})
+            </option>
+          ))}
+        </select>
+      )}
+
+      {field.sha256 && (
+        <span className="md-label-medium gov-tabular">
+          SHA-256: {field.sha256} ({field.mimeType} · {Math.max(1, Math.round(field.sizeBytes / 1024))} KB)
+        </span>
+      )}
+      {uploadInfo && (
+        <span className="md-label-medium" style={{ color: "var(--primary)" }}>
+          {uploadInfo}
+        </span>
+      )}
+      {uploadError && (
+        <span className="md-label-medium" style={{ color: "var(--error)" }}>
+          {uploadError}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function ProposalFieldsRenderer({
   fields,
 }: {
@@ -141,13 +438,15 @@ export function ProposalFieldsRenderer({
                 </strong>
               </div>
             );
-          case "LINK":
+          case "LINK": {
+            const videoProvider = detectExternalVideoProvider(field.url);
             return (
               <div key={field.fieldId} className="proposal-field-link">
-                <MaterialIcon name="link" />
+                <MaterialIcon name={videoProvider ? "smart_display" : "link"} />
                 <div className="proposal-field-link__main">
                   <span className="proposal-field-link__label">
-                    {field.label || "Link externo"}
+                    {field.label || (videoProvider ? `Vídeo (${videoProvider})` : "Link externo")}
+                    {videoProvider ? ` · Vídeo externo (${videoProvider})` : ""}
                   </span>
                   <a
                     href={field.url}
@@ -160,6 +459,9 @@ export function ProposalFieldsRenderer({
                 </div>
               </div>
             );
+          }
+          case "MEDIA":
+            return <ProposalMediaFieldView key={field.fieldId} field={field} />;
           case "TABLE":
             return (
               <section key={field.fieldId} className="proposal-field-card">
@@ -328,6 +630,11 @@ export function ProposalDocumentComposer({
         const cleanUrl = f.url.trim();
         if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
           return `O link "${f.label || cleanUrl}" deve iniciar com http:// ou https://.`;
+        }
+      }
+      if (f.kind === "MEDIA") {
+        if (!/^[0-9a-f]{64}$/i.test(f.sha256.trim()) || f.sizeBytes < 1) {
+          return `O anexo "${f.label || "Mídia"}" precisa de um hash SHA-256 válido.`;
         }
       }
       if (f.kind === "ARTICLE" && (!f.text.trim() || f.articleNum < 1)) {
@@ -573,7 +880,16 @@ export function ProposalDocumentComposer({
             className="btn btn--outlined btn--sm"
             onClick={() => addField("LINK")}
           >
-            + Link
+            <MaterialIcon name="smart_display" />
+            <span>Link / Vídeo</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn--outlined btn--sm"
+            onClick={() => addField("MEDIA")}
+          >
+            <MaterialIcon name="image" />
+            <span>Imagem / PDF</span>
           </button>
           <button
             type="button"
@@ -717,6 +1033,13 @@ export function ProposalDocumentComposer({
                   placeholder="https://..."
                 />
               </div>
+            )}
+
+            {field.kind === "MEDIA" && (
+              <ProposalMediaFieldEditor
+                field={field}
+                onChange={(next) => updateFieldAt(idx, next)}
+              />
             )}
 
             {field.kind === "ARTICLE" && (

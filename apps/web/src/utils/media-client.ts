@@ -1,0 +1,373 @@
+import { sha256 } from "@noble/hashes/sha256";
+import { bytesToHex } from "@noble/hashes/utils";
+import { createBlossomUploadAuthHeader } from "@sintetizing/network";
+import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from "@sintetizing/wire";
+
+export const IMAGE_MAX_SIDE_PX = 1280;
+export const IMAGE_WEBP_QUALITIES = [0.7, 0.58, 0.45] as const;
+const MEDIA_CACHE_NAME = "sintetize-media-v1";
+const MEDIA_OVERRIDE_STORAGE_KEY = "sintetize:media-server-url";
+
+export interface PreparedMediaFile {
+  readonly bytes: Uint8Array;
+  readonly sha256: string;
+  readonly mimeType: MediaMimeType;
+  readonly sizeBytes: number;
+  readonly originalSizeBytes: number;
+  readonly label: string;
+}
+
+export interface UploadedMediaResult {
+  readonly sha256: string;
+  readonly mimeType: MediaMimeType;
+  readonly sizeBytes: number;
+  readonly deduplicated: boolean;
+}
+
+export function getMediaServerOverride(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
+  return window.localStorage.getItem(MEDIA_OVERRIDE_STORAGE_KEY)?.trim() ?? "";
+}
+
+export function setMediaServerOverride(url: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const clean = url.trim().replace(/\/+$/g, "");
+  if (!clean) {
+    window.localStorage.removeItem(MEDIA_OVERRIDE_STORAGE_KEY);
+  } else {
+    window.localStorage.setItem(MEDIA_OVERRIDE_STORAGE_KEY, clean);
+  }
+}
+
+export function resolveMediaServerUrl(communityMediaServerUrl: string | null | undefined): string {
+  const fromCmnt = communityMediaServerUrl?.trim().replace(/\/+$/g, "");
+  if (fromCmnt) {
+    return fromCmnt;
+  }
+  const envUrl =
+    typeof import.meta !== "undefined"
+      ? (import.meta.env?.VITE_MEDIA_SERVER_URL as string | undefined)?.trim().replace(/\/+$/g, "")
+      : undefined;
+  if (envUrl) {
+    return envUrl;
+  }
+  const override = getMediaServerOverride();
+  if (override) {
+    return override;
+  }
+  if (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+  ) {
+    return "http://127.0.0.1:8787";
+  }
+  return "";
+}
+
+function stripFileExtension(name: string): string {
+  return name.replace(/\.[a-z0-9]{1,6}$/i, "").trim();
+}
+
+async function canvasToWebpBytes(
+  bitmap: ImageBitmap,
+  targetWidth: number,
+  targetHeight: number,
+  quality: number
+): Promise<Uint8Array> {
+  if (typeof OffscreenCanvas !== "undefined") {
+    const canvas = new OffscreenCanvas(targetWidth, targetHeight);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Contexto 2D indisponível para compressão de imagem.");
+    }
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    const blob = await canvas.convertToBlob({ type: "image/webp", quality });
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Contexto 2D indisponível para compressão de imagem.");
+  }
+  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/webp", quality)
+  );
+  if (!blob) {
+    throw new Error("Navegador não suportou codificação WebP.");
+  }
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/**
+ * Comprime imagens no navegador (máx. 1280px, WebP 0.70 sem EXIF/GPS, teto 500 KB)
+ * ou valida PDFs intactos (magic bytes `%PDF-`, teto 2 MB) e calcula o SHA-256 final.
+ */
+export async function prepareMediaFileForUpload(file: File): Promise<PreparedMediaFile> {
+  const originalSizeBytes = file.size;
+  const isPdf =
+    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+  if (isPdf) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const hasPdfMagic =
+      bytes.length >= 5 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46 &&
+      bytes[4] === 0x2d;
+    if (!hasPdfMagic) {
+      throw new Error("O arquivo selecionado não possui assinatura PDF válida (%PDF-).");
+    }
+    const maxPdf = MEDIA_MIME_MAX_BYTES["application/pdf"];
+    if (bytes.length > maxPdf) {
+      throw new Error(
+        `O PDF possui ${(bytes.length / (1024 * 1024)).toFixed(2)} MB e excede o limite de 2 MB.`
+      );
+    }
+    return {
+      bytes,
+      sha256: bytesToHex(sha256(bytes)),
+      mimeType: "application/pdf",
+      sizeBytes: bytes.length,
+      originalSizeBytes,
+      label: file.name.trim() || "Documento.pdf",
+    };
+  }
+
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Formato não suportado. Envie imagens (PNG/JPG/WebP) ou PDF.");
+  }
+
+  const bitmap = await createImageBitmap(file);
+  try {
+    const maxSide = Math.max(bitmap.width, bitmap.height);
+    const scale = maxSide > IMAGE_MAX_SIDE_PX ? IMAGE_MAX_SIDE_PX / maxSide : 1;
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+    const maxWebp = MEDIA_MIME_MAX_BYTES["image/webp"];
+
+    let chosenBytes: Uint8Array | null = null;
+    for (const quality of IMAGE_WEBP_QUALITIES) {
+      const candidate = await canvasToWebpBytes(bitmap, targetWidth, targetHeight, quality);
+      if (candidate.length <= maxWebp) {
+        chosenBytes = candidate;
+        break;
+      }
+    }
+
+    if (!chosenBytes) {
+      throw new Error(
+        "Mesmo após compressão WebP (1280px), a imagem excedeu o limite máximo de 500 KB."
+      );
+    }
+
+    return {
+      bytes: chosenBytes,
+      sha256: bytesToHex(sha256(chosenBytes)),
+      mimeType: "image/webp",
+      sizeBytes: chosenBytes.length,
+      originalSizeBytes,
+      label: stripFileExtension(file.name) || "Imagem",
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+
+/**
+ * Verifica deduplicação via `HEAD /<sha256>` e envia via `PUT /upload` assinado (Blossom).
+ */
+export async function uploadPreparedMedia(params: {
+  readonly serverUrl: string;
+  readonly prepared: PreparedMediaFile;
+  readonly ed25519PrivateKey: Uint8Array;
+  readonly communityId: string;
+}): Promise<UploadedMediaResult> {
+  const baseUrl = params.serverUrl.trim().replace(/\/+$/g, "");
+  if (!baseUrl) {
+    throw new Error("Nenhum servidor de mídia configurado para esta comunidade.");
+  }
+
+  try {
+    const headRes = await fetch(`${baseUrl}/${params.prepared.sha256}`, {
+      method: "HEAD",
+    });
+    if (headRes.ok) {
+      return {
+        sha256: params.prepared.sha256,
+        mimeType: params.prepared.mimeType,
+        sizeBytes: params.prepared.sizeBytes,
+        deduplicated: true,
+      };
+    }
+  } catch {
+    // Segue para tentativa explícita de PUT caso HEAD não seja alcançável por CORS/proxy
+  }
+
+  const authHeader = createBlossomUploadAuthHeader(
+    params.ed25519PrivateKey,
+    params.communityId,
+    params.prepared.sha256
+  );
+
+  const payloadBuffer = new Uint8Array(params.prepared.bytes).buffer;
+  let putRes: Response;
+  try {
+    putRes = await fetch(`${baseUrl}/upload`, {
+      method: "PUT",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": params.prepared.mimeType,
+      },
+      body: payloadBuffer,
+    });
+  } catch {
+    throw new Error(
+      `Não foi possível conectar ao servidor de mídia (${baseUrl}). Rode "pnpm dev:media" na raiz do projeto ou configure a URL na aba Arquivos.`
+    );
+  }
+
+  if (!putRes.ok) {
+    let reason = `HTTP ${putRes.status}`;
+    try {
+      const errJson = (await putRes.json()) as { readonly error?: string };
+      if (errJson.error) {
+        reason = errJson.error;
+      }
+    } catch {
+      // ignora erro de parse
+    }
+    throw new Error(`Falha ao enviar mídia para ${baseUrl}: ${reason}`);
+  }
+
+  if (typeof caches !== "undefined") {
+    try {
+      const cache = await caches.open(MEDIA_CACHE_NAME);
+      await cache.put(
+        `${baseUrl}/${params.prepared.sha256}`,
+        new Response(new Uint8Array(params.prepared.bytes).buffer, {
+          status: 200,
+          headers: {
+            "Content-Type": params.prepared.mimeType,
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        })
+      );
+    } catch {
+      // ignora erro de cota
+    }
+  }
+
+  const result = (await putRes.json()) as {
+    readonly sha256?: string;
+    readonly deduplicated?: boolean;
+  };
+
+  return {
+    sha256: result.sha256 ?? params.prepared.sha256,
+    mimeType: params.prepared.mimeType,
+    sizeBytes: params.prepared.sizeBytes,
+    deduplicated: Boolean(result.deduplicated),
+  };
+}
+
+/**
+ * Notifica o servidor de mídia com o pacote `.stze`/`.cmnt` assinado para fixar hashes (`pinning`)
+ * e atualizar `MEDIA_ORPHAN_DAYS` quando aplicável. Falha silenciosamente em modo offline.
+ */
+export async function notifyMediaServerPin(
+  serverUrl: string,
+  signedPacketBytes: Uint8Array
+): Promise<void> {
+  const baseUrl = serverUrl.trim().replace(/\/+$/g, "");
+  if (!baseUrl) {
+    return;
+  }
+  try {
+    const body = new Uint8Array(signedPacketBytes).buffer;
+    await fetch(`${baseUrl}/pin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body,
+    });
+  } catch {
+    // Local-first: não bloqueia publicação quando offline
+  }
+}
+
+/**
+ * Baixa a mídia, verifica integridade criptográfica (`SHA-256(bytes) === sha256`)
+ * e cacheia localmente no navegador via Cache API.
+ */
+export async function fetchVerifiedMediaBytes(
+  serverUrl: string,
+  sha256Hex: string
+): Promise<Uint8Array> {
+  const cleanSha = sha256Hex.trim().toLowerCase();
+  const baseUrl = serverUrl.trim().replace(/\/+$/g, "");
+  if (!baseUrl) {
+    throw new Error("Servidor de mídia não configurado.");
+  }
+  const url = `${baseUrl}/${cleanSha}`;
+
+  if (typeof caches !== "undefined") {
+    try {
+      const cache = await caches.open(MEDIA_CACHE_NAME);
+      const cached = await cache.match(url);
+      if (cached && cached.ok) {
+        const cachedBytes = new Uint8Array(await cached.arrayBuffer());
+        if (bytesToHex(sha256(cachedBytes)) === cleanSha) {
+          return cachedBytes;
+        }
+        await cache.delete(url);
+      }
+    } catch {
+      // ignora erro de Cache API em contextos restritos
+    }
+  }
+
+  const res = await fetch(url, { method: "GET" });
+  if (res.status === 410) {
+    throw new Error("Mídia removida ou indisponível neste servidor (410).");
+  }
+  if (!res.ok) {
+    throw new Error(`Arquivo indisponível (HTTP ${res.status}).`);
+  }
+
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const actualSha = bytesToHex(sha256(bytes));
+  if (actualSha !== cleanSha) {
+    throw new Error(
+      `Falha de integridade: hash recebido (${actualSha.slice(0, 12)}) difere de ${cleanSha.slice(0, 12)}.`
+    );
+  }
+
+  if (typeof caches !== "undefined") {
+    try {
+      const cache = await caches.open(MEDIA_CACHE_NAME);
+      await cache.put(
+        url,
+        new Response(new Uint8Array(bytes).buffer, {
+          status: 200,
+          headers: {
+            "Content-Type": res.headers.get("Content-Type") || "application/octet-stream",
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        })
+      );
+    } catch {
+      // ignora erro de cota do cache
+    }
+  }
+
+  return bytes;
+}

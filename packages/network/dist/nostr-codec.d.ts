@@ -12,6 +12,10 @@ export declare const SINTETIZE_CHAT_NOSTR_KIND = 4546;
  * Evento endereçável/substituível (NIP-33) reservado para rascunhos vivos (.chat) por autor/assunto.
  */
 export declare const SINTETIZE_DRAFT_NOSTR_KIND = 30545;
+/**
+ * Evento efêmero/assinado de autorização Blossom (BUD-02) para upload de mídia.
+ */
+export declare const BLOSSOM_UPLOAD_AUTH_KIND = 24242;
 export interface DecodedNostrPacket {
     readonly eventId: string;
     readonly createdAt: number;
@@ -56,4 +60,9 @@ export declare function encodeInviteCode(input: InvitePayload): string;
  * Decodifica uma string stze-inv:... validando estrutura e tamanho da prova binária (e endosso opcional).
  */
 export declare function decodeInviteCode(rawCode: string): InvitePayload;
+/**
+ * Gera o cabeçalho `Authorization: Nostr <base64>` (Blossom kind 24242)
+ * assinado com a chave derivada da comunidade para autenticar `PUT /upload`.
+ */
+export declare function createBlossomUploadAuthHeader(ed25519PrivateKey: Uint8Array, communityId: string, sha256Hex: string, nowSec?: number): string;
 //# sourceMappingURL=nostr-codec.d.ts.map
