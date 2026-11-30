@@ -100,14 +100,17 @@ async function handleReadBlob(request, env, sha256) {
         return jsonResponse(env, 404, { error: "Arquivo não encontrado.", sha256 });
     }
     const bytes = await obj.arrayBuffer();
+    const contentType = obj.httpMetadata?.contentType || "application/octet-stream";
+    const isInlineSafe = contentType === "image/webp" || contentType === "application/pdf";
     return new Response(bytes, {
         status: 200,
         headers: {
-            "Content-Type": obj.httpMetadata?.contentType || "application/octet-stream",
+            "Content-Type": contentType,
             "Content-Length": String(obj.size),
             "Cache-Control": IMMUTABLE_CACHE_CONTROL,
             ETag: `"${sha256}"`,
             "X-Content-Type-Options": "nosniff",
+            ...(isInlineSafe ? {} : { "Content-Disposition": "attachment" }),
             ...getCorsHeaders(env),
         },
     });
@@ -130,10 +133,10 @@ async function handleUpload(request, env, nowMs) {
             error: `Arquivo com ${bytes.length} bytes fora do intervalo [1..${maxAnyBytes}].`,
         });
     }
-    const detectedMime = inspectMagicBytes(bytes);
+    const detectedMime = inspectMagicBytes(bytes, request.headers.get("Content-Type"));
     if (!detectedMime) {
         return jsonResponse(env, 415, {
-            error: "Formato não suportado pelos magic bytes. Permitido apenas WebP e PDF.",
+            error: "Formato não suportado pelos magic bytes. Permitido: WebP, PDF, MD, TXT, CSV, DOCX, XLSX, ODT e ODS.",
         });
     }
     const mimeLimit = MEDIA_MIME_MAX_BYTES[detectedMime];

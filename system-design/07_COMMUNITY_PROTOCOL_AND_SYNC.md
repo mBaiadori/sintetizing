@@ -40,7 +40,7 @@ A regra de engenharia para manter o sistema simples é: **todos os cinco univers
 | **`.cmnt`** *(Comunidade)* | Constituição e parâmetros da comunidade: nome, prazo de inatividade (`X` dias), quórum (%), política de convite, referência a subcomunidades/comunidade-mãe e versões (`v1 -> v2 -> v3`). | Qualquer membro **ativo** pode *propor* uma nova versão; ela só entra em vigor ao atingir quórum. | Baixa |
 | **`.memb`** *(Membro)* | Log individual de um integrante **dentro de uma comunidade específica**: entrada via convite, alterações de apoio (`picks`) e saída voluntária. | **Apenas o próprio membro** (`authorPub`). Zero conflito de escrita entre membros. | Média |
 | **`.stze`** *(Assunto / Síntese)* | Abertura de assuntos, propostas, revisões e execuções/sínteses ligadas à comunidade. | Membros **ativos** segundo o `.cmnt` vigente. | Alta |
-| **`.snap`** *(Snapshot / Checkpoint)* | Ponto de consolidação do estado calculado (membros ativos + regra vigente + resultados consolidados) para entrada rápida de novos participantes. | Qualquer membro gera localmente; passa a valer com **quórum de co-assinaturas**. | Periódica |
+| **`.snap`** *(Snapshot / Checkpoint)* | Ponto de consolidação do estado calculado por época (membros ativos, regra vigente, decisões/saldos mantidos e raízes Merkle de mantidos/podados) para sincronização rápida e leve. | Qualquer membro gera o candidato determinístico da época; passa a valer com quórum de **`COMMUNITY_PICK`** (`.memb`). | Periódica (por época) |
 | **`.chat`** *(Oficina / `DocUniverse = "chat"`)* | Mensagens de debate (`CHAT_MESSAGE`) e rascunhos vivos substituíveis por autor (`CHAT_DRAFT`), compactados localmente por assunto no formato binário `.chat` (`STZECHAT`), **sem interferir** em `inactivityDays`, no `seq` de `.memb` nem em `.snap`. | Membros da comunidade (cada autor gerencia seus próprios rascunhos vivos). | Alta |
 
 ---
@@ -117,13 +117,13 @@ O aplicativo **nunca** reprocessa todos os `.memb` do zero ao abrir um assunto. 
 Assim, exibir o ranking de propostas e o percentual de quórum leva milissegundos mesmo com dezenas de milhares de membros.
 
 ### 5.2. Comportamento dos Snapshots (`.snap`) na Rede
-Para que um membro novo não precise baixar anos de histórico ao entrar em uma comunidade gigante:
+Para que um membro novo não precise baixar anos de histórico ao entrar em uma comunidade gigante (detalhamento completo em [11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)):
 
-1. **Construção determinística:** Como todos os clientes executam as mesmas regras sobre os mesmos pacotes, qualquer membro calcula exatamente o mesmo resumo de estado até um marco (`upToHash` / timestamp).
-2. **Validação sem servidor central:** O `.snap` torna-se confiável quando atinge o **quórum de co-assinaturas** de membros ativos sobre o mesmo hash do snapshot.
-3. **Sync rápido vs. Histórico completo:**
-   - **Nós leves (padrão em navegador/celular):** Baixam apenas o último `.snap` validado por quórum + os pacotes posteriores a ele.
-   - **Nós de arquivo / relays / auditores:** Preservam o histórico bruto completo desde a gênese (`.cmnt` v1 e todos os `.memb`/`.stze`). Qualquer usuário pode, se desejar auditar, baixar o passado completo e verificar que a consolidação reproduz o mesmo hash do `.snap`.
+1. **Construção determinística por época:** Ao fim de cada época fixa de calendário configurada no `.cmnt` (ex.: 30 dias + carência), todos os clientes chegam exatamente ao mesmo candidato de `.snap` até o `CUTOFF_HASH`, selando a época contra datas retroativas.
+2. **Validação sem coordenação central (`COMMUNITY_PICK`):** O `.snap` torna-se oficial quando atinge o quórum de **`COMMUNITY_PICK`** emitidos pelos membros ativos no próprio `.memb` (sem precisar reunir todas as assinaturas em um único pacote).
+3. **Sync em etapas vs. Histórico completo:**
+   - **Nós leves (padrão em navegador/celular):** Baixam a gênese + cadeia de `.snap`, validam os documentos mantidos contra `KEPT_MERKLE_ROOT` e sincronizam a época aberta (deixando itens sem apoio e trocas intermediárias de assuntos encerrados na `PRUNED_MERKLE_ROOT`).
+   - **Relays de arquivo / auditores:** Preservam o histórico bruto completo desde a gênese (`.cmnt` v1 e todos os `.memb`/`.stze`). Qualquer usuário pode, se desejar auditar, baixar o passado completo e verificar as provas Merkle contra o `.snap`.
 
 ---
 
@@ -143,7 +143,7 @@ Mantendo compatibilidade com as tags já implementadas em `packages/wire/src/typ
   - Apoio/Footprint: subtipo `PICK` / `COMMUNITY_PICK` + `PICK_TARGET (20)` (`32B`, hash de proposta em `.stze` ou hash de versão em `.cmnt`).
   - Saída: subtipo `LEAVE`.
 * **`.stze` *(Assuntos e Sínteses)*:** `TITLE (10)`, `BODY (11)`, `CURRENCY (12)`, `DEADLINE (13)`, `LAW_ARTICLE (14)`, `PARENT_HASH (2)`.
-* **`.snap` *(Checkpoint Assinado)*:** `PARENT_HASH (2)` (hash do snapshot anterior), `CUTOFF_HASH` (`32B`), `ACTIVE_CMNT_HASH` (`32B`), tabela compacta de membros ativos (`authorPub + lastActivityTs`) e lista de co-assinaturas (`pubKey + sig`) atingindo o quórum.
+* **`.snap` *(Checkpoint de Época)*:** `PARENT_HASH (2)` (hash do snapshot anterior), `CUTOFF_HASH` (`32B`), `ACTIVE_CMNT_HASH` (`32B`), tabela compacta de membros ativos (`authorPub + lastActivityTs`), `KEPT_MERKLE_ROOT (48)` (`32B`), `PRUNED_MERKLE_ROOT (49)` (`32B`) e aprovação via `COMMUNITY_PICK` (`.memb`).
 * **`.chat` *(Oficina do Assunto — Chat e Rascunhos Vivos)*:** `SCOPE (1)` (`communityId/subjectId`), `DRAFT_ID (34)`, `DRAFT_STATUS (35)`, `TITLE (10)`, `BODY (11)` e blocos estruturados da proposta em construção (`SUBTITLE`, `VALUE`, `LINK`, `TABLE`, `ARTICLE`), além de `PARENT_HASH (2)` e `TIMESTAMP` para mensagens (`CHAT_MESSAGE`) e rascunhos (`CHAT_DRAFT`). Compactado localmente por assunto em arquivo binário `.chat` (`STZECHAT`).
 
 ---

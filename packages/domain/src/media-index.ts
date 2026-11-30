@@ -240,10 +240,10 @@ export function projectCommunityFiles(
   let documentCount = 0;
   for (const file of mediaFiles) {
     totalBytesUnique += file.sizeBytes;
-    if (file.mimeType === "application/pdf") {
-      documentCount += 1;
-    } else {
+    if (file.mimeType === "image/webp") {
       imageCount += 1;
+    } else {
+      documentCount += 1;
     }
   }
 

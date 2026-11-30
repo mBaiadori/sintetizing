@@ -28,7 +28,8 @@ Define o que a comunidade é e quais parâmetros estão valendo (versão `v1 -> 
 
 | Subtipo | `docType` | Para que serve | Principais campos (Tags TLV) |
 | :--- | :--- | :--- | :--- |
-| **Config / Versão da Comunidade** | `0` (`CONFIG` com `CONFIG_KIND=1`) | Criar comunidade (`v1`) ou propor alteração de regras (`v2+`) | `SCOPE` (ID da comunidade), `PARENT_HASH` (versão anterior, se `v2+`), `TITLE` (nome), `BODY` (estatuto/descrição), `QUORUM_PCT` (quórum %), `INACTIVITY_DAYS` *(novo)*, `INVITE_POLICY` *(novo)*, `PARENT_COMMUNITY_HASH` *(novo, p/ subcomunidades)*, `INVT_ENABLED (37)` *(opcional)*, `INVT_QUORUM_PCT (38)` *(opcional)*, `TIMESTAMP` *(novo)* |
+| **Config / Versão da Comunidade** | `0` (`CONFIG` com `CONFIG_KIND=1`) | Criar comunidade (`v1`) ou propor alteração de regras (`v2+`) | `SCOPE` (ID da comunidade), `PARENT_HASH` (versão anterior, se `v2+`), `TITLE` (nome), `BODY` (estatuto/descrição), `QUORUM_PCT` (quórum %), `INACTIVITY_DAYS`, `INVITE_POLICY`, `PARENT_COMMUNITY_HASH` (p/ subcomunidades), `INVT_ENABLED (37)`, `INVT_QUORUM_PCT (38)`, `EPOCH_DAYS (45)` *(planejado)*, `EPOCH_AUTHOR_QUOTA (46)` *(planejado)*, `EPOCH_GRACE_DAYS (47)` *(planejado)*, `RECOMMENDED_RELAY (51)` *(planejado, apenas descoberta)*, `TIMESTAMP` |
+| **Revogação / Congelamento de Chave** | `0` (`CONFIG` com `CONFIG_KIND=5` *(planejado)*) | Botão de pânico unilateral pela própria chave ou bloqueio por quórum de chave vazada ([11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)) | `SCOPE` (ID da comunidade), `REVOKED_KEY_PUB (50)` *(32B)*, `BODY` (motivo/contexto opcional), `TIMESTAMP` |
 
 ---
 
@@ -39,7 +40,7 @@ Cada integrante só assina o próprio `.memb` dentro de cada comunidade. **Não 
 | :--- | :--- | :--- | :--- |
 | **Entrada por Convite (`JOIN`)** | `5` *(novo)* | Registrar entrada com convite válido assinado por membro ativo | `SCOPE` (ID da comunidade), `INVITE_PROOF` *(novo: token/assinatura do convidante)*, `AUTHOR_NAME` (apelido opcional), `TIMESTAMP` *(novo)* |
 | **Apoio em Assunto (`PICK`)** | `2` (`PICK`) | Apoiar (ou trocar apoio para) uma proposta `.stze` | `SCOPE` (`communityId/subjectId`), `PICK_TARGET` (32B hash da proposta), `PARENT_HASH` (evento anterior do membro, opcional), `TIMESTAMP` *(novo)* |
-| **Apoio em Regra/Comunidade (`COMMUNITY_PICK`)** | `3` (`COMMUNITY_PICK`) | Apoiar uma versão proposta de `.cmnt` (ex.: `v2`) | `SCOPE` (ID da comunidade), `PICK_TARGET` (32B hash do `.cmnt` proposto), `TIMESTAMP` *(novo)* |
+| **Apoio em Regra/Snap/Chave (`COMMUNITY_PICK`)** | `3` (`COMMUNITY_PICK`) | Apoiar versão proposta de `.cmnt` (`v2+`), aprovar um `.snap` de época ou confirmar resolução de `KEY_REVOCATION` (`CONFIG_KIND=5`) | `SCOPE` (ID da comunidade), `PICK_TARGET` (32B hash do `.cmnt`, `.snap` ou `KEY_REVOCATION`), `TIMESTAMP` *(novo)* |
 | **Apoio em Investimento (`INVESTMENT_PICK`)** | `12` | Apoiar ou retirar apoio de um registro `.invt` sem competir com outros investimentos | `SCOPE` (`communityId`), `PICK_TARGET` (32B hash do `.invt`), `INVT_PICK_ACTION (42)` (`1=SUPPORT / 2=WITHDRAW`), `TIMESTAMP` |
 | **Saída Voluntária (`LEAVE`)** | `6` *(novo)* | Encerrar participação ativa na comunidade | `SCOPE` (ID da comunidade), `PARENT_HASH` (32B hash do último evento do membro), `TIMESTAMP` *(novo)* |
 
@@ -56,12 +57,12 @@ Conteúdo colaborativo produzido dentro da comunidade por membros ativos.
 
 ---
 
-### Universo `.snap` — Snapshot / Checkpoint Assinado
-Resumo consolidado para novos membros sincronizarem rápido sem baixar anos de eventos antigos.
+### Universo `.snap` — Snapshot / Checkpoint de Época
+Resumo determinístico de fechamento de época para sincronização em etapas sem perder auditabilidade nem decisões aprovadas ([11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)).
 
 | Subtipo | `docType` | Para que serve | Principais campos (Tags TLV) |
 | :--- | :--- | :--- | :--- |
-| **Snapshot de Estado (`SNAPSHOT`)** | `7` *(novo)* | Consolidar membros ativos + regra vigente até um ponto de corte | `SCOPE` (ID da comunidade), `PARENT_HASH` (snapshot anterior, se houver), `CUTOFF_HASH` *(novo: 32B)*, `ACTIVE_CMNT_HASH` *(novo: 32B)*, `ACTIVE_MEMBERS_TABLE` *(novo: `pubKey + lastTs`)*, `COSIGNATURES` *(novo: assinaturas de quórum)*, `TIMESTAMP` *(novo)* |
+| **Snapshot de Estado (`SNAPSHOT`)** | `7` | Consolidar membros ativos, regra vigente, saldos `.invt` e raízes Merkle até o corte da época (aprovado via `COMMUNITY_PICK`) | `SCOPE` (ID da comunidade), `PARENT_HASH` (snapshot anterior, se houver), `CUTOFF_HASH` (`32B`), `ACTIVE_CMNT_HASH` (`32B`), `ACTIVE_MEMBERS_TABLE` (`pubKey + lastTs`), `KEPT_MERKLE_ROOT (48)` *(planejado: `32B`)*, `PRUNED_MERKLE_ROOT (49)` *(planejado: `32B`)*, `COSIGNATURES` *(opcional/legado)*, `TIMESTAMP` |
 
 ---
 

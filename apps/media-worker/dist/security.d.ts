@@ -15,9 +15,10 @@ export declare function computeSha256Hex(bytes: Uint8Array): string;
  */
 export declare function parseSha256PathParam(rawParam: string): string | null;
 /**
- * Detecta o MIME real pelos magic bytes do arquivo (nunca confia apenas no header HTTP).
+ * Detecta e valida o MIME real pelos magic bytes / conteúdo do arquivo
+ * (exige correspondência com o Content-Type declarado para Office/ODF e Markdown/TXT/CSV).
  */
-export declare function inspectMagicBytes(bytes: Uint8Array): MediaMimeType | null;
+export declare function inspectMagicBytes(bytes: Uint8Array, declaredContentType?: string | null): MediaMimeType | null;
 export declare function getMaxAllowedUploadBytes(): number;
 /**
  * Valida cabeçalho `Authorization: Nostr <base64>` (Blossom kind 24242)

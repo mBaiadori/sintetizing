@@ -5,8 +5,44 @@ import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from "@sintetizing/wire";
 
 export const IMAGE_MAX_SIDE_PX = 1280;
 export const IMAGE_WEBP_QUALITIES = [0.7, 0.58, 0.45] as const;
+export const ACCEPTED_MEDIA_FILE_INPUT =
+  "image/png,image/jpeg,image/webp,application/pdf,.md,.txt,.csv,.docx,.xlsx,.odt,.ods,text/markdown,text/plain,text/csv";
 const MEDIA_CACHE_NAME = "sintetize-media-v1";
 const MEDIA_OVERRIDE_STORAGE_KEY = "sintetize:media-server-url";
+
+const MIME_TO_EXT: Readonly<Record<MediaMimeType, string>> = {
+  "image/webp": "webp",
+  "application/pdf": "pdf",
+  "text/markdown": "md",
+  "text/plain": "txt",
+  "text/csv": "csv",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.oasis.opendocument.text": "odt",
+  "application/vnd.oasis.opendocument.spreadsheet": "ods",
+};
+
+const EXT_TO_DOC_MIME: Readonly<Record<string, { readonly mimeType: MediaMimeType; readonly kind: "pdf" | "zip" | "text" }>> = {
+  ".pdf": { mimeType: "application/pdf", kind: "pdf" },
+  ".md": { mimeType: "text/markdown", kind: "text" },
+  ".markdown": { mimeType: "text/markdown", kind: "text" },
+  ".txt": { mimeType: "text/plain", kind: "text" },
+  ".csv": { mimeType: "text/csv", kind: "text" },
+  ".docx": {
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    kind: "zip",
+  },
+  ".xlsx": {
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    kind: "zip",
+  },
+  ".odt": { mimeType: "application/vnd.oasis.opendocument.text", kind: "zip" },
+  ".ods": { mimeType: "application/vnd.oasis.opendocument.spreadsheet", kind: "zip" },
+};
+
+export function getExtensionForMime(mimeType: MediaMimeType): string {
+  return MIME_TO_EXT[mimeType] ?? "bin";
+}
 
 export interface PreparedMediaFile {
   readonly bytes: Uint8Array;
@@ -106,45 +142,95 @@ async function canvasToWebpBytes(
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+function detectDocumentSpec(
+  file: File
+): { readonly mimeType: MediaMimeType; readonly kind: "pdf" | "zip" | "text" } | null {
+  const lower = file.name.toLowerCase();
+  for (const [ext, spec] of Object.entries(EXT_TO_DOC_MIME)) {
+    if (lower.endsWith(ext)) {
+      return spec;
+    }
+  }
+  for (const spec of Object.values(EXT_TO_DOC_MIME)) {
+    if (file.type === spec.mimeType) {
+      return spec;
+    }
+  }
+  return null;
+}
+
 /**
  * Comprime imagens no navegador (máx. 1280px, WebP 0.70 sem EXIF/GPS, teto 500 KB)
- * ou valida PDFs intactos (magic bytes `%PDF-`, teto 2 MB) e calcula o SHA-256 final.
+ * ou valida documentos intactos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS) e calcula o SHA-256 final.
  */
 export async function prepareMediaFileForUpload(file: File): Promise<PreparedMediaFile> {
   const originalSizeBytes = file.size;
-  const isPdf =
-    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  const docSpec = detectDocumentSpec(file);
 
-  if (isPdf) {
+  if (docSpec) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const hasPdfMagic =
-      bytes.length >= 5 &&
-      bytes[0] === 0x25 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x44 &&
-      bytes[3] === 0x46 &&
-      bytes[4] === 0x2d;
-    if (!hasPdfMagic) {
-      throw new Error("O arquivo selecionado não possui assinatura PDF válida (%PDF-).");
+    if (bytes.length < 1) {
+      throw new Error("O arquivo selecionado está vazio.");
     }
-    const maxPdf = MEDIA_MIME_MAX_BYTES["application/pdf"];
-    if (bytes.length > maxPdf) {
+    if (docSpec.kind === "pdf") {
+      const hasPdfMagic =
+        bytes.length >= 5 &&
+        bytes[0] === 0x25 &&
+        bytes[1] === 0x50 &&
+        bytes[2] === 0x44 &&
+        bytes[3] === 0x46 &&
+        bytes[4] === 0x2d;
+      if (!hasPdfMagic) {
+        throw new Error("O arquivo selecionado não possui assinatura PDF válida (%PDF-).");
+      }
+    } else if (docSpec.kind === "zip") {
+      const hasZipMagic =
+        bytes.length >= 4 &&
+        bytes[0] === 0x50 &&
+        bytes[1] === 0x4b &&
+        bytes[2] === 0x03 &&
+        bytes[3] === 0x04;
+      if (!hasZipMagic) {
+        throw new Error("Documento Office/ODF inválido: assinatura ZIP (PK) ausente.");
+      }
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) {
+        if (bytes[i] === 0x00) {
+          throw new Error("Arquivo de texto inválido: contém bytes binários nulos.");
+        }
+      }
+      try {
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      } catch {
+        throw new Error("Arquivo de texto deve estar codificado em UTF-8 válido.");
+      }
+    }
+
+    const maxBytes = MEDIA_MIME_MAX_BYTES[docSpec.mimeType];
+    if (bytes.length > maxBytes) {
+      const limitLabel =
+        maxBytes >= 1024 * 1024
+          ? `${(maxBytes / (1024 * 1024)).toFixed(0)} MB`
+          : `${Math.round(maxBytes / 1024)} KB`;
       throw new Error(
-        `O PDF possui ${(bytes.length / (1024 * 1024)).toFixed(2)} MB e excede o limite de 2 MB.`
+        `O arquivo possui ${(bytes.length / 1024).toFixed(0)} KB e excede o limite de ${limitLabel}.`
       );
     }
+
     return {
       bytes,
       sha256: bytesToHex(sha256(bytes)),
-      mimeType: "application/pdf",
+      mimeType: docSpec.mimeType,
       sizeBytes: bytes.length,
       originalSizeBytes,
-      label: file.name.trim() || "Documento.pdf",
+      label: file.name.trim() || `Documento.${getExtensionForMime(docSpec.mimeType)}`,
     };
   }
 
   if (!file.type.startsWith("image/")) {
-    throw new Error("Formato não suportado. Envie imagens (PNG/JPG/WebP) ou PDF.");
+    throw new Error(
+      "Formato não suportado. Envie imagens (PNG/JPG/WebP) ou documentos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS)."
+    );
   }
 
   const bitmap = await createImageBitmap(file);

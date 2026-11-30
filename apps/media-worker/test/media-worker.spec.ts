@@ -291,6 +291,69 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
       nowMs
     );
     expect(delRes.status).toBe(405);
+
+    // 5. Aceita .md e .xlsx, mas rejeita ZIP genérico e text/html
+    const mdBytes = new TextEncoder().encode("# Ata de Reunião\n- Item 1\n");
+    const mdSha = computeSha256Hex(mdBytes);
+    const mdRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, mdSha, "comm-1", nowMs),
+          "Content-Type": "text/markdown",
+        },
+        body: new Uint8Array(mdBytes),
+      }),
+      env,
+      nowMs
+    );
+    expect(mdRes.status).toBe(201);
+
+    const xlsxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]);
+    const xlsxSha = computeSha256Hex(xlsxBytes);
+    const xlsxRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, xlsxSha, "comm-1", nowMs),
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+        body: new Uint8Array(xlsxBytes),
+      }),
+      env,
+      nowMs
+    );
+    expect(xlsxRes.status).toBe(201);
+
+    const zipRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, xlsxSha, "comm-1", nowMs),
+          "Content-Type": "application/zip",
+        },
+        body: new Uint8Array(xlsxBytes),
+      }),
+      env,
+      nowMs
+    );
+    expect(zipRes.status).toBe(415);
+
+    const htmlBytes = new TextEncoder().encode("<html><body>xss</body></html>");
+    const htmlSha = computeSha256Hex(htmlBytes);
+    const htmlRes = await handleMediaRequest(
+      new Request("https://media.sintetize.local/upload", {
+        method: "PUT",
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, htmlSha, "comm-1", nowMs),
+          "Content-Type": "text/html",
+        },
+        body: new Uint8Array(htmlBytes),
+      }),
+      env,
+      nowMs
+    );
+    expect(htmlRes.status).toBe(415);
   });
 
   it("fixa arquivos citados em .stze (.pin), expira órfãos respeitando min(.cmnt, teto) e suporta takedown", async () => {

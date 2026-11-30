@@ -50,7 +50,7 @@ Utiliza exatamente o mesmo envelope binário de **102 bytes de cabeçalho + fita
 | `3` | `TIMESTAMP` | Sim | `Uint64BE` (`8B`) | Timestamp UTC em milissegundos |
 | `10` | `TITLE` | Sim | UTF-8 `5..160B` | Título do registro (ex.: `"Tornearia CNC X"`, `"Resgate João"`) |
 | `11` | `BODY` | Não | UTF-8 `1..4000B` | Descrição livre: explicação do bem/valor, conversão usada, referências a `.stze` ou comprovantes |
-| `13` | `DEADLINE` | Não | `Uint32BE` (`4B`) | Prazo limite opcional (Unix seconds) para atingir quórum |
+| `13` | `DEADLINE` | Não | `Uint32BE` (`4B`) | Prazo limite opcional (Unix seconds) para atingir quórum (se omitido, herda o TTL padrão de época/comunidade conforme [11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)) |
 | `15` | `AUTHOR_NAME` | Não | UTF-8 `1..64B` | Nome legível do autor do documento |
 | `39` | `INVT_OPERATION` | Sim | `Uint8` (`1B`) | `1 = CONTRIBUTION` (Aporte `+`) ou `2 = REDEMPTION` (Resgate/Baixa `-`) |
 | `40` | `INVT_UNITS` | Sim | `Uint64BE` (`8B`) | Quantidade inteira positiva de unidades (`1..Number.MAX_SAFE_INTEGER`) |
@@ -110,7 +110,7 @@ flowchart LR
 
 * **Storage (`@sintetizing/storage`):**
   - `DocUniverse` inclui `"invt"`; `SintetizeLocalStore` já persiste e indexa pacotes por `(communityId, universe)` sem migração destrutiva.
-  - Política de `.snap`: enquanto `DocType.SNAPSHOT` não consolidar saldos de `.invt`, nós com `.invt` habilitado sincronizam o universo `"invt"` completo desde a gênese.
+  - Política de `.snap` e anti-flood ([11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)): pedidos `.invt` obedecem à cota por autor por época configurada no `.cmnt` e, enquanto `DocType.SNAPSHOT` não consolidar saldos líquidos de `.invt`, nós com `.invt` habilitado sincronizam o universo `"invt"` completo desde a gênese. Após consolidados no `.snap`, registros `EXPIRED` sem tração saem do sync padrão via `PRUNED_MERKLE_ROOT`.
 * **Network (`@sintetizing/network`):**
   - `INVESTMENT (11)` trafega em `SINTETIZE_NOSTR_KIND = 4545` com tags `["t", communityId]`, `["u", "invt"]`, `["h", docIdHex]`.
   - `INVESTMENT_PICK (12)` trafega em `kind 4545` com tags `["t", communityId]`, `["u", "memb"]`, `["h", docIdHex]`.

@@ -167,17 +167,28 @@ Para manter a experiência leve no dia a dia sem esconder nada de forma opaca:
 
 ---
 
-## 8. Checklist de Alinhamento Documental e Plano Técnico
+## 8. Tags TLV Planejadas e Alinhamento Documental
 
-### Ajustes em Documentos Existentes
-* **`system-design/JORNADA_E_EDGE_CASES.md`:**
-  * Atualizar o edge case **E3** (*Golpe do Círculo de Confiança*) substituindo o veto absoluto da chave original pela regra de **congelamento em conflito + aprovação conjunta (guardiões + quórum)**;
-  * Atualizar a tabela da Seção 4 sobre retenção de `PICK` (completo na época aberta e nos relays de arquivo; voto final mantido no `.snap` após fechamento).
-* **`system-design/08_TLV_DOCUMENT_TYPES.md` e `09_INVT_INVESTMENTS.md`:**
-  * Documentar as novas tags de `.cmnt` (`EPOCH_DAYS`, cotas por época), as duas raízes Merkle no `SNAPSHOT (7)` + aprovação via `COMMUNITY_PICK`, o `ConfigKind.KEY_REVOCATION (5)` e a consolidação dos saldos `.invt` no `.snap`.
+*(As tags abaixo iniciam em `45` para não colidir com as tags `43..44` reservadas em [10_MEDIA_STORAGE.md](./10_MEDIA_STORAGE.md).)*
+
+| Tag | Nome | Universo / DocType | Formato | Uso |
+| :---: | :--- | :--- | :--- | :--- |
+| `45` | `EPOCH_DAYS` | `.cmnt` (`CONFIG_KIND=1`) | `Uint16BE` (`2B`) | Duração da época em dias (`7..90`, padrão `30`) |
+| `46` | `EPOCH_AUTHOR_QUOTA` | `.cmnt` (`CONFIG_KIND=1`) | `Uint16BE` (`2B`) | Cota máxima de criações por autor por época |
+| `47` | `EPOCH_GRACE_DAYS` | `.cmnt` (`CONFIG_KIND=1`) | `Uint8` (`1B`) | Janela de carência pós-época antes do corte do `.snap` |
+| `48` | `KEPT_MERKLE_ROOT` | `.snap` (`SNAPSHOT=7`) | `32B` | Raiz Merkle dos documentos mantidos no sync padrão |
+| `49` | `PRUNED_MERKLE_ROOT` | `.snap` (`SNAPSHOT=7`) | `32B` | Raiz Merkle dos documentos podados do sync padrão |
+| `50` | `REVOKED_KEY_PUB` | `.cmnt` (`CONFIG_KIND=5`) | `32B` | Chave pública `Ed25519` congelada/revogada |
+| `51` | `RECOMMENDED_RELAY` | `.cmnt` (`CONFIG_KIND=1`) | UTF-8 (`ws://`/`wss://`) | Relay recomendado para descoberta inicial (repetível; nunca obrigatório) |
+
+### Documentos Sincronizados com esta RFC
+* [x] `system-design/JORNADA_E_EDGE_CASES.md` — atualizados **E2**, **E3** (conflito congela a chave + aprovação conjunta), **E14** (selamento por época) e tabela de ciclo de vida (Seção 4).
+* [x] `system-design/07_COMMUNITY_PROTOCOL_AND_SYNC.md` — atualizado `.snap` para corte de época, aprovação via `COMMUNITY_PICK` e sync em etapas com raízes Merkle.
+* [x] `system-design/08_TLV_DOCUMENT_TYPES.md` — documentados `CONFIG_KIND=5` (`KEY_REVOCATION`), tags planejadas `45..51` e `.snap` com `KEPT_MERKLE_ROOT` / `PRUNED_MERKLE_ROOT`.
+* [x] `system-design/09_INVT_INVESTMENTS.md` — documentados TTL padrão, cota por época e consolidação em `.snap`.
 
 ### Fatiamento Sugerido de Implementação (Respeitando `CONSTRAINTS.md`)
-1. **Fase 1 — `@sintetizing/wire`:** Adicionar tags TLV de época/cotas no `.cmnt`, `KEPT_MERKLE_ROOT` / `PRUNED_MERKLE_ROOT` no `SNAPSHOT (7)`, `ConfigKind.KEY_REVOCATION (5)` e testes em `wire.smoke.spec.ts`.
+1. **Fase 1 — `@sintetizing/wire`:** Adicionar tags `45..51`, `ConfigKind.KEY_REVOCATION (5)` e testes em `wire.smoke.spec.ts`.
 2. **Fase 2 — `@sintetizing/domain`:** Implementar cálculo determinístico de épocas, validação de cotas por época, selamento pós-carência, regra de ancestrais na preparação de snapshot, estado de chave congelada/revogada e consolidação `.invt` no `.snap`.
 3. **Fase 3 — `@sintetizing/network` e `@sintetizing/storage`:** Rate-limit genérico por `pubkey` em `LocalNostrRelay` e sincronização em etapas (`gênese + snaps → mantidos + check Merkle → época aberta`).
 4. **Fase 4 — `apps/web`:** Filtro transparente "sem apoio ocultos" no feed e em `.invt`, fluxo de botão de pânico / congelamento de chave e indicador de integridade de snapshot.

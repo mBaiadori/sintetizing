@@ -127,6 +127,13 @@ export const Tag = {
 export const MEDIA_MIME_MAX_BYTES = {
   "image/webp": 512_000,
   "application/pdf": 2_097_152,
+  "text/markdown": 512_000,
+  "text/plain": 512_000,
+  "text/csv": 512_000,
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": 2_097_152,
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": 2_097_152,
+  "application/vnd.oasis.opendocument.text": 2_097_152,
+  "application/vnd.oasis.opendocument.spreadsheet": 2_097_152,
 } as const;
 
 export type MediaMimeType = keyof typeof MEDIA_MIME_MAX_BYTES;

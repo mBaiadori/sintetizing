@@ -188,11 +188,11 @@ export function projectCommunityFiles(projection, workshopsByScope, options) {
     let documentCount = 0;
     for (const file of mediaFiles) {
         totalBytesUnique += file.sizeBytes;
-        if (file.mimeType === "application/pdf") {
-            documentCount += 1;
+        if (file.mimeType === "image/webp") {
+            imageCount += 1;
         }
         else {
-            imageCount += 1;
+            documentCount += 1;
         }
     }
     return {

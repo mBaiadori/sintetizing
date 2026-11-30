@@ -18,10 +18,42 @@ export function parseSha256PathParam(rawParam) {
     const clean = rawParam.trim().replace(/\.[a-z0-9]+$/i, "").toLowerCase();
     return HEX_64_REGEX.test(clean) ? clean : null;
 }
+const ZIP_OFFICE_MIMES = new Set([
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.oasis.opendocument.spreadsheet",
+]);
+const TEXT_DOC_MIMES = new Set([
+    "text/markdown",
+    "text/plain",
+    "text/csv",
+]);
+function normalizeContentType(raw) {
+    if (!raw) {
+        return "";
+    }
+    return (raw.split(";")[0] ?? "").trim().toLowerCase();
+}
+function isValidUtf8Text(bytes) {
+    for (let i = 0; i < bytes.length; i += 1) {
+        if (bytes[i] === 0x00) {
+            return false;
+        }
+    }
+    try {
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
 /**
- * Detecta o MIME real pelos magic bytes do arquivo (nunca confia apenas no header HTTP).
+ * Detecta e valida o MIME real pelos magic bytes / conteúdo do arquivo
+ * (exige correspondência com o Content-Type declarado para Office/ODF e Markdown/TXT/CSV).
  */
-export function inspectMagicBytes(bytes) {
+export function inspectMagicBytes(bytes, declaredContentType) {
     // WebP: "RIFF" <4B size> "WEBP"
     if (bytes.length >= 12 &&
         bytes[0] === 0x52 &&
@@ -42,6 +74,20 @@ export function inspectMagicBytes(bytes) {
         bytes[3] === 0x46 &&
         bytes[4] === 0x2d) {
         return "application/pdf";
+    }
+    const declared = normalizeContentType(declaredContentType);
+    // Office Open XML (.docx, .xlsx) e OpenDocument (.odt, .ods): assinatura ZIP PK\x03\x04
+    if (bytes.length >= 4 &&
+        bytes[0] === 0x50 &&
+        bytes[1] === 0x4b &&
+        bytes[2] === 0x03 &&
+        bytes[3] === 0x04 &&
+        ZIP_OFFICE_MIMES.has(declared)) {
+        return declared;
+    }
+    // Documentos de texto (.md, .txt, .csv): UTF-8 estrito sem bytes nulos
+    if (TEXT_DOC_MIMES.has(declared) && isValidUtf8Text(bytes)) {
+        return declared;
     }
     return null;
 }

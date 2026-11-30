@@ -11,7 +11,11 @@ import {
   formatDeadlineShort,
   formatValueAmount,
 } from "../utils/format.js";
-import { fetchVerifiedMediaBytes } from "../utils/media-client.js";
+import {
+  ACCEPTED_MEDIA_FILE_INPUT,
+  fetchVerifiedMediaBytes,
+  getExtensionForMime,
+} from "../utils/media-client.js";
 import { useMediaRuntime } from "../utils/media-context.js";
 import { MaterialIcon } from "./MaterialIcon.js";
 
@@ -168,7 +172,7 @@ function ProposalMediaFieldView({
       const bytes = await fetchVerifiedMediaBytes(mediaServerUrl, field.sha256);
       const blob = new Blob([new Uint8Array(bytes).buffer], { type: field.mimeType });
       const url = URL.createObjectURL(blob);
-      const ext = field.mimeType === "application/pdf" ? "pdf" : "webp";
+      const ext = getExtensionForMime(field.mimeType);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = `${(field.label || "arquivo").replace(/[^\w.-]+/g, "_")}.${ext}`;
@@ -320,12 +324,12 @@ function ProposalMediaFieldEditor({
             {uploading
               ? "Comprimindo e enviando..."
               : mediaServerUrl
-                ? "Selecionar imagem ou PDF"
+                ? "Selecionar imagem ou documento"
                 : "Servidor de mídia não configurado"}
           </span>
           <input
             type="file"
-            accept="image/png,image/jpeg,image/webp,application/pdf"
+            accept={ACCEPTED_MEDIA_FILE_INPUT}
             disabled={uploading || !onUploadMedia}
             style={{ display: "none" }}
             onChange={(e) => {
@@ -889,7 +893,7 @@ export function ProposalDocumentComposer({
             onClick={() => addField("MEDIA")}
           >
             <MaterialIcon name="image" />
-            <span>Imagem / PDF</span>
+            <span>Imagem / Doc</span>
           </button>
           <button
             type="button"

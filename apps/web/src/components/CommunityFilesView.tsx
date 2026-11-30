@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { formatDateMs, shortHex } from "../utils/format.js";
 import {
   fetchVerifiedMediaBytes,
+  getExtensionForMime,
   getMediaServerOverride,
   resolveMediaServerUrl,
   setMediaServerOverride,
@@ -96,7 +97,7 @@ function VerifiedMediaPreview({
       const bytes = await fetchVerifiedMediaBytes(serverUrl, file.sha256);
       const blob = new Blob([new Uint8Array(bytes).buffer], { type: file.mimeType });
       const url = URL.createObjectURL(blob);
-      const ext = file.mimeType === "application/pdf" ? "pdf" : "webp";
+      const ext = getExtensionForMime(file.mimeType);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = `${file.latestLabel.replace(/[^\w.-]+/g, "_")}.${ext}`;
@@ -197,7 +198,7 @@ export function CommunityFilesView({
       if (filter === "images" && file.mimeType !== "image/webp") {
         return false;
       }
-      if (filter === "documents" && file.mimeType !== "application/pdf") {
+      if (filter === "documents" && file.mimeType === "image/webp") {
         return false;
       }
       if (!normalizedQuery) {
@@ -283,9 +284,9 @@ export function CommunityFilesView({
                 </strong>
               </div>
               <div className="kv-box">
-                <span className="md-label-medium">Imagens WebP · PDFs</span>
+                <span className="md-label-medium">Imagens WebP · Docs</span>
                 <strong className="md-title-medium gov-tabular">
-                  {filesIndex.imageCount} img · {filesIndex.documentCount} PDF
+                  {filesIndex.imageCount} img · {filesIndex.documentCount} doc
                 </strong>
               </div>
               <div className="kv-box">
@@ -361,7 +362,7 @@ export function CommunityFilesView({
                   [
                     ["all", "Todos"],
                     ["images", "Imagens"],
-                    ["documents", "Documentos (PDF)"],
+                    ["documents", "Documentos"],
                     ["videos", "Vídeos (Links)"],
                   ] as const
                 ).map(([key, label]) => (
@@ -406,7 +407,7 @@ export function CommunityFilesView({
               <MaterialIcon name="folder_open" />
               <h2 className="md-title-medium">Nenhum arquivo encontrado</h2>
               <p className="md-body-medium">
-                Anexe imagens (WebP até 500 KB), PDFs (até 2 MB) ou links de vídeo em propostas para compor a biblioteca deduplicada da comunidade.
+                Anexe imagens (WebP até 500 KB), documentos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS) ou links de vídeo em propostas para compor a biblioteca deduplicada da comunidade.
               </p>
             </div>
           ) : (

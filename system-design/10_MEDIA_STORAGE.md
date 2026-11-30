@@ -52,7 +52,8 @@ export interface StructuredMediaField {
 | Tipo | Processamento no navegador | MIME aceito | Teto pós-compressão |
 | :--- | :--- | :--- | :---: |
 | **Imagem** | Redimensionar (máx. `1280px` no maior lado) + converter para `image/webp` (`0.70`) + strip EXIF/GPS | `image/webp`, `image/png`, `image/jpeg` *(convertidos para WebP)* | **500 KB** |
-| **Documento** | Sem alteração de bytes (preserva integridade e texto) | `application/pdf` | **2 MB** |
+| **Texto / Planilha leve** | Sem alteração de bytes (UTF-8 estrito, servido com `nosniff` + `attachment`) | `text/markdown` (`.md`), `text/plain` (`.txt`), `text/csv` (`.csv`) | **500 KB** |
+| **Documento / Planilha** | Sem alteração de bytes (magic bytes `%PDF-` ou ZIP `PK` p/ Office/ODF) | `application/pdf`, `.docx`, `.xlsx`, `.odt`, `.ods` | **2 MB** |
 | **Vídeo** | Não sobe para o R2 — usar `FIELD_LINK (28)` | URL `https://` de plataforma externa | — |
 
 ```text
