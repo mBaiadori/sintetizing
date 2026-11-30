@@ -4,12 +4,13 @@ import {
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
 } from "@sintetizing/domain";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppLink } from "./components/AppLink.js";
 import { CommunitiesTab, CommunitiesView } from "./components/CommunitiesView.js";
 import { CommunityFeedView } from "./components/CommunityFeedView.js";
 import { CommunityGraphView } from "./components/CommunityGraphView.js";
 import { CommunityTemplatesView } from "./components/CommunityTemplatesView.js";
+import { InvestmentsView } from "./components/InvestmentsView.js";
 import { LocalStorageView } from "./components/LocalStorageView.js";
 import { MaterialIcon } from "./components/MaterialIcon.js";
 import { AppViewMode, NavigationRail } from "./components/NavigationRail.js";
@@ -24,6 +25,12 @@ import {
   routeToGraphFocus,
 } from "./utils/router.js";
 import type { GraphFocus } from "./utils/sankey-graph.js";
+import {
+  clampSidebarWidth,
+  loadSidebarPreferences,
+  saveSidebarPreferences,
+  type SidebarPreferences,
+} from "./utils/sidebar-preferences.js";
 
 function isCompactViewport(): boolean {
   return typeof window !== "undefined" && window.innerWidth <= 900;
@@ -34,7 +41,35 @@ export function App() {
   const { route, navigate } = useAppRouter();
 
   const [displayNameInput, setDisplayNameInput] = useState("");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => isCompactViewport());
+  const [sidebarPrefs, setSidebarPrefs] = useState<SidebarPreferences>(() =>
+    loadSidebarPreferences(isCompactViewport())
+  );
+  const sidebarCollapsed = sidebarPrefs.collapsed;
+  const sidebarWidth = sidebarPrefs.width;
+
+  const setSidebarCollapsed = useCallback(
+    (updater: boolean | ((prev: boolean) => boolean)) => {
+      setSidebarPrefs((prev) => {
+        const nextCollapsed =
+          typeof updater === "function" ? updater(prev.collapsed) : updater;
+        return nextCollapsed === prev.collapsed
+          ? prev
+          : { ...prev, collapsed: nextCollapsed };
+      });
+    },
+    []
+  );
+
+  const handleSidebarWidthChange = useCallback((nextWidth: number) => {
+    const clamped = clampSidebarWidth(nextWidth);
+    setSidebarPrefs((prev) =>
+      prev.width === clamped ? prev : { ...prev, width: clamped }
+    );
+  }, []);
+
+  useEffect(() => {
+    saveSidebarPreferences(sidebarPrefs);
+  }, [sidebarPrefs]);
 
   const [showNewCategoryForm, setShowNewCategoryForm] = useState(false);
   const [confirmNewCategory, setConfirmNewCategory] = useState(false);
@@ -139,7 +174,9 @@ export function App() {
         ? "workspace"
         : route.kind === "templates"
           ? "templates"
-          : route.kind === "community-settings" || route.kind === "add-community"
+          : route.kind === "investments"
+            ? "investments"
+            : route.kind === "community-settings" || route.kind === "add-community"
             ? "communities"
             : route.kind === "profile"
               ? "profile"
@@ -185,7 +222,7 @@ export function App() {
         document.title = "Adicionar Comunidade — Sintetize";
         break;
       case "community-settings":
-        document.title = `Configurações${commSuffix} — Sintetize`;
+        document.title = `Governança${commSuffix} — Sintetize`;
         break;
       case "graph":
         document.title = `Grafo${commSuffix} — Sintetize`;
@@ -227,6 +264,16 @@ export function App() {
       navigate({ ...route, categoryId: resolvedCategoryId }, { replace: true });
     }
   }, [navigate, projection, route]);
+
+  const chatSubjectScopes = useMemo(() => {
+    const scopes = new Set<string>();
+    for (const [scope, workshop] of Object.entries(explorer.workshopsByScope)) {
+      if (workshop.messages.length > 0) {
+        scopes.add(scope);
+      }
+    }
+    return scopes;
+  }, [explorer.workshopsByScope]);
 
   if (explorer.loading) {
     return (
@@ -541,13 +588,22 @@ export function App() {
           syncState={explorer.syncState}
           categories={categories}
           subjects={allSubjects}
+          chatSubjectScopes={chatSubjectScopes}
+          hiddenDocIds={explorer.hiddenDocIds}
           selectedCategoryId={selectedCategoryId}
           selectedSubjectScope={selectedSubjectScope}
           pendingSupportCount={pendingSupportCount}
+          invtEnabled={Boolean(
+            projection?.activeConfig?.invtEnabled ||
+              (projection?.investmentLedger.investments.length ?? 0) > 0
+          )}
+          pendingInvestmentCount={projection?.investmentLedger.pendingCount ?? 0}
           hasCommunity={explorer.selectedCommunity !== null}
           collapsed={sidebarCollapsed}
+          width={sidebarWidth}
           busy={explorer.busy}
           onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          onWidthChange={handleSidebarWidthChange}
           onResync={explorer.resync}
           onNavigate={navigateAndClose}
           onRequestNewCategory={() => {
@@ -594,12 +650,12 @@ export function App() {
                   </button>
                   <div className="channel-title-wrap">
                     <MaterialIcon
-                      name={communitiesTab === "add" ? "add" : "tune"}
+                      name={communitiesTab === "add" ? "add" : "gavel"}
                     />
                     <h1 className="channel-title">
                       {communitiesTab === "add" || !explorer.selectedCommunity
                         ? "Adicionar Comunidade"
-                        : `Configurações · ${communityTitle ?? "Comunidade"}`}
+                        : `Governança · ${communityTitle ?? "Comunidade"}`}
                     </h1>
                   </div>
                 </div>
@@ -734,7 +790,8 @@ export function App() {
           {(activeView === "feed" ||
             activeView === "graph" ||
             activeView === "workspace" ||
-            activeView === "templates") &&
+            activeView === "templates" ||
+            activeView === "investments") &&
             (!explorer.selectedCommunity || routeCommunityMissing) && (
               <div className="subview-frame">
                 <header className="channel-topbar">
@@ -900,6 +957,30 @@ export function App() {
                     newSubject: false,
                   });
                 }}
+              />
+            )}
+
+          {activeView === "investments" &&
+            explorer.selectedCommunity &&
+            !routeCommunityMissing && (
+              <InvestmentsView
+                myPubHex={myPubHex}
+                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+                projection={projection}
+                sidebarCollapsed={sidebarCollapsed}
+                busy={explorer.busy}
+                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                onOpenCommunitySettings={() => {
+                  if (explorer.selectedCommunityId) {
+                    navigateAndClose({
+                      kind: "community-settings",
+                      communityId: explorer.selectedCommunityId,
+                    });
+                  }
+                }}
+                onSubmitInvestment={explorer.submitInvestment}
+                onSupportInvestment={explorer.supportInvestment}
+                onWithdrawInvestmentSupport={explorer.withdrawInvestmentSupport}
               />
             )}
 

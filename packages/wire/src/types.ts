@@ -1,6 +1,6 @@
 /**
  * Tipos e constantes do envelope binário único (102B + fita TLV)
- * nos universos lógicos do Sintetize: .cmnt, .memb, .stze, .snap e .chat.
+ * nos universos lógicos do Sintetize: .cmnt, .memb, .stze, .snap, .chat e .invt.
  */
 
 export const WIRE_CONSTANTS = {
@@ -16,7 +16,7 @@ export const WIRE_CONSTANTS = {
   MAX_PACKET_SIZE: 102400,
 } as const;
 
-export type DocUniverse = "cmnt" | "memb" | "stze" | "snap" | "chat";
+export type DocUniverse = "cmnt" | "memb" | "stze" | "snap" | "chat" | "invt";
 
 export const DocType = {
   CONFIG: 0,
@@ -30,9 +30,27 @@ export const DocType = {
   CHAT_MESSAGE: 8,
   CHAT_DRAFT: 9,
   PROPOSAL_TEMPLATE: 10,
+  INVESTMENT: 11,
+  INVESTMENT_PICK: 12,
 } as const;
 
 export type DocTypeValue = (typeof DocType)[keyof typeof DocType];
+
+export const InvestmentOperation = {
+  CONTRIBUTION: 1,
+  REDEMPTION: 2,
+} as const;
+
+export type InvestmentOperationValue =
+  (typeof InvestmentOperation)[keyof typeof InvestmentOperation];
+
+export const InvestmentPickAction = {
+  SUPPORT: 1,
+  WITHDRAW: 2,
+} as const;
+
+export type InvestmentPickActionValue =
+  (typeof InvestmentPickAction)[keyof typeof InvestmentPickAction];
 
 export const DraftStatus = {
   ACTIVE: 1,
@@ -95,6 +113,12 @@ export const Tag = {
   DRAFT_ID: 34,
   DRAFT_STATUS: 35,
   INVITE_ENDORSEMENT: 36,
+  INVT_ENABLED: 37,
+  INVT_QUORUM_PCT: 38,
+  INVT_OPERATION: 39,
+  INVT_UNITS: 40,
+  INVT_INVESTOR_PUB: 41,
+  INVT_PICK_ACTION: 42,
 } as const;
 
 export type TagValue = (typeof Tag)[keyof typeof Tag] | number;

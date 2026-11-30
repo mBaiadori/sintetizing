@@ -47,6 +47,8 @@ export interface CommunityConfigVersion {
   readonly inactivityDays: number;
   readonly invitePolicy: InvitePolicyValue;
   readonly parentCommunityHashHex: string | null;
+  readonly invtEnabled: boolean;
+  readonly invtQuorumPct: number | null;
   readonly timestampMs: number;
   readonly activatedAtMs: number | null;
   readonly supportCount: number;
@@ -163,9 +165,98 @@ export interface SnapshotSummaryView {
   readonly cosignatureCount: number;
 }
 
+export type InvestmentStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "EXPIRED"
+  | "SUPERSEDED"
+  | "INVALID_REDEMPTION";
+
+export type InvestmentOperationKind = "CONTRIBUTION" | "REDEMPTION";
+
+export type InvestmentPickActionKind = "SUPPORT" | "WITHDRAW";
+
+export interface InvestmentAuditEventView {
+  readonly pickDocIdHex: string;
+  readonly authorPubHex: string;
+  readonly authorName: string | null;
+  readonly action: InvestmentPickActionKind;
+  readonly seq: number;
+  readonly timestampMs: number;
+}
+
+export interface InvestmentView {
+  readonly docIdHex: string;
+  readonly chainRootDocIdHex: string;
+  readonly parentHashHex: string | null;
+  readonly scope: string;
+  readonly operation: InvestmentOperationKind;
+  readonly units: number;
+  readonly title: string;
+  readonly body: string;
+  readonly fields: readonly ProposalFieldView[];
+  readonly authorPubHex: string;
+  readonly authorName: string | null;
+  readonly investorPubHex: string;
+  readonly timestampMs: number;
+  readonly deadlineUnixSeconds: number | null;
+  readonly quorumPct: number;
+  readonly requiredVotes: number;
+  readonly status: InvestmentStatus;
+  readonly supersededByDocIdHex: string | null;
+  readonly pickCount: number;
+  readonly supporterPubs: readonly string[];
+  readonly approvedAtMs: number | null;
+  readonly approvalActiveMembersCount: number | null;
+  readonly approvalRequiredVotes: number | null;
+  readonly policyAtApprovalDocIdHex: string | null;
+  readonly policyAtApprovalVersionIndex: number | null;
+  readonly policyAtApprovalTitle: string | null;
+  readonly approverEvents: readonly InvestmentAuditEventView[];
+  readonly invalidReason: string | null;
+}
+
+export interface InvestorShareView {
+  readonly investorPubHex: string;
+  readonly displayName: string | null;
+  readonly memberStatus: MemberStatus | "EXTERNAL";
+  readonly contributedUnits: number;
+  readonly redeemedUnits: number;
+  readonly netUnits: number;
+  readonly sharePct: number;
+  readonly shareBps: number;
+  readonly approvedCount: number;
+  readonly lastActivityAtMs: number;
+}
+
+export interface InvestmentTimelinePoint {
+  readonly docIdHex: string;
+  readonly title: string;
+  readonly operation: InvestmentOperationKind;
+  readonly units: number;
+  readonly investorPubHex: string;
+  readonly approvedAtMs: number;
+  readonly totalNetUnitsAfter: number;
+}
+
+export interface InvestmentLedgerView {
+  readonly enabled: boolean;
+  readonly effectiveQuorumPct: number;
+  readonly totalContributedUnits: number;
+  readonly totalRedeemedUnits: number;
+  readonly totalNetUnits: number;
+  readonly investorCount: number;
+  readonly approvedCount: number;
+  readonly pendingCount: number;
+  readonly shares: readonly InvestorShareView[];
+  readonly investments: readonly InvestmentView[];
+  readonly timeline: readonly InvestmentTimelinePoint[];
+}
+
 export interface PickHistoryEntry {
   readonly docIdHex: string;
-  readonly kind: "PROPOSAL" | "COMMUNITY" | "TEMPLATE";
+  readonly kind: "PROPOSAL" | "COMMUNITY" | "TEMPLATE" | "INVESTMENT";
+  readonly action?: InvestmentPickActionKind | undefined;
   readonly scope: string;
   readonly authorPubHex: string;
   readonly targetHashHex: string;
@@ -187,6 +278,7 @@ export interface CommunityProjection {
   readonly templateCategories: readonly TemplateCategorySummaryView[];
   readonly templates: readonly ProposalTemplateSummaryView[];
   readonly snapshots: readonly SnapshotSummaryView[];
+  readonly investmentLedger: InvestmentLedgerView;
   readonly pickHistory: readonly PickHistoryEntry[];
   readonly documents: readonly InspectedDocument[];
   readonly rejectedPacketCount: number;

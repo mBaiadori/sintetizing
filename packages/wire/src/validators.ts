@@ -13,6 +13,10 @@ import {
   DraftStatusValue,
   InvitePolicy,
   InvitePolicyValue,
+  InvestmentOperation,
+  InvestmentOperationValue,
+  InvestmentPickAction,
+  InvestmentPickActionValue,
   StructuredLinkField,
   StructuredSubtitleField,
   StructuredTableField,
@@ -51,6 +55,8 @@ const DOC_TYPE_NAMES: Readonly<Record<number, string>> = {
   [DocType.CHAT_MESSAGE]: "CHAT_MESSAGE",
   [DocType.CHAT_DRAFT]: "CHAT_DRAFT",
   [DocType.PROPOSAL_TEMPLATE]: "PROPOSAL_TEMPLATE",
+  [DocType.INVESTMENT]: "INVESTMENT",
+  [DocType.INVESTMENT_PICK]: "INVESTMENT_PICK",
 };
 
 function validateUtf8Range(value: Uint8Array, label: string, min: number, max: number): void {
@@ -266,6 +272,30 @@ export function validateBlock(block: TLVBlock): void {
       assertExactBytes(value, INVITE_ENDORSEMENT_SIZE, "INVITE_ENDORSEMENT (36)");
       break;
 
+    case Tag.INVT_ENABLED:
+      readInvtEnabledBlock(block);
+      break;
+
+    case Tag.INVT_QUORUM_PCT:
+      readInvtQuorumPctBlock(block);
+      break;
+
+    case Tag.INVT_OPERATION:
+      readInvtOperationBlock(block);
+      break;
+
+    case Tag.INVT_UNITS:
+      readInvtUnitsBlock(block);
+      break;
+
+    case Tag.INVT_INVESTOR_PUB:
+      assertExactBytes(value, 32, "INVT_INVESTOR_PUB (41)");
+      break;
+
+    case Tag.INVT_PICK_ACTION:
+      readInvtPickActionBlock(block);
+      break;
+
     default:
       break;
   }
@@ -379,13 +409,45 @@ export function validateDocumentStructure(
       break;
     }
 
+    case DocType.INVESTMENT:
+      if (seq !== 1) {
+        throw new Error(`Documento INVESTMENT (11) deve ter seq = 1. Recebido: ${seq}.`);
+      }
+      assertHasTag(blocks, Tag.SCOPE, "Documento INVESTMENT (11) requer a tag SCOPE (1).");
+      assertHasTag(blocks, Tag.TITLE, "Documento INVESTMENT (11) requer a tag TITLE (10).");
+      assertHasTag(blocks, Tag.TIMESTAMP, "Documento INVESTMENT (11) requer a tag TIMESTAMP (3).");
+      assertHasTag(
+        blocks,
+        Tag.INVT_OPERATION,
+        "Documento INVESTMENT (11) requer a tag INVT_OPERATION (39)."
+      );
+      assertHasTag(blocks, Tag.INVT_UNITS, "Documento INVESTMENT (11) requer a tag INVT_UNITS (40).");
+      break;
+
+    case DocType.INVESTMENT_PICK: {
+      assertPositiveSeq(docType, seq);
+      assertHasTag(blocks, Tag.SCOPE, "Documento INVESTMENT_PICK (12) requer a tag SCOPE (1).");
+      assertHasTag(
+        blocks,
+        Tag.TIMESTAMP,
+        "Documento INVESTMENT_PICK (12) requer a tag TIMESTAMP (3)."
+      );
+      const targets = blocks.filter((b) => b.tag === Tag.PICK_TARGET);
+      if (targets.length !== 1 || targets[0]!.value.length !== 32) {
+        throw new Error(
+          "Documento INVESTMENT_PICK (12) deve conter exatamente 1 tag PICK_TARGET (20) de 32 bytes."
+        );
+      }
+      break;
+    }
+
     default:
-      throw new Error(`Tipo de documento desconhecido: ${docType}. Esperado 0..10.`);
+      throw new Error(`Tipo de documento desconhecido: ${docType}. Esperado 0..12.`);
   }
 }
 
 /**
- * Classifica um documento verificado em um dos universos lógicos (.cmnt, .memb, .stze, .snap, .chat).
+ * Classifica um documento verificado em um dos universos lógicos (.cmnt, .memb, .stze, .snap, .chat, .invt).
  */
 export function getDocumentUniverse(doc: BinaryDocument): DocUniverse {
   switch (doc.docType) {
@@ -405,12 +467,15 @@ export function getDocumentUniverse(doc: BinaryDocument): DocUniverse {
     case DocType.MEMB_LEAVE:
     case DocType.PICK:
     case DocType.COMMUNITY_PICK:
+    case DocType.INVESTMENT_PICK:
       return "memb";
     case DocType.SNAPSHOT:
       return "snap";
     case DocType.CHAT_MESSAGE:
     case DocType.CHAT_DRAFT:
       return "chat";
+    case DocType.INVESTMENT:
+      return "invt";
     case DocType.PROPOSAL:
     case DocType.EXECUTION:
     case DocType.PROPOSAL_TEMPLATE:
@@ -1176,4 +1241,115 @@ export function readDraftStatusBlock(block: TLVBlock): DraftStatusValue {
     throw new Error(`Bloco DRAFT_STATUS corrompido: valor ${status} inválido.`);
   }
   return status;
+}
+
+export function createInvtEnabledBlock(enabled: boolean): TLVBlock {
+  return { tag: Tag.INVT_ENABLED, value: new Uint8Array([enabled ? 1 : 0]) };
+}
+
+export function readInvtEnabledBlock(block: TLVBlock): boolean {
+  assertExactBytes(block.value, 1, "INVT_ENABLED (37)");
+  const raw = block.value[0]!;
+  if (raw !== 0 && raw !== 1) {
+    throw new Error(`Bloco INVT_ENABLED (37) inválido: esperado 0 ou 1, recebido ${raw}.`);
+  }
+  return raw === 1;
+}
+
+export function createInvtQuorumPctBlock(pct: number): TLVBlock {
+  if (!Number.isInteger(pct) || pct < 1 || pct > 100) {
+    throw new Error(
+      `INVT_QUORUM_PCT (38) inválido: percentual ${pct} fora do intervalo [1..100].`
+    );
+  }
+  return { tag: Tag.INVT_QUORUM_PCT, value: new Uint8Array([pct]) };
+}
+
+export function readInvtQuorumPctBlock(block: TLVBlock): number {
+  assertExactBytes(block.value, 1, "INVT_QUORUM_PCT (38)");
+  const pct = block.value[0]!;
+  if (pct < 1 || pct > 100) {
+    throw new Error(`Bloco INVT_QUORUM_PCT (38) corrompido: valor ${pct} fora de [1..100].`);
+  }
+  return pct;
+}
+
+export function createInvtOperationBlock(operation: InvestmentOperationValue): TLVBlock {
+  if (
+    operation !== InvestmentOperation.CONTRIBUTION &&
+    operation !== InvestmentOperation.REDEMPTION
+  ) {
+    throw new Error(`INVT_OPERATION (39) inválida: ${String(operation)}.`);
+  }
+  return { tag: Tag.INVT_OPERATION, value: new Uint8Array([operation]) };
+}
+
+export function readInvtOperationBlock(block: TLVBlock): InvestmentOperationValue {
+  assertExactBytes(block.value, 1, "INVT_OPERATION (39)");
+  const op = block.value[0]!;
+  if (
+    op !== InvestmentOperation.CONTRIBUTION &&
+    op !== InvestmentOperation.REDEMPTION
+  ) {
+    throw new Error(`Bloco INVT_OPERATION (39) corrompido: operação ${op} inválida.`);
+  }
+  return op;
+}
+
+export function createInvtUnitsBlock(units: number): TLVBlock {
+  if (!Number.isSafeInteger(units) || units < 1) {
+    throw new Error(
+      `INVT_UNITS (40) inválido: esperado inteiro positivo seguro (>= 1), recebido ${units}.`
+    );
+  }
+  const value = new Uint8Array(8);
+  const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
+  view.setBigUint64(0, BigInt(units), false);
+  return { tag: Tag.INVT_UNITS, value };
+}
+
+export function readInvtUnitsBlock(block: TLVBlock): number {
+  assertExactBytes(block.value, 8, "INVT_UNITS (40)");
+  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
+  const raw = view.getBigUint64(0, false);
+  if (raw < 1n || raw > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error(
+      `Bloco INVT_UNITS (40) fora da faixa segura [1..${Number.MAX_SAFE_INTEGER}]: ${raw.toString()}.`
+    );
+  }
+  return Number(raw);
+}
+
+export function createInvtInvestorPubBlock(pubKey: Uint8Array): TLVBlock {
+  if (pubKey.length !== 32) {
+    throw new Error(`INVT_INVESTOR_PUB (41) deve ter 32 bytes. Recebido: ${pubKey.length}.`);
+  }
+  return { tag: Tag.INVT_INVESTOR_PUB, value: new Uint8Array(pubKey) };
+}
+
+export function readInvtInvestorPubBlock(block: TLVBlock): Uint8Array {
+  assertExactBytes(block.value, 32, "INVT_INVESTOR_PUB (41)");
+  return block.value.slice();
+}
+
+export function createInvtPickActionBlock(action: InvestmentPickActionValue): TLVBlock {
+  if (
+    action !== InvestmentPickAction.SUPPORT &&
+    action !== InvestmentPickAction.WITHDRAW
+  ) {
+    throw new Error(`INVT_PICK_ACTION (42) inválida: ${String(action)}.`);
+  }
+  return { tag: Tag.INVT_PICK_ACTION, value: new Uint8Array([action]) };
+}
+
+export function readInvtPickActionBlock(block: TLVBlock): InvestmentPickActionValue {
+  assertExactBytes(block.value, 1, "INVT_PICK_ACTION (42)");
+  const action = block.value[0]!;
+  if (
+    action !== InvestmentPickAction.SUPPORT &&
+    action !== InvestmentPickAction.WITHDRAW
+  ) {
+    throw new Error(`Bloco INVT_PICK_ACTION (42) corrompido: ação ${action} inválida.`);
+  }
+  return action;
 }

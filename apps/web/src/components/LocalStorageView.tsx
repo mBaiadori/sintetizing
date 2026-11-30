@@ -10,7 +10,7 @@ import type {
 } from "@sintetizing/storage";
 import { decodeChatFile, getDocTypeName } from "@sintetizing/wire";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatDateMs, shortHex } from "../utils/format.js";
+import { formatDateMs, shortHex, universeChipClass } from "../utils/format.js";
 import { MaterialIcon } from "./MaterialIcon.js";
 
 export interface LocalStorageViewProps {
@@ -28,19 +28,6 @@ function formatByteSize(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function universeChipClass(universe: string): string {
-  switch (universe) {
-    case ".cmnt":
-      return "chip chip--cmnt";
-    case ".memb":
-      return "chip chip--memb";
-    case ".stze":
-      return "chip chip--stze";
-    default:
-      return "chip chip--left";
-  }
 }
 
 export function LocalStorageView({
@@ -330,10 +317,11 @@ export function LocalStorageView({
             onChange={(e) => setUniverseFilter(e.target.value)}
           >
             <option value="all">Todos universos</option>
-            <option value=".cmnt">.cmnt</option>
-            <option value=".memb">.memb</option>
-            <option value=".stze">.stze</option>
-            <option value=".snap">.snap</option>
+            <option value="cmnt">.cmnt</option>
+            <option value="memb">.memb</option>
+            <option value="stze">.stze</option>
+            <option value="invt">.invt</option>
+            <option value="snap">.snap</option>
           </select>
 
           <input

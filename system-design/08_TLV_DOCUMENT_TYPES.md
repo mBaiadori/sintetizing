@@ -1,4 +1,4 @@
-# 08 — Guia Simples dos Tipos de Documentos TLV (`.cmnt`, `.memb`, `.stze`, `.snap`, `.chat`)
+# 08 — Guia Simples dos Tipos de Documentos TLV (`.cmnt`, `.memb`, `.stze`, `.snap`, `.chat`, `.invt`)
 
 > Referência direta e enxuta do que vai dentro de cada documento binário no **Sintetize**, como eles se encaixam no formato já existente em `packages/wire` e como trafegam via **Nostr (`nostr-tools`)**.
 
@@ -21,14 +21,14 @@ Todos os documentos compartilham **exatamente o mesmo envelope binário**:
 
 ---
 
-## 2. Os 5 Universos e Seus Tipos (`docType`)
+## 2. Os 6 Universos e Seus Tipos (`docType`)
 
 ### Universo `.cmnt` — Comunidade e Regras
 Define o que a comunidade é e quais parâmetros estão valendo (versão `v1 -> v2 -> v3`).
 
 | Subtipo | `docType` | Para que serve | Principais campos (Tags TLV) |
 | :--- | :--- | :--- | :--- |
-| **Config / Versão da Comunidade** | `0` (`CONFIG` com `CONFIG_KIND=1`) | Criar comunidade (`v1`) ou propor alteração de regras (`v2+`) | `SCOPE` (ID da comunidade), `PARENT_HASH` (versão anterior, se `v2+`), `TITLE` (nome), `BODY` (estatuto/descrição), `QUORUM_PCT` (quórum %), `INACTIVITY_DAYS` *(novo)*, `INVITE_POLICY` *(novo)*, `PARENT_COMMUNITY_HASH` *(novo, p/ subcomunidades)*, `TIMESTAMP` *(novo)* |
+| **Config / Versão da Comunidade** | `0` (`CONFIG` com `CONFIG_KIND=1`) | Criar comunidade (`v1`) ou propor alteração de regras (`v2+`) | `SCOPE` (ID da comunidade), `PARENT_HASH` (versão anterior, se `v2+`), `TITLE` (nome), `BODY` (estatuto/descrição), `QUORUM_PCT` (quórum %), `INACTIVITY_DAYS` *(novo)*, `INVITE_POLICY` *(novo)*, `PARENT_COMMUNITY_HASH` *(novo, p/ subcomunidades)*, `INVT_ENABLED (37)` *(opcional)*, `INVT_QUORUM_PCT (38)` *(opcional)*, `TIMESTAMP` *(novo)* |
 
 ---
 
@@ -40,6 +40,7 @@ Cada integrante só assina o próprio `.memb` dentro de cada comunidade. **Não 
 | **Entrada por Convite (`JOIN`)** | `5` *(novo)* | Registrar entrada com convite válido assinado por membro ativo | `SCOPE` (ID da comunidade), `INVITE_PROOF` *(novo: token/assinatura do convidante)*, `AUTHOR_NAME` (apelido opcional), `TIMESTAMP` *(novo)* |
 | **Apoio em Assunto (`PICK`)** | `2` (`PICK`) | Apoiar (ou trocar apoio para) uma proposta `.stze` | `SCOPE` (`communityId/subjectId`), `PICK_TARGET` (32B hash da proposta), `PARENT_HASH` (evento anterior do membro, opcional), `TIMESTAMP` *(novo)* |
 | **Apoio em Regra/Comunidade (`COMMUNITY_PICK`)** | `3` (`COMMUNITY_PICK`) | Apoiar uma versão proposta de `.cmnt` (ex.: `v2`) | `SCOPE` (ID da comunidade), `PICK_TARGET` (32B hash do `.cmnt` proposto), `TIMESTAMP` *(novo)* |
+| **Apoio em Investimento (`INVESTMENT_PICK`)** | `12` | Apoiar ou retirar apoio de um registro `.invt` sem competir com outros investimentos | `SCOPE` (`communityId`), `PICK_TARGET` (32B hash do `.invt`), `INVT_PICK_ACTION (42)` (`1=SUPPORT / 2=WITHDRAW`), `TIMESTAMP` |
 | **Saída Voluntária (`LEAVE`)** | `6` *(novo)* | Encerrar participação ativa na comunidade | `SCOPE` (ID da comunidade), `PARENT_HASH` (32B hash do último evento do membro), `TIMESTAMP` *(novo)* |
 
 ---
@@ -74,18 +75,27 @@ Espaço de debate contínuo e rascunhos individuais editáveis dentro de um assu
 
 ---
 
+### Universo `.invt` — Registro Opcional de Investimentos e Resgates
+Livro imutável e sem donos de aportes (`+`) e resgates/baixas (`-`) em unidades inteiras, aprovado por quórum comunitário ([09_INVT_INVESTMENTS.md](./09_INVT_INVESTMENTS.md)).
+
+| Subtipo | `docType` | Para que serve | Principais campos (Tags TLV) |
+| :--- | :--- | :--- | :--- |
+| **Investimento / Resgate (`INVESTMENT`)** | `11` | Registrar aporte (`CONTRIBUTION`) ou resgate/baixa (`REDEMPTION`) em unidades inteiras | `SCOPE` (`communityId`), `TITLE`, `BODY`, `INVT_OPERATION (39)`, `INVT_UNITS (40)`, `INVT_INVESTOR_PUB (41)` *(opcional)*, `PARENT_HASH` *(opcional, pré-aprovação)*, `DEADLINE` *(opcional)*, `TIMESTAMP` |
+
+---
+
 ## 3. Como Tudo Viaja Pelo Nostr (`nostr-tools`)
 
 O Nostr funciona apenas como **correio descentralizado** para esses pacotes:
 
 1. **Tipos de evento Nostr por universo:**
-   * **`kind 4545` (regular/imutável):** Documentos formais dos universos `.cmnt`, `.memb`, `.stze` e `.snap` — nunca devem ser sobrescritos silenciosamente pelo relay.
+   * **`kind 4545` (regular/imutável):** Documentos formais dos universos `.cmnt`, `.memb`, `.stze`, `.snap` e `.invt` — nunca devem ser sobrescritos silenciosamente pelo relay.
    * **`kind 4546` (regular/imutável):** Mensagens de chat na oficina (`CHAT_MESSAGE`, `docType = 8`).
    * **`kind 30545` (endereçável/substituível via tag `d`):** Rascunhos vivos (`CHAT_DRAFT`, `docType = 9`), identificados no relay pela tupla `(pubkey, kind, d)` onde `d` corresponde ao `DRAFT_ID`.
-2. **Conteúdo (`content`):** Os bytes do pacote TLV (`.cmnt`, `.memb`, `.stze`, `.snap` ou `.chat`) codificados em Base64.
+2. **Conteúdo (`content`):** Os bytes do pacote TLV (`.cmnt`, `.memb`, `.stze`, `.snap`, `.chat` ou `.invt`) codificados em Base64.
 3. **Tags Nostr para filtragem rápida no relay:**
    * `["t", "<communityId>"]` — separa o tráfego por comunidade.
-   * `["u", "cmnt" | "memb" | "stze" | "snap" | "chat"]` — permite *sync* seletivo por universo.
+   * `["u", "cmnt" | "memb" | "stze" | "snap" | "chat" | "invt"]` — permite *sync* seletivo por universo.
    * `["h", "<sha256Hex>"]` — identifica o hash exato do pacote TLV.
    * `["d", "<draftId>"]` — obrigatório no `kind 30545` para substituição/exclusão lógica do rascunho vivo no relay.
 4. **Validação:** O cliente **nunca** confia cegamente no evento Nostr — ao receber o `content`, ele decodifica o Base64 e valida a assinatura Ed25519, os limites TLV e as regras da versão vigente do `.cmnt`.

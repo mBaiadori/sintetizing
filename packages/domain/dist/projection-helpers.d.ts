@@ -1,0 +1,75 @@
+import { BinaryDocument, InvitePolicyValue } from "@sintetizing/wire";
+import type { InspectedDocument, ProposalFieldView } from "./types.js";
+export declare const DAY_MS = 86400000;
+export declare const MAX_CLOCK_SKEW_MS: number;
+export interface VerifiedEnvelope {
+    readonly docIdHex: string;
+    readonly doc: BinaryDocument;
+    readonly inspected: InspectedDocument;
+    readonly scope: string;
+    readonly timestampMs: number;
+    readonly authorPubHex: string;
+}
+export interface ParsedCmntDraft {
+    readonly docIdHex: string;
+    readonly parentHashHex: string | null;
+    readonly authorPubHex: string;
+    readonly scope: string;
+    readonly title: string;
+    readonly body: string;
+    readonly quorumPct: number;
+    readonly inactivityDays: number;
+    readonly invitePolicy: InvitePolicyValue;
+    readonly parentCommunityHashHex: string | null;
+    readonly invtEnabled: boolean;
+    readonly invtQuorumPct: number | null;
+    readonly timestampMs: number;
+    readonly seq: number;
+}
+export interface ConfigTimelineEntry {
+    readonly draft: ParsedCmntDraft;
+    readonly activatedAtMs: number;
+}
+export interface MutableMemberState {
+    pubHex: string;
+    displayName: string | null;
+    displayNameTs: number;
+    isFounder: boolean;
+    invitedByPubHex: string | null;
+    endorsedByPubHex: string | null;
+    joinedAtMs: number;
+    lastActivityMs: number;
+    activityTimestamps: number[];
+    joinSeq: number;
+    joinDocIdHex: string;
+    leftAtMs: number | null;
+    leftSeq: number | null;
+    pickCount: number;
+}
+/**
+ * Calcula quantos apoios são necessários para atingir o quórum percentual arredondado para cima.
+ */
+export declare function computeQuorumRequired(activeCount: number, quorumPct: number): number;
+export declare function compareChronological(a: {
+    timestampMs: number;
+    seq?: number;
+    docIdHex: string;
+}, b: {
+    timestampMs: number;
+    seq?: number;
+    docIdHex: string;
+}): number;
+export declare function isNewerSeqOrTime(candidate: {
+    seq: number;
+    timestampMs: number;
+    docIdHex: string;
+}, current: {
+    seq: number;
+    timestampMs: number;
+    docIdHex: string;
+}): boolean;
+export declare function getLastActivityAt(member: MutableMemberState, targetMs: number): number | null;
+export declare function getActiveMembersSetAt(membersMap: ReadonlyMap<string, MutableMemberState>, inactivityDays: number, targetMs: number): Set<string>;
+export declare function getConfigEntryActiveAt(timeline: readonly ConfigTimelineEntry[], targetMs: number): ConfigTimelineEntry | null;
+export declare function extractProposalFields(doc: BinaryDocument, rawBody: string): ProposalFieldView[];
+//# sourceMappingURL=projection-helpers.d.ts.map

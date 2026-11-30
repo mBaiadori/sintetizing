@@ -49,6 +49,12 @@ import {
   createInviteEndorsementBlock,
   createInvitePolicyBlock,
   createInviteProofBlock,
+  createInvtEnabledBlock,
+  createInvtInvestorPubBlock,
+  createInvtOperationBlock,
+  createInvtPickActionBlock,
+  createInvtQuorumPctBlock,
+  createInvtUnitsBlock,
   createLawArticleBlock,
   createParentHashBlock,
   createPickTargetBlock,
@@ -62,6 +68,9 @@ import {
   DocType,
   DraftStatus,
   endorseSignedInvite,
+  InvestmentOperation,
+  InvestmentPickAction,
+  InvestmentPickActionValue,
   InvitePolicy,
   InvitePolicyValue,
   packDocument,
@@ -80,6 +89,8 @@ export interface CreateCommunityInput {
   readonly quorumPct: number;
   readonly inactivityDays: number;
   readonly invitePolicy: InvitePolicyValue;
+  readonly invtEnabled?: boolean | undefined;
+  readonly invtQuorumPct?: number | null | undefined;
   readonly relays: readonly string[];
 }
 
@@ -89,6 +100,18 @@ export interface ProposeConfigVersionInput {
   readonly quorumPct: number;
   readonly inactivityDays: number;
   readonly invitePolicy: InvitePolicyValue;
+  readonly invtEnabled?: boolean | undefined;
+  readonly invtQuorumPct?: number | null | undefined;
+}
+
+export interface CreateInvestmentInput {
+  readonly title: string;
+  readonly body: string;
+  readonly operation: "CONTRIBUTION" | "REDEMPTION";
+  readonly units: number;
+  readonly investorPubHex?: string | undefined;
+  readonly parentHashHex?: string | undefined;
+  readonly deadlineUnixSeconds?: number | undefined;
 }
 
 export interface CreateCategoryInput {
@@ -747,6 +770,15 @@ export function useExplorer() {
         const relays = normalizeRelayList(input.relays);
         const nowMs = Date.now();
 
+        const invtBlocks: TLVBlock[] = input.invtEnabled
+          ? [
+              createInvtEnabledBlock(true),
+              ...(input.invtQuorumPct !== undefined && input.invtQuorumPct !== null
+                ? [createInvtQuorumPctBlock(input.invtQuorumPct)]
+                : []),
+            ]
+          : [];
+
         const rawBytes = await packDocument(
           {
             docType: DocType.CONFIG,
@@ -760,6 +792,7 @@ export function useExplorer() {
               createQuorumPctBlock(input.quorumPct),
               createInactivityDaysBlock(input.inactivityDays),
               createInvitePolicyBlock(input.invitePolicy),
+              ...invtBlocks,
               createAuthorNameBlock(identity.displayName),
               createTimestampBlock(nowMs),
             ],
@@ -790,6 +823,15 @@ export function useExplorer() {
         }
         const store = storeRef.current!;
         const seq = await store.getNextSeq(selectedCommunity.communityId, identity.publicKeyHex);
+        const invtBlocks: TLVBlock[] = [
+          createInvtEnabledBlock(Boolean(input.invtEnabled)),
+          ...(input.invtEnabled &&
+          input.invtQuorumPct !== undefined &&
+          input.invtQuorumPct !== null
+            ? [createInvtQuorumPctBlock(input.invtQuorumPct)]
+            : []),
+        ];
+
         const rawBytes = await packDocument(
           {
             docType: DocType.CONFIG,
@@ -804,6 +846,7 @@ export function useExplorer() {
               createQuorumPctBlock(input.quorumPct),
               createInactivityDaysBlock(input.inactivityDays),
               createInvitePolicyBlock(input.invitePolicy),
+              ...invtBlocks,
               createAuthorNameBlock(identity.displayName),
               createTimestampBlock(Date.now()),
             ],
@@ -1550,6 +1593,113 @@ export function useExplorer() {
     [identity, publishAndStore, runAction, selectedCommunity]
   );
 
+  const submitInvestment = useCallback(
+    (input: CreateInvestmentInput) =>
+      runActionWithResult(async () => {
+        if (!identity || !selectedCommunity) {
+          throw new Error("Selecione uma comunidade.");
+        }
+        if (!projection?.activeConfig?.invtEnabled) {
+          throw new Error("O registro de investimentos (.invt) não está habilitado nesta comunidade.");
+        }
+        const operation =
+          input.operation === "REDEMPTION"
+            ? InvestmentOperation.REDEMPTION
+            : InvestmentOperation.CONTRIBUTION;
+        const cleanBody = input.body.trim();
+        const investorPubHex = input.investorPubHex?.trim();
+        const blocks: TLVBlock[] = [
+          createScopeBlock(selectedCommunity.communityId),
+          ...(input.parentHashHex
+            ? [createParentHashBlock(hexToBytes(input.parentHashHex))]
+            : []),
+          createTitleBlock(input.title.trim()),
+          ...(cleanBody.length > 0 ? [createBodyBlock(cleanBody)] : []),
+          createInvtOperationBlock(operation),
+          createInvtUnitsBlock(input.units),
+          ...(investorPubHex && investorPubHex !== identity.publicKeyHex
+            ? [createInvtInvestorPubBlock(hexToBytes(investorPubHex))]
+            : []),
+          ...(input.deadlineUnixSeconds !== undefined
+            ? [createDeadlineBlock(input.deadlineUnixSeconds)]
+            : []),
+          createAuthorNameBlock(identity.displayName),
+          createTimestampBlock(Date.now()),
+        ];
+
+        const rawBytes = await packDocument(
+          {
+            docType: DocType.INVESTMENT,
+            authorPub: identity.publicKey,
+            seq: 1,
+            blocks,
+          },
+          identity.privateKey
+        );
+
+        const res = await publishAndStore(
+          selectedCommunity.communityId,
+          selectedCommunity.relays,
+          rawBytes
+        );
+        return {
+          result: res.docIdHex,
+          status:
+            operation === InvestmentOperation.REDEMPTION
+              ? "Resgate .invt enviado para apoio da comunidade."
+              : "Aporte .invt enviado para apoio da comunidade.",
+        };
+      }),
+    [identity, projection?.activeConfig?.invtEnabled, publishAndStore, runActionWithResult, selectedCommunity]
+  );
+
+  const sendInvestmentPick = useCallback(
+    (investmentDocIdHex: string, action: InvestmentPickActionValue) =>
+      runAction(async () => {
+        if (!identity || !selectedCommunity) {
+          throw new Error("Selecione uma comunidade.");
+        }
+        const seq = await storeRef.current!.getNextSeq(
+          selectedCommunity.communityId,
+          identity.publicKeyHex
+        );
+        const rawBytes = await packDocument(
+          {
+            docType: DocType.INVESTMENT_PICK,
+            authorPub: identity.publicKey,
+            seq,
+            blocks: [
+              createScopeBlock(selectedCommunity.communityId),
+              createPickTargetBlock(hexToBytes(investmentDocIdHex)),
+              createInvtPickActionBlock(action),
+              createAuthorNameBlock(identity.displayName),
+              createTimestampBlock(Date.now()),
+            ],
+          },
+          identity.privateKey
+        );
+
+        await publishAndStore(
+          selectedCommunity.communityId,
+          selectedCommunity.relays,
+          rawBytes
+        );
+      }),
+    [identity, publishAndStore, runAction, selectedCommunity]
+  );
+
+  const supportInvestment = useCallback(
+    (investmentDocIdHex: string) =>
+      sendInvestmentPick(investmentDocIdHex, InvestmentPickAction.SUPPORT),
+    [sendInvestmentPick]
+  );
+
+  const withdrawInvestmentSupport = useCallback(
+    (investmentDocIdHex: string) =>
+      sendInvestmentPick(investmentDocIdHex, InvestmentPickAction.WITHDRAW),
+    [sendInvestmentPick]
+  );
+
   const updateRelays = useCallback(
     (rawRelays: readonly string[]) =>
       runAction(async () => {
@@ -1666,7 +1816,7 @@ export function useExplorer() {
             await refreshWorkshops(firstSeededId, nextProj);
           }
 
-          return `Seed (${scale}) concluído: ${stats.communities} comunidades, ${stats.members} membros, ${stats.categories} categorias, ${stats.subjects} assuntos, ${stats.proposals} propostas, ${stats.picks} apoios e ${stats.chatPackets} pacotes .chat.`;
+          return `Seed (${scale}) concluído: ${stats.communities} comunidades, ${stats.members} membros, ${stats.categories} categorias, ${stats.subjects} assuntos, ${stats.proposals} propostas, ${stats.investments} registros .invt, ${stats.picks} apoios e ${stats.chatPackets} pacotes .chat.`;
         } finally {
           setSeedProgress(null);
         }
@@ -1736,6 +1886,9 @@ export function useExplorer() {
     unhideDocument,
     pickProposal,
     pickProposalTemplate,
+    submitInvestment,
+    supportInvestment,
+    withdrawInvestmentSupport,
     createSnapshot,
     updateRelays,
     resync,

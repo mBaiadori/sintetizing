@@ -8,6 +8,8 @@ import {
   getDocTypeName,
   getDocumentUniverse,
   InvitePolicy,
+  InvestmentOperation,
+  InvestmentPickAction,
   parseInviteEndorsement,
   parseInviteProof,
   readActiveMembersTableBlock,
@@ -25,6 +27,12 @@ import {
   readFieldValueBlock,
   readInactivityDaysBlock,
   readInvitePolicyBlock,
+  readInvtEnabledBlock,
+  readInvtInvestorPubBlock,
+  readInvtOperationBlock,
+  readInvtPickActionBlock,
+  readInvtQuorumPctBlock,
+  readInvtUnitsBlock,
   readLawArticleBlock,
   readPickTargetBlock,
   readQuorumPctBlock,
@@ -67,6 +75,12 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.DRAFT_ID]: "DRAFT_ID",
   [Tag.DRAFT_STATUS]: "DRAFT_STATUS",
   [Tag.INVITE_ENDORSEMENT]: "INVITE_ENDORSEMENT",
+  [Tag.INVT_ENABLED]: "INVT_ENABLED",
+  [Tag.INVT_QUORUM_PCT]: "INVT_QUORUM_PCT",
+  [Tag.INVT_OPERATION]: "INVT_OPERATION",
+  [Tag.INVT_UNITS]: "INVT_UNITS",
+  [Tag.INVT_INVESTOR_PUB]: "INVT_INVESTOR_PUB",
+  [Tag.INVT_PICK_ACTION]: "INVT_PICK_ACTION",
 };
 
 function shortHex(hex: string): string {
@@ -220,6 +234,36 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.INVITE_ENDORSEMENT: {
       const parsed = parseInviteEndorsement(block.value);
       displayValue = `endossante=${shortHex(bytesToHex(parsed.endorserPub))}`;
+      break;
+    }
+
+    case Tag.INVT_ENABLED:
+      displayValue = readInvtEnabledBlock(block) ? "Habilitado (1)" : "Desabilitado (0)";
+      break;
+
+    case Tag.INVT_QUORUM_PCT:
+      displayValue = `${readInvtQuorumPctBlock(block)}%`;
+      break;
+
+    case Tag.INVT_OPERATION: {
+      const op = readInvtOperationBlock(block);
+      displayValue =
+        op === InvestmentOperation.REDEMPTION ? "REDEMPTION (-)" : "CONTRIBUTION (+)";
+      break;
+    }
+
+    case Tag.INVT_UNITS:
+      displayValue = `${readInvtUnitsBlock(block)} unidade(s)`;
+      break;
+
+    case Tag.INVT_INVESTOR_PUB:
+      displayValue = shortHex(bytesToHex(readInvtInvestorPubBlock(block)));
+      break;
+
+    case Tag.INVT_PICK_ACTION: {
+      const action = readInvtPickActionBlock(block);
+      displayValue =
+        action === InvestmentPickAction.WITHDRAW ? "WITHDRAW (2)" : "SUPPORT (1)";
       break;
     }
 

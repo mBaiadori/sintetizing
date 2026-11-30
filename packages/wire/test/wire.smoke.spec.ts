@@ -26,6 +26,12 @@ import {
   createInviteEndorsementBlock,
   createInvitePolicyBlock,
   createInviteProofBlock,
+  createInvtEnabledBlock,
+  createInvtInvestorPubBlock,
+  createInvtOperationBlock,
+  createInvtPickActionBlock,
+  createInvtQuorumPctBlock,
+  createInvtUnitsBlock,
   createLawArticleBlock,
   createParentHashBlock,
   createPickTargetBlock,
@@ -41,6 +47,8 @@ import {
   encodeChatFile,
   endorseSignedInvite,
   getDocumentUniverse,
+  InvestmentOperation,
+  InvestmentPickAction,
   InvitePolicy,
   packDocument,
   readActiveMembersTableBlock,
@@ -56,6 +64,12 @@ import {
   readInactivityDaysBlock,
   readInviteEndorsementBlock,
   readInvitePolicyBlock,
+  readInvtEnabledBlock,
+  readInvtInvestorPubBlock,
+  readInvtOperationBlock,
+  readInvtPickActionBlock,
+  readInvtQuorumPctBlock,
+  readInvtUnitsBlock,
   readTimestampBlock,
   Tag,
   unpackAndVerifyDocument,
@@ -679,5 +693,202 @@ describe("Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)", () => {
     );
     const pickTplDoc = await unpackAndVerifyDocument(pickTplBytes);
     expect(getDocumentUniverse(pickTplDoc)).toBe("memb");
+  });
+
+  it("empacota e valida sociedade com investimentos .invt aprovados, revisão e resgate", async () => {
+    const founder = await makeKeyPair();
+    const alice = await makeKeyPair();
+    const bob = await makeKeyPair();
+    const communityId = "coop-oficina-01";
+    const nowMs = 1_760_000_300_000;
+
+    // 1. .cmnt habilitando .invt com quórum específico opcional
+    const cmntBytes = await packDocument(
+      {
+        docType: DocType.CONFIG,
+        authorPub: founder.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(communityId),
+          createConfigKindBlock(ConfigKind.COMMUNITY),
+          createTitleBlock("Cooperativa Oficina"),
+          createBodyBlock("1 unidade = 100 reais. Saída mediante resgate aprovado."),
+          createQuorumPctBlock(51),
+          createInactivityDaysBlock(30),
+          createInvitePolicyBlock(InvitePolicy.ANY_ACTIVE_MEMBER),
+          createInvtEnabledBlock(true),
+          createInvtQuorumPctBlock(60),
+          createTimestampBlock(nowMs),
+        ],
+      },
+      founder.priv
+    );
+    const cmntDoc = await unpackAndVerifyDocument(cmntBytes);
+    expect(getDocumentUniverse(cmntDoc)).toBe("cmnt");
+    expect(readInvtEnabledBlock(cmntDoc.blocks.find((b) => b.tag === Tag.INVT_ENABLED)!)).toBe(true);
+    expect(readInvtQuorumPctBlock(cmntDoc.blocks.find((b) => b.tag === Tag.INVT_QUORUM_PCT)!)).toBe(60);
+
+    // 2. Aporte .invt (CONTRIBUTION) + revisão pré-aprovação com PARENT_HASH
+    const invtV1Bytes = await packDocument(
+      {
+        docType: DocType.INVESTMENT,
+        authorPub: alice.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(communityId),
+          createTitleBlock("Tornearia CNC usada"),
+          createBodyBlock("Rascunho inicial de 55 unidades."),
+          createInvtOperationBlock(InvestmentOperation.CONTRIBUTION),
+          createInvtUnitsBlock(55),
+          createAuthorNameBlock("Alice"),
+          createTimestampBlock(nowMs + 1000),
+        ],
+      },
+      alice.priv
+    );
+    const invtV1Id = calculateDocId(invtV1Bytes);
+
+    const invtBytes = await packDocument(
+      {
+        docType: DocType.INVESTMENT,
+        authorPub: alice.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(communityId),
+          createParentHashBlock(invtV1Id),
+          createTitleBlock("Tornearia CNC usada (corrigida)"),
+          createBodyBlock("Compra combinada por R$ 5.000 = 50 unidades."),
+          createInvtOperationBlock(InvestmentOperation.CONTRIBUTION),
+          createInvtUnitsBlock(50),
+          createAuthorNameBlock("Alice"),
+          createTimestampBlock(nowMs + 1500),
+        ],
+      },
+      alice.priv
+    );
+    const invtDoc = await unpackAndVerifyDocument(invtBytes);
+    expect(getDocumentUniverse(invtDoc)).toBe("invt");
+    expect(readInvtOperationBlock(invtDoc.blocks.find((b) => b.tag === Tag.INVT_OPERATION)!)).toBe(
+      InvestmentOperation.CONTRIBUTION
+    );
+    expect(readInvtUnitsBlock(invtDoc.blocks.find((b) => b.tag === Tag.INVT_UNITS)!)).toBe(50);
+
+    const invtId = calculateDocId(invtBytes);
+
+    // 3. Resgate .invt em nome de terceiro (REDEMPTION + INVT_INVESTOR_PUB)
+    const redemptionBytes = await packDocument(
+      {
+        docType: DocType.INVESTMENT,
+        authorPub: founder.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(communityId),
+          createTitleBlock("Resgate parcial de Alice"),
+          createBodyBlock("Devolução de 20 unidades acordada na assembleia."),
+          createInvtOperationBlock(InvestmentOperation.REDEMPTION),
+          createInvtUnitsBlock(20),
+          createInvtInvestorPubBlock(alice.pub),
+          createTimestampBlock(nowMs + 2000),
+        ],
+      },
+      founder.priv
+    );
+    const redemptionDoc = await unpackAndVerifyDocument(redemptionBytes);
+    expect(getDocumentUniverse(redemptionDoc)).toBe("invt");
+    expect(
+      readInvtInvestorPubBlock(redemptionDoc.blocks.find((b) => b.tag === Tag.INVT_INVESTOR_PUB)!)
+    ).toEqual(alice.pub);
+    const redemptionId = calculateDocId(redemptionBytes);
+
+    // 4. Apoios atingindo quórum de 60% (2 de 3 membros: founder + bob) e retirada explícita
+    const supportFounderBytes = await packDocument(
+      {
+        docType: DocType.INVESTMENT_PICK,
+        authorPub: founder.pub,
+        seq: 2,
+        blocks: [
+          createScopeBlock(communityId),
+          createPickTargetBlock(invtId),
+          createInvtPickActionBlock(InvestmentPickAction.SUPPORT),
+          createTimestampBlock(nowMs + 3000),
+        ],
+      },
+      founder.priv
+    );
+    const supportBobBytes = await packDocument(
+      {
+        docType: DocType.INVESTMENT_PICK,
+        authorPub: bob.pub,
+        seq: 2,
+        blocks: [
+          createScopeBlock(communityId),
+          createPickTargetBlock(invtId),
+          createInvtPickActionBlock(InvestmentPickAction.SUPPORT),
+          createTimestampBlock(nowMs + 3500),
+        ],
+      },
+      bob.priv
+    );
+    const supportRedemptionBobBytes = await packDocument(
+      {
+        docType: DocType.INVESTMENT_PICK,
+        authorPub: bob.pub,
+        seq: 3,
+        blocks: [
+          createScopeBlock(communityId),
+          createPickTargetBlock(redemptionId),
+          createInvtPickActionBlock(InvestmentPickAction.SUPPORT),
+          createTimestampBlock(nowMs + 3700),
+        ],
+      },
+      bob.priv
+    );
+    const supportDoc = await unpackAndVerifyDocument(supportFounderBytes);
+    expect(getDocumentUniverse(supportDoc)).toBe("memb");
+    expect(
+      readInvtPickActionBlock(supportDoc.blocks.find((b) => b.tag === Tag.INVT_PICK_ACTION)!)
+    ).toBe(InvestmentPickAction.SUPPORT);
+    expect(getDocumentUniverse(await unpackAndVerifyDocument(supportBobBytes))).toBe("memb");
+    expect(getDocumentUniverse(await unpackAndVerifyDocument(supportRedemptionBobBytes))).toBe("memb");
+
+    const withdrawBytes = await packDocument(
+      {
+        docType: DocType.INVESTMENT_PICK,
+        authorPub: founder.pub,
+        seq: 3,
+        blocks: [
+          createScopeBlock(communityId),
+          createPickTargetBlock(invtId),
+          createInvtPickActionBlock(InvestmentPickAction.WITHDRAW),
+          createTimestampBlock(nowMs + 4000),
+        ],
+      },
+      founder.priv
+    );
+    const withdrawDoc = await unpackAndVerifyDocument(withdrawBytes);
+    expect(
+      readInvtPickActionBlock(withdrawDoc.blocks.find((b) => b.tag === Tag.INVT_PICK_ACTION)!)
+    ).toBe(InvestmentPickAction.WITHDRAW);
+
+    // 5. Rejeições esperadas para blocos inválidos
+    expect(() => createInvtUnitsBlock(0)).toThrow();
+    expect(() => createInvtUnitsBlock(1.5)).toThrow();
+    await expect(
+      packDocument(
+        {
+          docType: DocType.INVESTMENT,
+          authorPub: alice.pub,
+          seq: 2,
+          blocks: [
+            createScopeBlock(communityId),
+            createTitleBlock("Sequência inválida"),
+            createInvtOperationBlock(InvestmentOperation.CONTRIBUTION),
+            createInvtUnitsBlock(10),
+            createTimestampBlock(nowMs + 5000),
+          ],
+        },
+        alice.priv
+      )
+    ).rejects.toThrow(/seq = 1/);
   });
 });

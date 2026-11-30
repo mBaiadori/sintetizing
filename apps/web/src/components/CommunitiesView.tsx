@@ -68,6 +68,8 @@ export function CommunitiesView({
   const [newCommPolicy, setNewCommPolicy] = useState<InvitePolicyValue>(
     InvitePolicy.ANY_ACTIVE_MEMBER
   );
+  const [newCommInvtEnabled, setNewCommInvtEnabled] = useState(false);
+  const [newCommInvtQuorum, setNewCommInvtQuorum] = useState("");
 
   const [inviteInput, setInviteInput] = useState("");
   const [endorseInput, setEndorseInput] = useState("");
@@ -81,6 +83,8 @@ export function CommunitiesView({
   const [v2Policy, setV2Policy] = useState<InvitePolicyValue>(
     InvitePolicy.ANY_ACTIVE_MEMBER
   );
+  const [v2InvtEnabled, setV2InvtEnabled] = useState(false);
+  const [v2InvtQuorum, setV2InvtQuorum] = useState("");
 
   useEffect(() => {
     setRelaysDraft(selectedCommunity ? selectedCommunity.relays.join("\n") : "");
@@ -96,10 +100,24 @@ export function CommunitiesView({
       setV2Quorum(active.quorumPct);
       setV2Inactivity(active.inactivityDays);
       setV2Policy(active.invitePolicy);
+      setV2InvtEnabled(active.invtEnabled);
+      setV2InvtQuorum(active.invtQuorumPct !== null ? String(active.invtQuorumPct) : "");
     }
   }, [projection?.activeConfig?.docIdHex]);
 
   const activeMembersCount = projection?.activeMemberCount ?? 0;
+
+  const parseOptionalQuorum = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+      return null;
+    }
+    return parsed;
+  };
 
   const handleCreateCommunity = async (e: FormEvent) => {
     e.preventDefault();
@@ -112,10 +130,14 @@ export function CommunitiesView({
       quorumPct: newCommQuorum,
       inactivityDays: newCommInactivity,
       invitePolicy: newCommPolicy,
+      invtEnabled: newCommInvtEnabled,
+      invtQuorumPct: newCommInvtEnabled ? parseOptionalQuorum(newCommInvtQuorum) : null,
       relays: getInitialDefaultRelays(),
     });
     setNewCommTitle("");
     setNewCommBody("");
+    setNewCommInvtEnabled(false);
+    setNewCommInvtQuorum("");
   };
 
   const handleJoinInvite = async (e: FormEvent) => {
@@ -303,6 +325,40 @@ export function CommunitiesView({
                   </option>
                   <option value={InvitePolicy.FOUNDER_ONLY}>Somente fundador</option>
                 </select>
+              </div>
+              <div className="kv-box" style={{ marginBottom: 14 }}>
+                <label
+                  htmlFor="comm-invt-enabled"
+                  style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 500 }}
+                >
+                  <input
+                    id="comm-invt-enabled"
+                    type="checkbox"
+                    checked={newCommInvtEnabled}
+                    onChange={(e) => setNewCommInvtEnabled(e.target.checked)}
+                  />
+                  <span>Habilitar registro opcional de investimentos (.invt)</span>
+                </label>
+                <span className="md-label-medium">
+                  Permite registrar aportes e resgates em unidades inteiras validados por quórum. Defina no estatuto acima o significado da unidade e regras de saída/sucessão.
+                </span>
+                {newCommInvtEnabled && (
+                  <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
+                    <label htmlFor="comm-invt-quorum">
+                      Quórum específico para .invt (%, opcional — padrão: herda {newCommQuorum}%)
+                    </label>
+                    <input
+                      id="comm-invt-quorum"
+                      className="input"
+                      type="number"
+                      min={1}
+                      max={100}
+                      placeholder={`Padrão (${newCommQuorum}%)`}
+                      value={newCommInvtQuorum}
+                      onChange={(e) => setNewCommInvtQuorum(e.target.value)}
+                    />
+                  </div>
+                )}
               </div>
               <button
                 type="submit"
@@ -512,6 +568,14 @@ export function CommunitiesView({
                       : "Qualquer membro ativo"}
                   </strong>
                 </div>
+                <div className="kv-box">
+                  <span className="md-label-medium">Investimentos (.invt)</span>
+                  <strong className="md-title-medium">
+                    {projection.activeConfig.invtEnabled
+                      ? `Habilitado (quórum ${projection.activeConfig.invtQuorumPct ?? projection.activeConfig.quorumPct}%)`
+                      : "Desabilitado"}
+                  </strong>
+                </div>
               </div>
 
               <p className="detail-body">{projection.activeConfig.body}</p>
@@ -528,6 +592,8 @@ export function CommunitiesView({
                         quorumPct: v2Quorum,
                         inactivityDays: v2Inactivity,
                         invitePolicy: v2Policy,
+                        invtEnabled: v2InvtEnabled,
+                        invtQuorumPct: v2InvtEnabled ? parseOptionalQuorum(v2InvtQuorum) : null,
                       });
                       setShowProposeV2Form(false);
                     })();
@@ -594,6 +660,37 @@ export function CommunitiesView({
                       </option>
                       <option value={InvitePolicy.FOUNDER_ONLY}>Somente fundador</option>
                     </select>
+                  </div>
+                  <div className="kv-box" style={{ marginBottom: 12 }}>
+                    <label
+                      htmlFor="v2-invt-enabled"
+                      style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 500 }}
+                    >
+                      <input
+                        id="v2-invt-enabled"
+                        type="checkbox"
+                        checked={v2InvtEnabled}
+                        onChange={(e) => setV2InvtEnabled(e.target.checked)}
+                      />
+                      <span>Habilitar registro de investimentos (.invt)</span>
+                    </label>
+                    {v2InvtEnabled && (
+                      <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
+                        <label htmlFor="v2-invt-quorum">
+                          Quórum específico para .invt (%, opcional — padrão: {v2Quorum}%)
+                        </label>
+                        <input
+                          id="v2-invt-quorum"
+                          className="input"
+                          type="number"
+                          min={1}
+                          max={100}
+                          placeholder={`Padrão (${v2Quorum}%)`}
+                          value={v2InvtQuorum}
+                          onChange={(e) => setV2InvtQuorum(e.target.value)}
+                        />
+                      </div>
+                    )}
                   </div>
                   <button
                     type="submit"

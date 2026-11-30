@@ -24,6 +24,10 @@ import {
   createInviteEndorsementBlock,
   createInvitePolicyBlock,
   createInviteProofBlock,
+  createInvtEnabledBlock,
+  createInvtOperationBlock,
+  createInvtPickActionBlock,
+  createInvtUnitsBlock,
   createLawArticleBlock,
   createParentHashBlock,
   createPickTargetBlock,
@@ -37,6 +41,8 @@ import {
   DraftStatus,
   endorseSignedInvite,
   generateEd25519Keypair,
+  InvestmentOperation,
+  InvestmentPickAction,
   InvitePolicy,
   packDocument,
 } from "@sintetizing/wire";
@@ -119,6 +125,7 @@ export interface SeedDatasetStats {
   readonly subjects: number;
   readonly proposals: number;
   readonly picks: number;
+  readonly investments: number;
   readonly chatPackets: number;
   readonly totalPackets: number;
 }
@@ -259,6 +266,7 @@ export async function generateSeedDataset(params: {
   let totalSubjects = 0;
   let totalProposals = 0;
   let totalPicks = 0;
+  let totalInvestments = 0;
   let totalChatPackets = 0;
   let totalPackets = 0;
 
@@ -270,6 +278,7 @@ export async function generateSeedDataset(params: {
         : `${template.title} #${cIdx + 1}`;
     const communityId = `${slugify(commTitle)}-${randomSuffix(3)}`;
     const commCreatedAt = baseNow - (config.communities - cIdx) * 86_400_000 * 7;
+    const enableInvt = cIdx === 0 || cIdx === 4;
 
     params.onProgress?.(
       `Gerando comunidade ${cIdx + 1}/${config.communities}: ${commTitle}...`
@@ -285,6 +294,10 @@ export async function generateSeedDataset(params: {
       seq: 1,
     };
 
+    const statuteBody = enableInvt
+      ? `${template.body}\n\n[Livro .invt] 1 unidade = R$ 100,00 de referência na data do aporte. Em caso de saída ou falecimento, o resgate ou transferência para sucessores ocorre mediante documento .invt aprovado por quórum segundo a regra vigente na data do aporte.`
+      : template.body;
+
     // 1. Genesis .cmnt (local user is founder so they can manage/invite/test everything)
     const genesisBytes = await packDocument(
       {
@@ -295,10 +308,11 @@ export async function generateSeedDataset(params: {
           createScopeBlock(communityId),
           createConfigKindBlock(ConfigKind.COMMUNITY),
           createTitleBlock(commTitle),
-          createBodyBlock(template.body),
+          createBodyBlock(statuteBody),
           createQuorumPctBlock(template.quorumPct),
           createInactivityDaysBlock(template.inactivityDays),
           createInvitePolicyBlock(InvitePolicy.ANY_ACTIVE_MEMBER),
+          ...(enableInvt ? [createInvtEnabledBlock(true)] : []),
           createAuthorNameBlock(localMember.displayName),
           createTimestampBlock(commCreatedAt),
         ],
@@ -943,6 +957,122 @@ export async function generateSeedDataset(params: {
       totalChatPackets += 4;
     }
 
+    // 8. Sociedade / Investimentos (.invt) pré-aprovados + 1 pendente para teste imediato
+    if (enableInvt && simMembers.length >= 4) {
+      const invtQuorumNeeded = Math.ceil((simMembers.length * template.quorumPct) / 100);
+      const invtStartTs = commCreatedAt + 14_400_000;
+
+      const seedEntries: ReadonlyArray<{
+        readonly author: SimulatedMember;
+        readonly operation: number;
+        readonly units: number;
+        readonly title: string;
+        readonly body: string;
+        readonly ts: number;
+        readonly supportersCount: number;
+      }> = [
+        {
+          author: localMember,
+          operation: InvestmentOperation.CONTRIBUTION,
+          units: 50,
+          title: "Aporte inicial de capital e equipamentos",
+          body: "Depósito em conta comunitária de R$ 5.000,00 conforme comprovante de transferência (1 unidade = R$ 100,00).",
+          ts: invtStartTs,
+          supportersCount: invtQuorumNeeded,
+        },
+        {
+          author: simMembers[1]!,
+          operation: InvestmentOperation.CONTRIBUTION,
+          units: 30,
+          title: "Fresadora CNC para oficina compartilhada",
+          body: "Máquina adquirida e entregue na sede por R$ 3.000,00 conforme nota fiscal nº 4821.",
+          ts: invtStartTs + 600_000,
+          supportersCount: invtQuorumNeeded,
+        },
+        {
+          author: simMembers[2]!,
+          operation: InvestmentOperation.CONTRIBUTION,
+          units: 40,
+          title: "Infraestrutura elétrica e bancadas",
+          body: "Instalação trifásica e 4 bancadas industriais avaliadas em R$ 4.000,00 na vistoria coletiva.",
+          ts: invtStartTs + 1_200_000,
+          supportersCount: invtQuorumNeeded,
+        },
+        {
+          author: simMembers[2]!,
+          operation: InvestmentOperation.REDEMPTION,
+          units: 20,
+          title: "Resgate parcial acordado em assembleia",
+          body: "Devolução de 20 unidades referente a sobra de material reembolsada ao participante (saldo líquido cai de 40 para 20).",
+          ts: invtStartTs + 1_800_000,
+          supportersCount: invtQuorumNeeded,
+        },
+        {
+          author: simMembers[3]!,
+          operation: InvestmentOperation.CONTRIBUTION,
+          units: 25,
+          title: "Inversor solar adicional (em fase de apoio)",
+          body: "Equipamento avaliado em R$ 2.500,00 aguardando confirmação dos membros para entrar no cálculo de participação.",
+          ts: invtStartTs + 2_400_000,
+          supportersCount: Math.max(1, invtQuorumNeeded - 2),
+        },
+      ];
+
+      for (let idx = 0; idx < seedEntries.length; idx += 1) {
+        const item = seedEntries[idx]!;
+        const opVal =
+          item.operation === InvestmentOperation.REDEMPTION
+            ? InvestmentOperation.REDEMPTION
+            : InvestmentOperation.CONTRIBUTION;
+        const invtBytes = await packDocument(
+          {
+            docType: DocType.INVESTMENT,
+            authorPub: item.author.publicKey,
+            seq: 1,
+            blocks: [
+              createScopeBlock(communityId),
+              createTitleBlock(item.title),
+              createBodyBlock(item.body),
+              createInvtOperationBlock(opVal),
+              createInvtUnitsBlock(item.units),
+              createAuthorNameBlock(item.author.displayName),
+              createTimestampBlock(item.ts),
+            ],
+          },
+          item.author.privateKey
+        );
+        const invtDocId = calculateDocId(invtBytes);
+        packets.push(invtBytes);
+        totalInvestments += 1;
+
+        const isPendingEntry = idx === seedEntries.length - 1;
+        const startIdx = isPendingEntry ? 1 : 0;
+        const supportersEnd = Math.min(startIdx + item.supportersCount, simMembers.length);
+        for (let s = startIdx; s < supportersEnd; s += 1) {
+          const voter = simMembers[s]!;
+          voter.seq += 1;
+          packets.push(
+            await packDocument(
+              {
+                docType: DocType.INVESTMENT_PICK,
+                authorPub: voter.publicKey,
+                seq: voter.seq,
+                blocks: [
+                  createScopeBlock(communityId),
+                  createPickTargetBlock(invtDocId),
+                  createInvtPickActionBlock(InvestmentPickAction.SUPPORT),
+                  createAuthorNameBlock(voter.displayName),
+                  createTimestampBlock(item.ts + 10_000 + s * 2_000),
+                ],
+              },
+              voter.privateKey
+            )
+          );
+          totalPicks += 1;
+        }
+      }
+    }
+
     totalPackets += packets.length;
     bundles.push({
       record: {
@@ -965,6 +1095,7 @@ export async function generateSeedDataset(params: {
       subjects: totalSubjects,
       proposals: totalProposals,
       picks: totalPicks,
+      investments: totalInvestments,
       chatPackets: totalChatPackets,
       totalPackets,
     },

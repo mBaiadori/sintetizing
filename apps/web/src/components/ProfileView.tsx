@@ -146,21 +146,29 @@ export function ProfileView({
                           ? "chip chip--stze"
                           : pick.kind === "TEMPLATE"
                             ? "chip chip--memb"
-                            : "chip chip--cmnt"
+                            : pick.kind === "INVESTMENT"
+                              ? "chip chip--memb"
+                              : "chip chip--cmnt"
                       }
                     >
                       {pick.kind === "PROPOSAL"
                         ? "Proposta"
                         : pick.kind === "TEMPLATE"
                           ? "Modelo"
-                          : "Regras"}
+                          : pick.kind === "INVESTMENT"
+                            ? pick.action === "WITHDRAW"
+                              ? "Retirada (.invt)"
+                              : "Investimento"
+                            : "Regras"}
                     </span>
                     <div className="member-row__text">
                       <strong className="md-title-medium">
                         {pick.targetTitle ??
                           (pick.kind === "TEMPLATE"
                             ? "Modelo de proposta"
-                            : "Alteração de regras")}
+                            : pick.kind === "INVESTMENT"
+                              ? "Registro de investimento"
+                              : "Alteração de regras")}
                       </strong>
                       <span className="md-label-medium">
                         {formatDateMs(pick.timestampMs)}

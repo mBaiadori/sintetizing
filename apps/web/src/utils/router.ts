@@ -27,6 +27,10 @@ export type AppRoute =
       readonly templateId: string | null;
     }
   | {
+      readonly kind: "investments";
+      readonly communityId: string;
+    }
+  | {
       readonly kind: "community-settings";
       readonly communityId: string;
       readonly tab?: CommunitySettingsTab;
@@ -55,6 +59,8 @@ export function buildRouteHref(route: AppRoute): string {
       return "/storage";
     case "feed":
       return `/c/${encodeURIComponent(route.communityId)}/feed`;
+    case "investments":
+      return `/c/${encodeURIComponent(route.communityId)}/investments`;
     case "community-settings": {
       const base = `/c/${encodeURIComponent(route.communityId)}/settings`;
       if (route.tab && route.tab !== "overview") {
@@ -156,6 +162,10 @@ export function parseRoute(pathname: string, search: string): AppRoute {
 
     if (section === "feed") {
       return { kind: "feed", communityId };
+    }
+
+    if (section === "investments") {
+      return { kind: "investments", communityId };
     }
 
     if (section === "settings") {

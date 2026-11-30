@@ -1,8 +1,9 @@
 import { bytesToHex } from "@noble/hashes/utils";
-import { calculateDocId, ConfigKind, DeliberationMode, DocType, DraftStatus, getDocumentUniverse, InvitePolicy, readActiveMembersTableBlock, readConfigKindBlock, readCosignaturesBlock, readCurrencyBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readFieldLinkBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readInactivityDaysBlock, readInvitePolicyBlock, readLawArticleBlock, readPickTargetBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, verifyInviteEndorsement, verifyInviteProof, } from "@sintetizing/wire";
+import { calculateDocId, ConfigKind, DeliberationMode, DocType, DraftStatus, getDocumentUniverse, InvitePolicy, readActiveMembersTableBlock, readConfigKindBlock, readCosignaturesBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readInactivityDaysBlock, readInvitePolicyBlock, readInvtEnabledBlock, readInvtQuorumPctBlock, readPickTargetBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, verifyInviteEndorsement, verifyInviteProof, } from "@sintetizing/wire";
 import { buildInspectedDocument } from "./inspector.js";
+import { collectInvestmentPickRecords, projectInvestmentLedger, } from "./investment-engine.js";
+import { compareChronological, computeQuorumRequired, DAY_MS, extractProposalFields, getActiveMembersSetAt, isNewerSeqOrTime, MAX_CLOCK_SKEW_MS, } from "./projection-helpers.js";
 import { BUILTIN_PROPOSAL_TEMPLATES, BUILTIN_TEMPLATE_CATEGORIES, getTemplatePickScope, parseTemplateCategoryFromScope, } from "./proposal-templates.js";
-const DAY_MS = 86_400_000;
 export const INVITE_BOOTSTRAP_MAX_MEMBERS = 5;
 /**
  * Calcula a janela de rotação (cooldown) para padrinhos de convite.
@@ -15,6 +16,7 @@ export function computeInviteRotationWindow(activeMemberCount, invitePolicy) {
     }
     return Math.max(1, Math.min(3, Math.floor((activeMemberCount - 1) / 3)));
 }
+export { computeQuorumRequired };
 function getActiveMembersAtJoin(membersMap, activityByPub, leavesByPub, inactivityDays, targetMs) {
     const active = new Set();
     const cutoffMs = inactivityDays * DAY_MS;
@@ -59,33 +61,6 @@ function computeCooldownInviters(acceptedJoins, activeMembersSet, windowSize) {
     }
     return cooldown;
 }
-/**
- * Calcula quantos apoios são necessários para atingir o quórum percentual arredondado para cima.
- */
-export function computeQuorumRequired(activeCount, quorumPct) {
-    if (activeCount <= 0 || quorumPct <= 0) {
-        return 0;
-    }
-    return Math.ceil((activeCount * quorumPct) / 100);
-}
-function compareChronological(a, b) {
-    if (a.timestampMs !== b.timestampMs) {
-        return a.timestampMs - b.timestampMs;
-    }
-    if ((a.seq ?? 0) !== (b.seq ?? 0)) {
-        return (a.seq ?? 0) - (b.seq ?? 0);
-    }
-    return a.docIdHex.localeCompare(b.docIdHex);
-}
-function isNewerSeqOrTime(candidate, current) {
-    if (candidate.seq !== current.seq) {
-        return candidate.seq > current.seq;
-    }
-    if (candidate.timestampMs !== current.timestampMs) {
-        return candidate.timestampMs > current.timestampMs;
-    }
-    return candidate.docIdHex > current.docIdHex;
-}
 function readQuorumPctUnsafe(blockValue) {
     return blockValue.length === 1 ? blockValue[0] : 51;
 }
@@ -105,6 +80,8 @@ function parseCmntDraft(env) {
     const invitePolicyBlock = env.doc.blocks.find((b) => b.tag === Tag.INVITE_POLICY);
     const parentBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_HASH);
     const parentCommBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_COMMUNITY_HASH);
+    const invtEnabledBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_ENABLED);
+    const invtQuorumBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_QUORUM_PCT);
     const parsedQuorum = quorumBlock ? readQuorumPctUnsafe(quorumBlock.value) : 51;
     return {
         docIdHex: env.docIdHex,
@@ -117,6 +94,8 @@ function parseCmntDraft(env) {
         inactivityDays: inactivityBlock ? readInactivityDaysBlock(inactivityBlock) : 30,
         invitePolicy: invitePolicyBlock ? readInvitePolicyBlock(invitePolicyBlock) : InvitePolicy.ANY_ACTIVE_MEMBER,
         parentCommunityHashHex: parentCommBlock ? bytesToHex(parentCommBlock.value) : null,
+        invtEnabled: invtEnabledBlock ? readInvtEnabledBlock(invtEnabledBlock) : false,
+        invtQuorumPct: invtQuorumBlock ? readInvtQuorumPctBlock(invtQuorumBlock) : null,
         timestampMs: env.timestampMs,
         seq: env.doc.seq,
     };
@@ -126,42 +105,6 @@ function isMemberInactive(member, inactivityDays, nowMs) {
         return false;
     }
     return nowMs - member.lastActivityMs > inactivityDays * DAY_MS;
-}
-function getLastActivityAt(member, targetMs) {
-    if (member.joinedAtMs > targetMs) {
-        return null;
-    }
-    if (member.leftAtMs !== null && member.leftAtMs <= targetMs) {
-        return null;
-    }
-    const list = member.activityTimestamps;
-    let lo = 0;
-    let hi = list.length - 1;
-    let best = -1;
-    while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        if (list[mid] <= targetMs) {
-            best = list[mid];
-            lo = mid + 1;
-        }
-        else {
-            hi = mid - 1;
-        }
-    }
-    return best >= 0 ? best : member.joinedAtMs;
-}
-function getActiveMembersSetAt(membersMap, inactivityDays, targetMs) {
-    const active = new Set();
-    for (const member of membersMap.values()) {
-        const lastTs = getLastActivityAt(member, targetMs);
-        if (lastTs === null) {
-            continue;
-        }
-        if (lastTs <= 0 || targetMs - lastTs <= inactivityDays * DAY_MS) {
-            active.add(member.pubHex);
-        }
-    }
-    return active;
 }
 function getConfigActiveAt(timeline, targetMs) {
     for (let i = timeline.length - 1; i >= 0; i -= 1) {
@@ -185,63 +128,6 @@ function latestPickByAuthor(picks) {
         }
     }
     return latest;
-}
-function extractProposalFields(doc, rawBody) {
-    const fields = [];
-    let idx = 0;
-    for (const block of doc.blocks) {
-        switch (block.tag) {
-            case Tag.FIELD_SUBTITLE:
-                fields.push({ kind: "SUBTITLE", ...readFieldSubtitleBlock(block) });
-                break;
-            case Tag.FIELD_TEXT:
-                fields.push({ kind: "TEXT", ...readFieldTextBlock(block) });
-                break;
-            case Tag.FIELD_VALUE:
-                fields.push({ kind: "VALUE", ...readFieldValueBlock(block) });
-                break;
-            case Tag.CURRENCY: {
-                const c = readCurrencyBlock(block);
-                fields.push({
-                    kind: "VALUE",
-                    fieldId: `currency-${idx}`,
-                    label: c.label,
-                    amountCents: c.cents,
-                    unit: "BRL",
-                });
-                break;
-            }
-            case Tag.FIELD_LINK:
-                fields.push({ kind: "LINK", ...readFieldLinkBlock(block) });
-                break;
-            case Tag.FIELD_TABLE:
-                fields.push({ kind: "TABLE", ...readFieldTableBlock(block) });
-                break;
-            case Tag.LAW_ARTICLE: {
-                const a = readLawArticleBlock(block);
-                fields.push({
-                    kind: "ARTICLE",
-                    fieldId: `article-${a.articleNum}-${idx}`,
-                    label: `Art. ${a.articleNum}`,
-                    articleNum: a.articleNum,
-                    text: a.text,
-                });
-                break;
-            }
-            default:
-                break;
-        }
-        idx += 1;
-    }
-    if (fields.length === 0 && rawBody.length > 0) {
-        fields.push({
-            kind: "TEXT",
-            fieldId: "body",
-            label: "Descrição",
-            text: rawBody,
-        });
-    }
-    return fields;
 }
 function buildContentViews(communityId, sortedVerified, subjectPicksRaw, membersMap, timeline, nowMs) {
     const picksByScope = new Map();
@@ -571,7 +457,7 @@ function buildContentViews(communityId, sortedVerified, subjectPicksRaw, members
         snapshots: snapshots.reverse(),
     };
 }
-function buildPickHistory(communityId, subjectPicksRaw, communityPicksRaw, proposals, templates, configVersions) {
+function buildPickHistory(communityId, subjectPicksRaw, communityPicksRaw, investmentPicksRaw, validInvestmentPickIds, proposals, templates, configVersions, investmentTitlesById) {
     const proposalTitles = new Map();
     for (const prop of proposals) {
         proposalTitles.set(prop.docIdHex, prop.title);
@@ -610,10 +496,51 @@ function buildPickHistory(communityId, subjectPicksRaw, communityPicksRaw, propo
             seq: p.seq,
             timestampMs: p.timestampMs,
         })),
+        ...investmentPicksRaw
+            .filter((p) => validInvestmentPickIds.has(p.docIdHex))
+            .map((p) => ({
+            docIdHex: p.docIdHex,
+            kind: "INVESTMENT",
+            action: p.action,
+            scope: p.scope,
+            authorPubHex: p.authorPubHex,
+            targetHashHex: p.targetHex,
+            targetTitle: investmentTitlesById.get(p.targetHex) ?? null,
+            seq: p.seq,
+            timestampMs: p.timestampMs,
+        })),
     ];
     return entries.sort((a, b) => b.timestampMs - a.timestampMs ||
         b.seq - a.seq ||
         b.docIdHex.localeCompare(a.docIdHex));
+}
+function isPlausibleInvtActivity(env, communityId, cmntDrafts, invtTimestampsById, nowMs) {
+    if (env.doc.docType !== DocType.INVESTMENT &&
+        env.doc.docType !== DocType.INVESTMENT_PICK) {
+        return true;
+    }
+    if (env.scope !== communityId ||
+        env.timestampMs <= 0 ||
+        env.timestampMs > nowMs + MAX_CLOCK_SKEW_MS) {
+        return false;
+    }
+    const hasEnabledConfigByTime = cmntDrafts.some((d) => d.invtEnabled && d.timestampMs <= env.timestampMs);
+    if (!hasEnabledConfigByTime) {
+        return false;
+    }
+    if (env.doc.docType === DocType.INVESTMENT_PICK) {
+        const targetBlock = env.doc.blocks.find((b) => b.tag === Tag.PICK_TARGET);
+        if (!targetBlock) {
+            return false;
+        }
+        const target = readPickTargetBlock(targetBlock);
+        if (!target.targetHash) {
+            return false;
+        }
+        const targetTs = invtTimestampsById.get(bytesToHex(target.targetHash));
+        return targetTs !== undefined && env.timestampMs >= targetTs;
+    }
+    return true;
 }
 /**
  * Projeta de forma pura e determinística o estado completo de uma comunidade
@@ -688,10 +615,29 @@ export async function projectCommunityState(packets, communityId, nowMs) {
             templateCategories: contentWithoutGenesis.templateCategories,
             templates: contentWithoutGenesis.templates,
             snapshots: contentWithoutGenesis.snapshots,
+            investmentLedger: {
+                enabled: false,
+                effectiveQuorumPct: 51,
+                totalContributedUnits: 0,
+                totalRedeemedUnits: 0,
+                totalNetUnits: 0,
+                investorCount: 0,
+                approvedCount: 0,
+                pendingCount: 0,
+                shares: [],
+                investments: [],
+                timeline: [],
+            },
             pickHistory: [],
             documents,
             rejectedPacketCount,
         };
+    }
+    const invtTimestampsById = new Map();
+    for (const env of sortedVerified) {
+        if (env.doc.docType === DocType.INVESTMENT && env.scope === communityId) {
+            invtTimestampsById.set(env.docIdHex, env.timestampMs);
+        }
     }
     // Registro inicial com o fundador
     const membersMap = new Map();
@@ -720,7 +666,9 @@ export async function projectCommunityState(packets, communityId, nowMs) {
             leaves.push(env.timestampMs);
             leavesByPub.set(env.authorPubHex, leaves);
         }
-        else if (env.doc.docType !== DocType.MEMB_JOIN && env.timestampMs > 0) {
+        else if (env.doc.docType !== DocType.MEMB_JOIN &&
+            env.timestampMs > 0 &&
+            isPlausibleInvtActivity(env, communityId, cmntDrafts, invtTimestampsById, nowMs)) {
             const acts = activityByPub.get(env.authorPubHex) ?? [];
             acts.push(env.timestampMs);
             activityByPub.set(env.authorPubHex, acts);
@@ -850,7 +798,8 @@ export async function projectCommunityState(packets, communityId, nowMs) {
                 member.leftSeq = env.doc.seq;
             }
         }
-        else if (member.leftAtMs === null || env.timestampMs <= member.leftAtMs) {
+        else if ((member.leftAtMs === null || env.timestampMs <= member.leftAtMs) &&
+            isPlausibleInvtActivity(env, communityId, cmntDrafts, invtTimestampsById, nowMs)) {
             if (env.timestampMs > member.lastActivityMs) {
                 member.lastActivityMs = env.timestampMs;
             }
@@ -1000,35 +949,13 @@ export async function projectCommunityState(packets, communityId, nowMs) {
         currentActive = winner;
         currentActivatedAtMs = winnerActivatedAtMs;
     }
-    // Constrói lista final de membros usando o inactivityDays da versão ativa final
+    // Constrói conjunto final de membros ativos usando inactivityDays da versão ativa final
     const activeMembersFinalSet = new Set();
-    const members = Array.from(membersMap.values())
-        .map((m) => {
-        let status;
-        if (m.leftAtMs !== null) {
-            status = "LEFT";
-        }
-        else if (isMemberInactive(m, currentActive.inactivityDays, nowMs)) {
-            status = "INACTIVE";
-        }
-        else {
-            status = "ACTIVE";
+    for (const m of membersMap.values()) {
+        if (m.leftAtMs === null && !isMemberInactive(m, currentActive.inactivityDays, nowMs)) {
             activeMembersFinalSet.add(m.pubHex);
         }
-        return {
-            pubHex: m.pubHex,
-            displayName: m.displayName,
-            isFounder: m.isFounder,
-            invitedByPubHex: m.invitedByPubHex,
-            endorsedByPubHex: m.endorsedByPubHex,
-            joinedAtMs: m.joinedAtMs,
-            lastActivityMs: m.lastActivityMs,
-            status,
-            pickCount: m.pickCount,
-            joinDocIdHex: m.joinDocIdHex,
-        };
-    })
-        .sort((a, b) => a.joinedAtMs - b.joinedAtMs || a.pubHex.localeCompare(b.pubHex));
+    }
     const rotationWindowSize = computeInviteRotationWindow(activeMembersFinalSet.size, currentActive.invitePolicy);
     const inviteRules = {
         bootstrapMaxMembers: INVITE_BOOTSTRAP_MAX_MEMBERS,
@@ -1059,6 +986,8 @@ export async function projectCommunityState(packets, communityId, nowMs) {
             inactivityDays: draft.inactivityDays,
             invitePolicy: draft.invitePolicy,
             parentCommunityHashHex: draft.parentCommunityHashHex,
+            invtEnabled: draft.invtEnabled,
+            invtQuorumPct: draft.invtQuorumPct,
             timestampMs: draft.timestampMs,
             activatedAtMs: activatedAtMap.get(draft.docIdHex) ?? null,
             supportCount: supporterPubs.length,
@@ -1068,8 +997,52 @@ export async function projectCommunityState(packets, communityId, nowMs) {
         };
     });
     const activeConfig = configVersions.find((v) => v.docIdHex === currentActive.docIdHex) ?? null;
+    const investmentPicksRaw = collectInvestmentPickRecords(communityId, sortedVerified, membersMap, nowMs);
+    const investmentResult = projectInvestmentLedger({
+        communityId,
+        sortedVerified,
+        membersMap,
+        timeline,
+        configVersions,
+        investmentPicks: investmentPicksRaw,
+        nowMs,
+    });
+    for (const pick of investmentPicksRaw) {
+        if (investmentResult.validInvestmentPickIds.has(pick.docIdHex)) {
+            const m = membersMap.get(pick.authorPubHex);
+            if (m && (m.leftAtMs === null || pick.timestampMs <= m.leftAtMs)) {
+                m.pickCount += 1;
+            }
+        }
+    }
+    const members = Array.from(membersMap.values())
+        .map((m) => {
+        let status;
+        if (m.leftAtMs !== null) {
+            status = "LEFT";
+        }
+        else if (isMemberInactive(m, currentActive.inactivityDays, nowMs)) {
+            status = "INACTIVE";
+        }
+        else {
+            status = "ACTIVE";
+        }
+        return {
+            pubHex: m.pubHex,
+            displayName: m.displayName,
+            isFounder: m.isFounder,
+            invitedByPubHex: m.invitedByPubHex,
+            endorsedByPubHex: m.endorsedByPubHex,
+            joinedAtMs: m.joinedAtMs,
+            lastActivityMs: m.lastActivityMs,
+            status,
+            pickCount: m.pickCount,
+            joinDocIdHex: m.joinDocIdHex,
+        };
+    })
+        .sort((a, b) => a.joinedAtMs - b.joinedAtMs || a.pubHex.localeCompare(b.pubHex));
     const content = buildContentViews(communityId, sortedVerified, subjectPicksRaw, membersMap, timeline, nowMs);
-    const pickHistory = buildPickHistory(communityId, subjectPicksRaw, communityPicksRaw, content.proposals, content.templates, configVersions);
+    const pickHistory = buildPickHistory(communityId, subjectPicksRaw, communityPicksRaw, investmentPicksRaw, investmentResult.validInvestmentPickIds, content.proposals, content.templates, configVersions, investmentResult.investmentTitlesById);
     return {
         communityId,
         activeConfig,
@@ -1083,6 +1056,7 @@ export async function projectCommunityState(packets, communityId, nowMs) {
         templateCategories: content.templateCategories,
         templates: content.templates,
         snapshots: content.snapshots,
+        investmentLedger: investmentResult.ledger,
         pickHistory,
         documents,
         rejectedPacketCount,

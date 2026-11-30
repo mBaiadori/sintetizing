@@ -1,4 +1,5 @@
 import { InvitePolicyValue } from "@sintetizing/wire";
+import { computeQuorumRequired } from "./projection-helpers.js";
 import { CommunityProjection, SubjectWorkshopView } from "./types.js";
 export declare const INVITE_BOOTSTRAP_MAX_MEMBERS = 5;
 /**
@@ -6,10 +7,7 @@ export declare const INVITE_BOOTSTRAP_MAX_MEMBERS = 5;
  * Durante o bootstrap (N <= 5) ou quando a política é FOUNDER_ONLY, retorna 0.
  */
 export declare function computeInviteRotationWindow(activeMemberCount: number, invitePolicy: InvitePolicyValue): number;
-/**
- * Calcula quantos apoios são necessários para atingir o quórum percentual arredondado para cima.
- */
-export declare function computeQuorumRequired(activeCount: number, quorumPct: number): number;
+export { computeQuorumRequired };
 /**
  * Projeta de forma pura e determinística o estado completo de uma comunidade
  * a partir de todos os pacotes TLV binários verificados (.cmnt, .memb, .stze, .snap).
