@@ -19,33 +19,33 @@ Cada pessoa tem **1 voz**, as ideias podem ser melhoradas por qualquer membro e 
 
 Para manter a comunidade real e evitar perfis falsos, a entrada e a saída seguem regras simples:
 
-* **Como funciona o convite:**
-  * Todo convite tem **prazo de validade** e é de **uso único** (não dá para reaproveitar o mesmo convite para várias pessoas).
-  * Apenas **membros ativos** podem convidar (quem está inativo ou já saiu não consegue convidar).
-  * A comunidade escolhe nas regras se **qualquer membro ativo** pode convidar ou se apenas **quem fundou a comunidade** envia convites.
-* **Proteção extra quando o grupo cresce:**
-  * Nos **primeiros 5 membros**, basta o convite de quem já está dentro.
-  * Acima de **5 membros ativos** (quando qualquer membro pode convidar), entram duas travas de segurança:
+- **Como funciona o convite:**
+  - Todo convite tem **prazo de validade** e é de **uso único** (não dá para reaproveitar o mesmo convite para várias pessoas).
+  - Apenas **membros ativos** podem convidar (quem está inativo ou já saiu não consegue convidar).
+  - A comunidade escolhe nas regras se **qualquer membro ativo** pode convidar ou se apenas **quem fundou a comunidade** envia convites.
+- **Proteção extra quando o grupo cresce:**
+  - Nos **primeiros 5 membros**, basta o convite de quem já está dentro.
+  - Acima de **5 membros ativos** (quando qualquer membro pode convidar), entram duas travas de segurança:
     1. **Confirmação em dupla:** outra pessoa ativa (diferente de quem convidou) precisa confirmar a entrada do novo membro.
     2. **Rodízio de convites:** quem acabou de convidar aguarda algumas entradas antes de poder convidar outra pessoa — evitando que alguém encha o grupo de contas falsas.
-* **Saída voluntária e volta:**
-  * Qualquer pessoa pode **sair da comunidade** a qualquer momento. Ao sair, ela para de votar e de contar no quórum na mesma hora.
-  * Se quiser **voltar depois**, basta receber um novo convite válido.
-  * *(Se a comunidade usar o registro de Investimentos)* Sair da comunidade **não apaga** suas participações já oficializadas; elas permanecem registradas até que haja um resgate aprovado.
+- **Saída voluntária e volta:**
+  - Qualquer pessoa pode **sair da comunidade** a qualquer momento. Ao sair, ela para de votar e de contar no quórum na mesma hora.
+  - Se quiser **voltar depois**, basta receber um novo convite válido.
+  - _(Se a comunidade usar o registro de Investimentos)_ Sair da comunidade **não apaga** suas participações já oficializadas; elas permanecem registradas até que haja um resgate aprovado.
 
 ---
 
 ## 3. Como usar no dia a dia
 
-* **Categorias e Assuntos:** Cada tema vira um **Assunto** (ex.: *Portão da Garagem*, *Regras de Convivência*). Você pode escolher se a decisão precisa de **quórum mínimo** para aprovar ou se é uma **consulta aberta** (sem meta mínima).
-* **Oficina de Conversa e Rascunhos:** Dentro de cada assunto existe um espaço aberto para conversar, testar ideias em rascunhos e ajustar detalhes antes de publicar uma proposta oficial.
-* **Propostas, Melhorias e Anexos:** Qualquer membro pode publicar uma proposta, anexar **imagens, PDFs, textos/planilhas leves ou links de vídeo**, ou **criar uma versão melhorada** a partir da proposta de outra pessoa. Os arquivos enviados ficam organizados na biblioteca da comunidade para serem reaproveitados sem duplicar peso.
-* **Visualizar em Lista ou Mapa:** Além da lista tradicional, dá para navegar pelos assuntos e ramificações de propostas em um **mapa visual (grafo)** para enxergar rapidamente o que derivou do quê.
-* **Comparar propostas lado a lado:** Você pode comparar qualquer proposta com outra e ver exatamente o que mudou (o que foi adicionado, o que foi cortado e diferenças de valor ou prazo).
-* **Seu Apoio (1 por assunto) e Proteção de Prazo:** Você escolhe a proposta que acha melhor e **pode trocar seu apoio** a qualquer momento antes do encerramento. Se houver uma virada perto do fim do prazo, o sistema prorroga o encerramento automaticamente para ninguém ser pego de surpresa.
-* **Modelos prontos:** Use modelos da própria comunidade para abrir propostas mais rápido (orçamentos, compras, regras, etc.).
-* **Investimentos e Participações *(opcional)*:** Se a comunidade ativar essa função, dá para registrar entradas e resgates de recursos. Cada registro só vira oficial após atingir o apoio da comunidade, e todo mundo acompanha sua porcentagem de participação com transparência.
-* **Comunidades em rede (Federações):** Várias comunidades (ex.: blocos de um condomínio ou associações vizinhas) podem colaborar em decisões conjuntas sem perder a autonomia interna de cada uma.
+- **Categorias e Assuntos:** Cada tema vira um **Assunto** (ex.: _Portão da Garagem_, _Regras de Convivência_). Você pode escolher se a decisão precisa de **quórum mínimo** para aprovar ou se é uma **consulta aberta** (sem meta mínima).
+- **Oficina de Conversa e Rascunhos:** Dentro de cada assunto existe um espaço aberto para conversar, testar ideias em rascunhos e ajustar detalhes antes de publicar uma proposta oficial.
+- **Propostas, Melhorias e Anexos:** Qualquer membro pode publicar uma proposta, anexar **imagens, PDFs, textos/planilhas leves ou links de vídeo**, ou **criar uma versão melhorada** a partir da proposta de outra pessoa. Os arquivos enviados ficam organizados na biblioteca da comunidade para serem reaproveitados sem duplicar peso.
+- **Visualizar em Lista ou Mapa:** Além da lista tradicional, dá para navegar pelos assuntos e ramificações de propostas em um **mapa visual (grafo)** para enxergar rapidamente o que derivou do quê.
+- **Comparar propostas lado a lado:** Você pode comparar qualquer proposta com outra e ver exatamente o que mudou (o que foi adicionado, o que foi cortado e diferenças de valor ou prazo).
+- **Seu Apoio (1 por assunto) e Proteção de Prazo:** Você escolhe a proposta que acha melhor e **pode trocar seu apoio** a qualquer momento antes do encerramento. Se houver uma virada perto do fim do prazo, o sistema prorroga o encerramento automaticamente para ninguém ser pego de surpresa.
+- **Modelos prontos:** Use modelos da própria comunidade para abrir propostas mais rápido (orçamentos, compras, regras, etc.).
+- **Investimentos e Participações _(opcional)_:** Se a comunidade ativar essa função, dá para registrar entradas e resgates de recursos. Cada registro só vira oficial após atingir o apoio da comunidade, e todo mundo acompanha sua porcentagem de participação com transparência.
+- **Comunidades em rede (Federações):** Várias comunidades (ex.: blocos de um condomínio ou associações vizinhas) podem colaborar em decisões conjuntas sem perder a autonomia interna de cada uma.
 
 ---
 
@@ -53,18 +53,18 @@ Para manter a comunidade real e evitar perfis falsos, a entrada e a saída segue
 
 No Sintetize **não existe administrador com superpoderes**.
 
-* **Editar regras da comunidade:** Qualquer membro pode propor uma atualização nas regras (como porcentagem mínima de apoio para aprovar, prazo para considerar alguém inativo, ativação de investimentos ou limites de criação). A mudança só passa a valer quando atingir o apoio necessário da comunidade.
-* **Pontos de conexão (Servidores/Relays):** O convite já traz os endereços recomendados para seu aparelho conversar com o grupo. Se algum sair do ar, qualquer pessoa pode adicionar novos endereços direto nas configurações locais do app — a comunidade nunca fica presa a um único servidor.
+- **Editar regras da comunidade:** Qualquer membro pode propor uma atualização nas regras (como porcentagem mínima de apoio para aprovar, prazo para considerar alguém inativo, ativação de investimentos ou limites de criação). A mudança só passa a valer quando atingir o apoio necessário da comunidade.
+- **Pontos de conexão (Servidores/Relays):** O convite já traz os endereços recomendados para seu aparelho conversar com o grupo. Se algum sair do ar, qualquer pessoa pode adicionar novos endereços direto nas configurações locais do app — a comunidade nunca fica presa a um único servidor.
 
 ---
 
 ## 5. Como manter a comunidade limpa e segura
 
-* **Sem travar por quem sumiu:** Se alguém ficar muito tempo sem participar, essa pessoa para de pesar na contagem do quórum automaticamente. No instante em que voltar e apoiar algo, volta a contar normalmente.
-* **Navegação sem poluição:** Tópicos ou pedidos sem apoio de ninguém ficam separados da lista principal (com um botão caso você queira vê-los). Assim, mesmo se alguém tentar criar dezenas de assuntos repetidos, o que importa continua fácil de achar.
-* **Limpeza periódica (Ciclos):** De tempos em tempos, a comunidade fecha um resumo oficial do período, guardando todas as decisões aprovadas e deixando o ruído antigo fora do caminho para o app continuar leve.
-* **Perdeu o celular ou suspeita de invasão?**
-  * **Trocou ou perdeu o aparelho:** Ao entrar novamente e conectar na comunidade, todo o histórico público volta automaticamente.
-  * **Conta invadida / acesso comprometido:** Use a opção de **congelamento de emergência** na sua conta e peça apoio aos seus contatos de confiança e à comunidade para assumir com um novo acesso seguro.
+- **Sem travar por quem sumiu:** Se alguém ficar muito tempo sem participar, essa pessoa para de pesar na contagem do quórum automaticamente. No instante em que voltar e apoiar algo, volta a contar normalmente.
+- **Navegação sem poluição:** Tópicos ou pedidos sem apoio de ninguém ficam separados da lista principal (com um botão caso você queira vê-los). Assim, mesmo se alguém tentar criar dezenas de assuntos repetidos, o que importa continua fácil de achar.
+- **Limpeza periódica (Ciclos):** De tempos em tempos, a comunidade fecha um resumo oficial do período, guardando todas as decisões aprovadas e deixando o ruído antigo fora do caminho para o app continuar leve.
+- **Perdeu o celular ou suspeita de invasão?**
+  - **Trocou ou perdeu o aparelho:** Ao entrar novamente e conectar na comunidade, todo o histórico público volta automaticamente.
+  - **Conta invadida / acesso comprometido:** Use a opção de **congelamento de emergência** na sua conta e peça apoio aos seus contatos de confiança e à comunidade para assumir com um novo acesso seguro.
 
 ---

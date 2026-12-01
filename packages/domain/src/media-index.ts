@@ -1,4 +1,4 @@
-import type { MediaMimeType } from "@sintetizing/wire";
+import type { MediaMimeType } from '@sintetizing/wire';
 import type {
   CommunityExternalVideoView,
   CommunityFilesIndexView,
@@ -7,16 +7,16 @@ import type {
   CommunityProjection,
   ProposalFieldView,
   SubjectWorkshopView,
-} from "./types.js";
+} from './types.js';
 
 const VIDEO_HOST_PROVIDERS: ReadonlyArray<readonly [string, string]> = [
-  ["youtube.com", "YouTube"],
-  ["youtu.be", "YouTube"],
-  ["youtube-nocookie.com", "YouTube"],
-  ["vimeo.com", "Vimeo"],
-  ["player.vimeo.com", "Vimeo"],
-  ["odysee.com", "Odysee"],
-  ["rumble.com", "Rumble"],
+  ['youtube.com', 'YouTube'],
+  ['youtu.be', 'YouTube'],
+  ['youtube-nocookie.com', 'YouTube'],
+  ['vimeo.com', 'Vimeo'],
+  ['player.vimeo.com', 'Vimeo'],
+  ['odysee.com', 'Odysee'],
+  ['rumble.com', 'Rumble'],
 ];
 
 /**
@@ -25,7 +25,7 @@ const VIDEO_HOST_PROVIDERS: ReadonlyArray<readonly [string, string]> = [
 export function detectExternalVideoProvider(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl.trim());
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return null;
     }
     const host = parsed.hostname.toLowerCase();
@@ -34,8 +34,8 @@ export function detectExternalVideoProvider(rawUrl: string): string | null {
         return provider;
       }
     }
-    if (host.includes("peertube") || parsed.pathname.startsWith("/videos/watch/")) {
-      return "PeerTube";
+    if (host.includes('peertube') || parsed.pathname.startsWith('/videos/watch/')) {
+      return 'PeerTube';
     }
     return null;
   } catch {
@@ -72,10 +72,10 @@ function collectFromFields(
   fields: readonly ProposalFieldView[],
   usage: CommunityFileUsageView,
   mediaMap: Map<string, MediaAccumulator>,
-  videoMap: Map<string, VideoAccumulator>
+  videoMap: Map<string, VideoAccumulator>,
 ): void {
   for (const field of fields) {
-    if (field.kind === "MEDIA") {
+    if (field.kind === 'MEDIA') {
       const cleanLabel = field.label.trim() || `Arquivo #${field.sha256.slice(0, 8)}`;
       const existing = mediaMap.get(field.sha256);
       if (!existing) {
@@ -87,17 +87,21 @@ function collectFromFields(
           latestLabelTs: usage.timestampMs,
           labels: new Set([cleanLabel]),
           usages: [usage],
-          proposalDocIds: new Set(usage.sourceKind === "PROPOSAL" ? [usage.docIdHex] : []),
-          draftDocIds: new Set(usage.sourceKind === "DRAFT" ? [usage.docIdHex] : []),
+          proposalDocIds: new Set(usage.sourceKind === 'PROPOSAL' ? [usage.docIdHex] : []),
+          draftDocIds: new Set(usage.sourceKind === 'DRAFT' ? [usage.docIdHex] : []),
           firstSeenMs: usage.timestampMs,
           lastSeenMs: usage.timestampMs,
         });
       } else {
         existing.labels.add(cleanLabel);
-        if (!existing.usages.some((u) => u.docIdHex === usage.docIdHex && u.sourceKind === usage.sourceKind)) {
+        if (
+          !existing.usages.some(
+            (u) => u.docIdHex === usage.docIdHex && u.sourceKind === usage.sourceKind,
+          )
+        ) {
           existing.usages.push(usage);
         }
-        if (usage.sourceKind === "PROPOSAL") {
+        if (usage.sourceKind === 'PROPOSAL') {
           existing.proposalDocIds.add(usage.docIdHex);
         } else {
           existing.draftDocIds.add(usage.docIdHex);
@@ -112,7 +116,7 @@ function collectFromFields(
       continue;
     }
 
-    if (field.kind === "LINK") {
+    if (field.kind === 'LINK') {
       const provider = detectExternalVideoProvider(field.url);
       if (!provider) {
         continue;
@@ -133,7 +137,11 @@ function collectFromFields(
         });
       } else {
         existing.labels.add(cleanLabel);
-        if (!existing.usages.some((u) => u.docIdHex === usage.docIdHex && u.sourceKind === usage.sourceKind)) {
+        if (
+          !existing.usages.some(
+            (u) => u.docIdHex === usage.docIdHex && u.sourceKind === usage.sourceKind,
+          )
+        ) {
           existing.usages.push(usage);
         }
         if (usage.timestampMs >= existing.latestLabelTs && field.label.trim()) {
@@ -154,7 +162,7 @@ function collectFromFields(
 export function projectCommunityFiles(
   projection: CommunityProjection | null,
   workshopsByScope?: Readonly<Record<string, SubjectWorkshopView>>,
-  options?: { readonly includeDrafts?: boolean }
+  options?: { readonly includeDrafts?: boolean },
 ): CommunityFilesIndexView {
   if (!projection) {
     return {
@@ -177,7 +185,7 @@ export function projectCommunityFiles(
 
   for (const prop of projection.proposals) {
     const usage: CommunityFileUsageView = {
-      sourceKind: "PROPOSAL",
+      sourceKind: 'PROPOSAL',
       docIdHex: prop.docIdHex,
       title: prop.title,
       subjectScope: prop.scope,
@@ -192,7 +200,7 @@ export function projectCommunityFiles(
     for (const workshop of Object.values(workshopsByScope)) {
       for (const draft of workshop.activeDrafts) {
         const usage: CommunityFileUsageView = {
-          sourceKind: "DRAFT",
+          sourceKind: 'DRAFT',
           docIdHex: draft.docIdHex,
           title: draft.title,
           subjectScope: draft.scope,
@@ -240,7 +248,7 @@ export function projectCommunityFiles(
   let documentCount = 0;
   for (const file of mediaFiles) {
     totalBytesUnique += file.sizeBytes;
-    if (file.mimeType === "image/webp") {
+    if (file.mimeType === 'image/webp') {
       imageCount += 1;
     } else {
       documentCount += 1;

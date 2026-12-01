@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha256";
+import { sha256 } from '@noble/hashes/sha256';
 
 /**
  * Utilitário leve e determinístico de Merkle Tree (32 bytes por nó).
@@ -48,12 +48,11 @@ export function calculateMerkleRoot(items: readonly Uint8Array[]): Uint8Array {
 /**
  * Gera uma Prova Merkle de inclusão para o item no índice especificado.
  */
-export function generateMerkleProof(
-  items: readonly Uint8Array[],
-  index: number
-): Uint8Array[] {
+export function generateMerkleProof(items: readonly Uint8Array[], index: number): Uint8Array[] {
   if (index < 0 || index >= items.length || !Number.isInteger(index)) {
-    throw new Error(`Índice inválido para prova Merkle: ${index}. Total de itens: ${items.length}.`);
+    throw new Error(
+      `Índice inválido para prova Merkle: ${index}. Total de itens: ${items.length}.`,
+    );
   }
 
   const proof: Uint8Array[] = [];
@@ -92,7 +91,7 @@ export function verifyMerkleProof(
   item: Uint8Array,
   proof: readonly Uint8Array[],
   index: number,
-  expectedRoot: Uint8Array
+  expectedRoot: Uint8Array,
 ): boolean {
   if (expectedRoot.length !== 32) {
     return false;

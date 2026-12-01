@@ -4,7 +4,7 @@ import type {
   DocUniverse,
   InvitePolicyValue,
   MediaMimeType,
-} from "@sintetizing/wire";
+} from '@sintetizing/wire';
 
 export interface DecodedBlockView {
   readonly tag: number;
@@ -27,27 +27,55 @@ export interface InspectedDocument {
   readonly blocks: readonly DecodedBlockView[];
 }
 
-export type ConfigVersionStatus = "ACTIVE" | "SUPERSEDED" | "PENDING";
+export type ConfigVersionStatus = 'ACTIVE' | 'SUPERSEDED' | 'PENDING';
 
-export type DeliberationModeKind = "QUORUM" | "OPEN";
+export type DeliberationModeKind = 'QUORUM' | 'OPEN';
 
-export type ProposalStatus = "OPEN" | "CONSENSUS" | "APPROVED" | "EXPIRED";
+export type ProposalStatus = 'OPEN' | 'CONSENSUS' | 'APPROVED' | 'EXPIRED';
 
 export type ProposalFieldView =
-  | { readonly kind: "SUBTITLE"; readonly fieldId: string; readonly label: string }
-  | { readonly kind: "TEXT"; readonly fieldId: string; readonly label: string; readonly text: string }
-  | { readonly kind: "VALUE"; readonly fieldId: string; readonly label: string; readonly amountCents: number; readonly unit: string }
-  | { readonly kind: "LINK"; readonly fieldId: string; readonly label: string; readonly url: string }
+  | { readonly kind: 'SUBTITLE'; readonly fieldId: string; readonly label: string }
   | {
-      readonly kind: "MEDIA";
+      readonly kind: 'TEXT';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'VALUE';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly amountCents: number;
+      readonly unit: string;
+    }
+  | {
+      readonly kind: 'LINK';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly url: string;
+    }
+  | {
+      readonly kind: 'MEDIA';
       readonly fieldId: string;
       readonly label: string;
       readonly sha256: string;
       readonly mimeType: MediaMimeType;
       readonly sizeBytes: number;
     }
-  | { readonly kind: "TABLE"; readonly fieldId: string; readonly label: string; readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[] }
-  | { readonly kind: "ARTICLE"; readonly fieldId: string; readonly label: string; readonly articleNum: number; readonly text: string };
+  | {
+      readonly kind: 'TABLE';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly columns: readonly string[];
+      readonly rows: readonly (readonly string[])[];
+    }
+  | {
+      readonly kind: 'ARTICLE';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly articleNum: number;
+      readonly text: string;
+    };
 
 export interface CommunityConfigVersion {
   readonly docIdHex: string;
@@ -75,7 +103,7 @@ export interface CommunityConfigVersion {
   readonly status: ConfigVersionStatus;
 }
 
-export type MemberStatus = "ACTIVE" | "INACTIVE" | "LEFT";
+export type MemberStatus = 'ACTIVE' | 'INACTIVE' | 'LEFT';
 
 export interface MemberView {
   readonly pubHex: string;
@@ -184,15 +212,11 @@ export interface SnapshotSummaryView {
 }
 
 export type InvestmentStatus =
-  | "PENDING"
-  | "APPROVED"
-  | "EXPIRED"
-  | "SUPERSEDED"
-  | "INVALID_REDEMPTION";
+  'PENDING' | 'APPROVED' | 'EXPIRED' | 'SUPERSEDED' | 'INVALID_REDEMPTION';
 
-export type InvestmentOperationKind = "CONTRIBUTION" | "REDEMPTION";
+export type InvestmentOperationKind = 'CONTRIBUTION' | 'REDEMPTION';
 
-export type InvestmentPickActionKind = "SUPPORT" | "WITHDRAW";
+export type InvestmentPickActionKind = 'SUPPORT' | 'WITHDRAW';
 
 export interface InvestmentAuditEventView {
   readonly pickDocIdHex: string;
@@ -237,7 +261,7 @@ export interface InvestmentView {
 export interface InvestorShareView {
   readonly investorPubHex: string;
   readonly displayName: string | null;
-  readonly memberStatus: MemberStatus | "EXTERNAL";
+  readonly memberStatus: MemberStatus | 'EXTERNAL';
   readonly contributedUnits: number;
   readonly redeemedUnits: number;
   readonly netUnits: number;
@@ -273,7 +297,7 @@ export interface InvestmentLedgerView {
 
 export interface PickHistoryEntry {
   readonly docIdHex: string;
-  readonly kind: "PROPOSAL" | "COMMUNITY" | "TEMPLATE" | "INVESTMENT";
+  readonly kind: 'PROPOSAL' | 'COMMUNITY' | 'TEMPLATE' | 'INVESTMENT';
   readonly action?: InvestmentPickActionKind | undefined;
   readonly scope: string;
   readonly authorPubHex: string;
@@ -341,7 +365,7 @@ export interface SubjectWorkshopView {
 }
 
 export interface CommunityFileUsageView {
-  readonly sourceKind: "PROPOSAL" | "DRAFT";
+  readonly sourceKind: 'PROPOSAL' | 'DRAFT';
   readonly docIdHex: string;
   readonly title: string;
   readonly subjectScope: string;

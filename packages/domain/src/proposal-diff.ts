@@ -1,6 +1,6 @@
-import type { ProposalFieldView, ProposalSummaryView } from "./types.js";
+import type { ProposalFieldView, ProposalSummaryView } from './types.js';
 
-export type FieldDiffStatus = "IDENTICAL" | "MODIFIED" | "ADDED" | "REMOVED";
+export type FieldDiffStatus = 'IDENTICAL' | 'MODIFIED' | 'ADDED' | 'REMOVED';
 
 export interface ProposalFieldDiffEntry {
   readonly key: string;
@@ -33,7 +33,7 @@ function areTablesEqual(
   aCols: readonly string[],
   aRows: readonly (readonly string[])[],
   bCols: readonly string[],
-  bRows: readonly (readonly string[])[]
+  bRows: readonly (readonly string[])[],
 ): boolean {
   if (aCols.length !== bCols.length || aRows.length !== bRows.length) {
     return false;
@@ -63,20 +63,20 @@ function areFieldsEqual(a: ProposalFieldView, b: ProposalFieldView): boolean {
     return false;
   }
   switch (a.kind) {
-    case "SUBTITLE":
+    case 'SUBTITLE':
       return true;
-    case "TEXT":
-      return b.kind === "TEXT" && a.text === b.text;
-    case "VALUE":
-      return b.kind === "VALUE" && a.amountCents === b.amountCents && a.unit === b.unit;
-    case "LINK":
-      return b.kind === "LINK" && a.url === b.url;
-    case "MEDIA":
-      return b.kind === "MEDIA" && a.sha256 === b.sha256;
-    case "ARTICLE":
-      return b.kind === "ARTICLE" && a.articleNum === b.articleNum && a.text === b.text;
-    case "TABLE":
-      return b.kind === "TABLE" && areTablesEqual(a.columns, a.rows, b.columns, b.rows);
+    case 'TEXT':
+      return b.kind === 'TEXT' && a.text === b.text;
+    case 'VALUE':
+      return b.kind === 'VALUE' && a.amountCents === b.amountCents && a.unit === b.unit;
+    case 'LINK':
+      return b.kind === 'LINK' && a.url === b.url;
+    case 'MEDIA':
+      return b.kind === 'MEDIA' && a.sha256 === b.sha256;
+    case 'ARTICLE':
+      return b.kind === 'ARTICLE' && a.articleNum === b.articleNum && a.text === b.text;
+    case 'TABLE':
+      return b.kind === 'TABLE' && areTablesEqual(a.columns, a.rows, b.columns, b.rows);
   }
 }
 
@@ -90,7 +90,7 @@ function normalizeLabel(label: string): string {
  */
 export function diffProposals(
   base: ProposalSummaryView,
-  target: ProposalSummaryView
+  target: ProposalSummaryView,
 ): ProposalDiffResult {
   const matchedTargetIndices = new Set<number>();
   const baseMatches = new Map<number, number>();
@@ -99,7 +99,7 @@ export function diffProposals(
   for (let i = 0; i < base.fields.length; i += 1) {
     const bField = base.fields[i]!;
     const idx = target.fields.findIndex(
-      (tField, tIdx) => !matchedTargetIndices.has(tIdx) && tField.fieldId === bField.fieldId
+      (tField, tIdx) => !matchedTargetIndices.has(tIdx) && tField.fieldId === bField.fieldId,
     );
     if (idx >= 0) {
       matchedTargetIndices.add(idx);
@@ -118,7 +118,7 @@ export function diffProposals(
       (tField, tIdx) =>
         !matchedTargetIndices.has(tIdx) &&
         tField.kind === bField.kind &&
-        normalizeLabel(tField.label) === bNorm
+        normalizeLabel(tField.label) === bNorm,
     );
     if (idx >= 0) {
       matchedTargetIndices.add(idx);
@@ -139,7 +139,7 @@ export function diffProposals(
         const tField = target.fields[nextTargetCursor]!;
         entries.push({
           key: `add-${nextTargetCursor}-${tField.fieldId}`,
-          status: "ADDED",
+          status: 'ADDED',
           baseField: null,
           targetField: tField,
         });
@@ -155,7 +155,7 @@ export function diffProposals(
     if (matchedIdx === undefined) {
       entries.push({
         key: `rem-${i}-${bField.fieldId}`,
-        status: "REMOVED",
+        status: 'REMOVED',
         baseField: bField,
         targetField: null,
       });
@@ -177,7 +177,7 @@ export function diffProposals(
     }
     entries.push({
       key: `pair-${i}-${matchedIdx}-${bField.fieldId}`,
-      status: isEq ? "IDENTICAL" : "MODIFIED",
+      status: isEq ? 'IDENTICAL' : 'MODIFIED',
       baseField: bField,
       targetField: tField,
     });

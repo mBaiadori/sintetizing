@@ -1,7 +1,7 @@
-import type { MemberView } from "@sintetizing/domain";
-import { useMemo, useState } from "react";
-import { shortHex } from "../utils/format.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+import type { MemberView } from '@sintetizing/domain';
+import { useMemo, useState } from 'react';
+import { shortHex } from '../utils/format.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
 export interface SupportersCollapsibleProps {
   readonly supporterPubs: readonly string[];
@@ -23,7 +23,7 @@ function resolveSupporterLabel(
 ): string {
   const member = members.find((m) => m.pubHex === pubHex);
   if (pubHex === myPubHex) {
-    return member?.displayName ? `${member.displayName} (você)` : "Você";
+    return member?.displayName ? `${member.displayName} (você)` : 'Você';
   }
   return member?.displayName ?? shortHex(pubHex);
 }
@@ -35,7 +35,7 @@ export function SupportersCollapsible({
   defaultExpanded = false,
 }: SupportersCollapsibleProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState('');
 
   const resolvedSupporters = useMemo<readonly ResolvedSupporter[]>(() => {
     const items = supporterPubs.map((pubHex) => ({
@@ -47,7 +47,7 @@ export function SupportersCollapsible({
       if (a.isMe !== b.isMe) {
         return a.isMe ? -1 : 1;
       }
-      return a.label.localeCompare(b.label, "pt-BR");
+      return a.label.localeCompare(b.label, 'pt-BR');
     });
   }, [supporterPubs, myPubHex, members]);
 
@@ -77,11 +77,9 @@ export function SupportersCollapsible({
       >
         <span className="supporters-collapsible__title">
           <MaterialIcon name="groups" />
-          <span className="gov-tabular">
-            Ver apoiadores ({supporterPubs.length})
-          </span>
+          <span className="gov-tabular">Ver apoiadores ({supporterPubs.length})</span>
         </span>
-        <MaterialIcon name={expanded ? "expand_less" : "expand_more"} />
+        <MaterialIcon name={expanded ? 'expand_less' : 'expand_more'} />
       </button>
 
       {expanded && (
@@ -100,7 +98,7 @@ export function SupportersCollapsible({
               <button
                 type="button"
                 className="icon-btn icon-btn--xs"
-                onClick={() => setSearchQuery("")}
+                onClick={() => setSearchQuery('')}
                 aria-label="Limpar busca de apoiador"
               >
                 <MaterialIcon name="close" />
@@ -117,11 +115,7 @@ export function SupportersCollapsible({
               {visibleSupporters.map((item) => (
                 <span
                   key={item.pubHex}
-                  className={
-                    item.isMe
-                      ? "supporter-chip supporter-chip--me"
-                      : "supporter-chip"
-                  }
+                  className={item.isMe ? 'supporter-chip supporter-chip--me' : 'supporter-chip'}
                 >
                   {item.label}
                 </span>

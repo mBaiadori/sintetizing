@@ -1,4 +1,4 @@
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import {
   CommunityProjection,
   getTemplatePickScope,
@@ -7,7 +7,7 @@ import {
   ProposalFieldView,
   SharedDraftView,
   SubjectWorkshopView,
-} from "@sintetizing/domain";
+} from '@sintetizing/domain';
 import {
   decodeInviteCode,
   DEFAULT_PUBLIC_NOSTR_RELAYS,
@@ -15,7 +15,7 @@ import {
   getDefaultLocalRelayUrl,
   normalizeRelayList,
   NostrTransport,
-} from "@sintetizing/network";
+} from '@sintetizing/network';
 import {
   CommunityRecord,
   DraftFieldInput,
@@ -25,7 +25,7 @@ import {
   SintetizeLocalStore,
   StoredChatFileRecord,
   StoredPacketRecord,
-} from "@sintetizing/storage";
+} from '@sintetizing/storage';
 import {
   calculateDocId,
   ConfigKind,
@@ -74,24 +74,23 @@ import {
   InvestmentOperation,
   InvestmentPickAction,
   InvestmentPickActionValue,
-  InvitePolicy,
   InvitePolicyValue,
   packDocument,
   TLVBlock,
   unpackAndVerifyDocument,
   verifyInviteProof,
-} from "@sintetizing/wire";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GENERAL_CATEGORY_ID } from "../utils/format.js";
+} from '@sintetizing/wire';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GENERAL_CATEGORY_ID } from '../utils/format.js';
 import {
   notifyMediaServerPin,
   prepareMediaFileForUpload,
   resolveMediaServerUrl,
   uploadPreparedMedia,
   type UploadedMediaResult,
-} from "../utils/media-client.js";
-import { buildRouteHref } from "../utils/router.js";
-import { generateSeedDataset, SeedScale } from "../utils/seed-generator.js";
+} from '../utils/media-client.js';
+import { buildRouteHref } from '../utils/router.js';
+import { generateSeedDataset, SeedScale } from '../utils/seed-generator.js';
 
 export interface CreateCommunityInput {
   readonly title: string;
@@ -121,7 +120,7 @@ export interface ProposeConfigVersionInput {
 export interface CreateInvestmentInput {
   readonly title: string;
   readonly body: string;
-  readonly operation: "CONTRIBUTION" | "REDEMPTION";
+  readonly operation: 'CONTRIBUTION' | 'REDEMPTION';
   readonly units: number;
   readonly investorPubHex?: string | undefined;
   readonly parentHashHex?: string | undefined;
@@ -149,7 +148,7 @@ export interface CreateProposalTemplateInput {
 export interface CreateSubjectInput {
   readonly title: string;
   readonly body: string;
-  readonly deliberationMode: "QUORUM" | "OPEN";
+  readonly deliberationMode: 'QUORUM' | 'OPEN';
   readonly deadlineUnixSeconds?: number | undefined;
   readonly categoryHashHex?: string | undefined;
 }
@@ -190,46 +189,44 @@ export interface PublishSharedDraftInput {
   readonly fields: readonly ProposalFieldView[];
 }
 
-function buildStructuredFieldBlocks(
-  fields: readonly ProposalFieldView[] | undefined
-): TLVBlock[] {
+function buildStructuredFieldBlocks(fields: readonly ProposalFieldView[] | undefined): TLVBlock[] {
   const structuredBlocks: TLVBlock[] = [];
   for (const field of fields ?? []) {
     switch (field.kind) {
-      case "SUBTITLE":
+      case 'SUBTITLE':
         structuredBlocks.push(
-          createFieldSubtitleBlock({ fieldId: field.fieldId, label: field.label })
+          createFieldSubtitleBlock({ fieldId: field.fieldId, label: field.label }),
         );
         break;
-      case "TEXT":
+      case 'TEXT':
         structuredBlocks.push(
           createFieldTextBlock({
             fieldId: field.fieldId,
             label: field.label,
             text: field.text,
-          })
+          }),
         );
         break;
-      case "VALUE":
+      case 'VALUE':
         structuredBlocks.push(
           createFieldValueBlock({
             fieldId: field.fieldId,
             label: field.label,
             amountCents: field.amountCents,
             unit: field.unit,
-          })
+          }),
         );
         break;
-      case "LINK":
+      case 'LINK':
         structuredBlocks.push(
           createFieldLinkBlock({
             fieldId: field.fieldId,
             label: field.label,
             url: field.url,
-          })
+          }),
         );
         break;
-      case "MEDIA":
+      case 'MEDIA':
         structuredBlocks.push(
           createFieldMediaBlock({
             fieldId: field.fieldId,
@@ -237,20 +234,20 @@ function buildStructuredFieldBlocks(
             sha256: field.sha256,
             mimeType: field.mimeType,
             sizeBytes: field.sizeBytes,
-          })
+          }),
         );
         break;
-      case "TABLE":
+      case 'TABLE':
         structuredBlocks.push(
           createFieldTableBlock({
             fieldId: field.fieldId,
             label: field.label,
             columns: field.columns,
             rows: field.rows,
-          })
+          }),
         );
         break;
-      case "ARTICLE":
+      case 'ARTICLE':
         structuredBlocks.push(createLawArticleBlock(field.articleNum, field.text));
         break;
     }
@@ -258,18 +255,15 @@ function buildStructuredFieldBlocks(
   return structuredBlocks;
 }
 
-function buildSummaryBody(
-  body: string,
-  fields: readonly ProposalFieldView[] | undefined
-): string {
+function buildSummaryBody(body: string, fields: readonly ProposalFieldView[] | undefined): string {
   const trimmed = body.trim();
   if (trimmed.length > 0) {
     return trimmed;
   }
-  const firstTextField = (fields ?? []).find((f) => f.kind === "TEXT");
-  return firstTextField && firstTextField.kind === "TEXT"
+  const firstTextField = (fields ?? []).find((f) => f.kind === 'TEXT');
+  return firstTextField && firstTextField.kind === 'TEXT'
     ? firstTextField.text.slice(0, 280).trim()
-    : "";
+    : '';
 }
 
 export function buildProposalShareUrl(params: {
@@ -278,11 +272,11 @@ export function buildProposalShareUrl(params: {
   readonly subjectScope: string;
   readonly proposalId: string;
 }): string {
-  if (typeof window === "undefined") {
-    return "";
+  if (typeof window === 'undefined') {
+    return '';
   }
   const path = buildRouteHref({
-    kind: "workspace",
+    kind: 'workspace',
     communityId: params.communityId,
     categoryId: params.categoryId ?? GENERAL_CATEGORY_ID,
     subjectScope: params.subjectScope,
@@ -294,7 +288,7 @@ export function buildProposalShareUrl(params: {
 
 export function getInitialDefaultRelays(): string[] {
   const local =
-    typeof window !== "undefined" ? getDefaultLocalRelayUrl(window.location.hostname) : null;
+    typeof window !== 'undefined' ? getDefaultLocalRelayUrl(window.location.hostname) : null;
   if (local) {
     return [local];
   }
@@ -304,53 +298,53 @@ export function getInitialDefaultRelays(): string[] {
 function slugifyCommunityId(title: string): string {
   const base = title
     .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .slice(0, 28);
   const rand = crypto.getRandomValues(new Uint8Array(3));
-  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${base || "comunidade"}-${suffix}`;
+  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${base || 'comunidade'}-${suffix}`;
 }
 
 function slugifyCategory(communityId: string, title: string): string {
   const base = title
     .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .slice(0, 24);
   const rand = crypto.getRandomValues(new Uint8Array(2));
-  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${communityId}/cat-${base || "geral"}-${suffix}`;
+  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${communityId}/cat-${base || 'geral'}-${suffix}`;
 }
 
 function slugifyTemplateCategory(communityId: string, title: string): string {
   const base = title
     .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .slice(0, 24);
   const rand = crypto.getRandomValues(new Uint8Array(2));
-  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${communityId}/tpl-cat-${base || "modelos"}-${suffix}`;
+  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${communityId}/tpl-cat-${base || 'modelos'}-${suffix}`;
 }
 
 function slugifySubject(communityId: string, title: string): string {
   const base = title
     .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .slice(0, 32);
   const rand = crypto.getRandomValues(new Uint8Array(2));
-  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${communityId}/${base || "assunto"}-${suffix}`;
+  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${communityId}/${base || 'assunto'}-${suffix}`;
 }
 
 export function useExplorer() {
@@ -370,7 +364,7 @@ export function useExplorer() {
   const [communities, setCommunities] = useState<CommunityRecord[]>([]);
   const [selectedCommunityId, setSelectedCommunityId] = useState<string | null>(null);
   const [projection, setProjection] = useState<CommunityProjection | null>(null);
-  const [syncState, setSyncState] = useState<"idle" | "syncing" | "live">("idle");
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'live'>('idle');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [generatedInviteCode, setGeneratedInviteCode] = useState<string | null>(null);
@@ -386,13 +380,9 @@ export function useExplorer() {
   const projectionRef = useRef<CommunityProjection | null>(null);
   projectionRef.current = projection;
 
-  const hiddenDocIds = useMemo(
-    () => new Set(hiddenDocs.map((h) => h.docIdHex)),
-    [hiddenDocs]
-  );
+  const hiddenDocIds = useMemo(() => new Set(hiddenDocs.map((h) => h.docIdHex)), [hiddenDocs]);
 
-  const selectedCommunity =
-    communities.find((c) => c.communityId === selectedCommunityId) ?? null;
+  const selectedCommunity = communities.find((c) => c.communityId === selectedCommunityId) ?? null;
 
   const refreshLocalPrefs = useCallback(async (communityId: string) => {
     const store = storeRef.current!;
@@ -420,20 +410,23 @@ export function useExplorer() {
       }
       setWorkshopsByScope(nextMap);
     },
-    []
+    [],
   );
 
-  const refreshProjection = useCallback(async (communityId: string): Promise<CommunityProjection> => {
-    const store = storeRef.current!;
-    const records = await store.listPacketsByCommunity(communityId);
-    const next = await projectCommunityState(
-      records.map((r) => r.rawBytes),
-      communityId,
-      Date.now()
-    );
-    setProjection(next);
-    return next;
-  }, []);
+  const refreshProjection = useCallback(
+    async (communityId: string): Promise<CommunityProjection> => {
+      const store = storeRef.current!;
+      const records = await store.listPacketsByCommunity(communityId);
+      const next = await projectCommunityState(
+        records.map((r) => r.rawBytes),
+        communityId,
+        Date.now(),
+      );
+      setProjection(next);
+      return next;
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -483,7 +476,7 @@ export function useExplorer() {
       setHiddenDocs([]);
       setChatFiles([]);
       setWorkshopsByScope({});
-      setSyncState("idle");
+      setSyncState('idle');
       return;
     }
 
@@ -494,7 +487,7 @@ export function useExplorer() {
     let backfillTimer: ReturnType<typeof setTimeout> | null = null;
 
     setGeneratedInviteCode(null);
-    setSyncState("syncing");
+    setSyncState('syncing');
     void refreshLocalPrefs(selectedCommunity.communityId);
 
     void (async () => {
@@ -506,7 +499,7 @@ export function useExplorer() {
         const initialProj = await projectCommunityState(
           stored.map((r) => r.rawBytes),
           selectedCommunity.communityId,
-          Date.now()
+          Date.now(),
         );
         if (!cancelled) {
           setProjection(initialProj);
@@ -516,7 +509,7 @@ export function useExplorer() {
         const relays = normalizeRelayList(selectedCommunity.relays);
         if (relays.length === 0) {
           if (!cancelled) {
-            setSyncState("idle");
+            setSyncState('idle');
           }
           return;
         }
@@ -539,20 +532,14 @@ export function useExplorer() {
               return;
             }
             remoteDocIds.add(decoded.docIdHex);
-            if (decoded.universe === "chat") {
+            if (decoded.universe === 'chat') {
               if (knownIds.has(decoded.docIdHex)) {
                 return;
               }
               knownIds.add(decoded.docIdHex);
-              await store.ingestChatPacket(
-                selectedCommunity.communityId,
-                decoded.rawBytes
-              );
+              await store.ingestChatPacket(selectedCommunity.communityId, decoded.rawBytes);
               if (!cancelled) {
-                await refreshWorkshops(
-                  selectedCommunity.communityId,
-                  projectionRef.current
-                );
+                await refreshWorkshops(selectedCommunity.communityId, projectionRef.current);
               }
               return;
             }
@@ -560,10 +547,7 @@ export function useExplorer() {
               return;
             }
             knownIds.add(decoded.docIdHex);
-            const res = await store.savePacket(
-              selectedCommunity.communityId,
-              decoded.rawBytes
-            );
+            const res = await store.savePacket(selectedCommunity.communityId, decoded.rawBytes);
             if (res.isNew && !cancelled) {
               const nextProj = await refreshProjection(selectedCommunity.communityId);
               if (!cancelled) {
@@ -575,7 +559,7 @@ export function useExplorer() {
             if (cancelled) {
               return;
             }
-            setSyncState("live");
+            setSyncState('live');
             backfillTimer = setTimeout(() => {
               if (cancelled) {
                 return;
@@ -587,7 +571,7 @@ export function useExplorer() {
                       relays,
                       selectedCommunity.communityId,
                       rec.rawBytes,
-                      identity.privateKey
+                      identity.privateKey,
                     )
                     .catch(() => {});
                 }
@@ -600,7 +584,7 @@ export function useExplorer() {
                       relays,
                       selectedCommunity.communityId,
                       chatPkt,
-                      identity.privateKey
+                      identity.privateKey,
                     )
                     .catch(() => {});
                 }
@@ -616,7 +600,7 @@ export function useExplorer() {
       } catch (err: unknown) {
         if (!cancelled) {
           setErrorMessage(err instanceof Error ? err.message : String(err));
-          setSyncState("idle");
+          setSyncState('idle');
         }
       }
     })();
@@ -626,14 +610,21 @@ export function useExplorer() {
       if (backfillTimer) {
         clearTimeout(backfillTimer);
       }
-      sub?.close("effect cleanup");
+      sub?.close('effect cleanup');
     };
-  }, [selectedCommunity, identity, resyncNonce, refreshProjection, refreshLocalPrefs, refreshWorkshops]);
+  }, [
+    selectedCommunity,
+    identity,
+    resyncNonce,
+    refreshProjection,
+    refreshLocalPrefs,
+    refreshWorkshops,
+  ]);
 
   const publishAndStore = useCallback(
     async (communityId: string, relays: readonly string[], rawBytes: Uint8Array) => {
       if (!identity) {
-        throw new Error("Identidade local não inicializada.");
+        throw new Error('Identidade local não inicializada.');
       }
       const store = storeRef.current!;
       const transport = transportRef.current!;
@@ -642,7 +633,7 @@ export function useExplorer() {
       const nextProj = await refreshProjection(communityId);
       await refreshWorkshops(communityId, nextProj);
 
-      if (saved.universe === "stze" || saved.universe === "cmnt") {
+      if (saved.universe === 'stze' || saved.universe === 'cmnt') {
         const mediaUrl = resolveMediaServerUrl(nextProj?.activeConfig?.mediaServerUrl);
         if (mediaUrl) {
           void notifyMediaServerPin(mediaUrl, rawBytes);
@@ -658,7 +649,7 @@ export function useExplorer() {
         cleanRelays,
         communityId,
         rawBytes,
-        identity.privateKey
+        identity.privateKey,
       );
       return {
         ...saved,
@@ -666,13 +657,13 @@ export function useExplorer() {
         totalRelays: cleanRelays.length,
       };
     },
-    [identity, refreshProjection, refreshWorkshops]
+    [identity, refreshProjection, refreshWorkshops],
   );
 
   const publishAndIngestChat = useCallback(
     async (communityId: string, relays: readonly string[], rawBytes: Uint8Array) => {
       if (!identity) {
-        throw new Error("Identidade local não inicializada.");
+        throw new Error('Identidade local não inicializada.');
       }
       const store = storeRef.current!;
       const transport = transportRef.current!;
@@ -682,16 +673,11 @@ export function useExplorer() {
 
       const cleanRelays = normalizeRelayList(relays);
       if (cleanRelays.length > 0) {
-        await transport.publishPacket(
-          cleanRelays,
-          communityId,
-          rawBytes,
-          identity.privateKey
-        );
+        await transport.publishPacket(cleanRelays, communityId, rawBytes, identity.privateKey);
       }
       return ingested;
     },
-    [identity, refreshWorkshops]
+    [identity, refreshWorkshops],
   );
 
   const getNextChatSeq = useCallback(
@@ -741,7 +727,7 @@ export function useExplorer() {
       }
       return maxSeq + 1;
     },
-    [workshopsByScope]
+    [workshopsByScope],
   );
 
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -756,22 +742,25 @@ export function useExplorer() {
     }, 3000);
   }, []);
 
-  const runActionWithResult = useCallback(async <T>(fn: () => Promise<{ result: T; message?: string }>): Promise<T | null> => {
-    setBusy(true);
-    setErrorMessage(null);
-    try {
-      const { result, message } = await fn();
-      if (message) {
-        notifyStatus(message);
+  const runActionWithResult = useCallback(
+    async <T>(fn: () => Promise<{ result: T; message?: string }>): Promise<T | null> => {
+      setBusy(true);
+      setErrorMessage(null);
+      try {
+        const { result, message } = await fn();
+        if (message) {
+          notifyStatus(message);
+        }
+        return result;
+      } catch (err: unknown) {
+        setErrorMessage(err instanceof Error ? err.message : String(err));
+        return null;
+      } finally {
+        setBusy(false);
       }
-      return result;
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : String(err));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }, [notifyStatus]);
+    },
+    [notifyStatus],
+  );
 
   const runAction = useCallback(
     async (fn: () => Promise<string | void>) => {
@@ -780,7 +769,7 @@ export function useExplorer() {
         return message ? { result: true, message } : { result: true };
       });
     },
-    [runActionWithResult]
+    [runActionWithResult],
   );
 
   const createIdentity = useCallback(
@@ -789,14 +778,14 @@ export function useExplorer() {
         const created = await storeRef.current!.createIdentity(displayName);
         setIdentity(created);
       }),
-    [runAction]
+    [runAction],
   );
 
   const createCommunity = useCallback(
     (input: CreateCommunityInput) =>
       runAction(async () => {
         if (!identity) {
-          throw new Error("Crie sua identidade primeiro.");
+          throw new Error('Crie sua identidade primeiro.');
         }
         const communityId = slugifyCommunityId(input.title);
         const relays = normalizeRelayList(input.relays);
@@ -828,7 +817,7 @@ export function useExplorer() {
               createScopeBlock(communityId),
               createConfigKindBlock(ConfigKind.COMMUNITY),
               createTitleBlock(input.title.trim()),
-              createBodyBlock(input.body.trim() || "Estatuto inicial da comunidade"),
+              createBodyBlock(input.body.trim() || 'Estatuto inicial da comunidade'),
               createQuorumPctBlock(input.quorumPct),
               createInactivityDaysBlock(input.inactivityDays),
               createInvitePolicyBlock(input.invitePolicy),
@@ -838,7 +827,7 @@ export function useExplorer() {
               createTimestampBlock(nowMs),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
         const record: CommunityRecord = {
@@ -853,22 +842,20 @@ export function useExplorer() {
 
         await publishAndStore(communityId, relays, rawBytes);
       }),
-    [identity, publishAndStore, runAction]
+    [identity, publishAndStore, runAction],
   );
 
   const proposeConfigVersion = useCallback(
     (input: ProposeConfigVersionInput) =>
       runAction(async () => {
         if (!identity || !selectedCommunity || !projection?.activeConfig) {
-          throw new Error("Selecione uma comunidade com .cmnt vigente.");
+          throw new Error('Selecione uma comunidade com .cmnt vigente.');
         }
         const store = storeRef.current!;
         const seq = await store.getNextSeq(selectedCommunity.communityId, identity.publicKeyHex);
         const invtBlocks: TLVBlock[] = [
           createInvtEnabledBlock(Boolean(input.invtEnabled)),
-          ...(input.invtEnabled &&
-          input.invtQuorumPct !== undefined &&
-          input.invtQuorumPct !== null
+          ...(input.invtEnabled && input.invtQuorumPct !== undefined && input.invtQuorumPct !== null
             ? [createInvtQuorumPctBlock(input.invtQuorumPct)]
             : []),
         ];
@@ -891,7 +878,7 @@ export function useExplorer() {
               createConfigKindBlock(ConfigKind.COMMUNITY),
               createParentHashBlock(hexToBytes(projection.activeConfig.docIdHex)),
               createTitleBlock(input.title.trim()),
-              createBodyBlock(input.body.trim() || "Proposta de atualização de regras"),
+              createBodyBlock(input.body.trim() || 'Proposta de atualização de regras'),
               createQuorumPctBlock(input.quorumPct),
               createInactivityDaysBlock(input.inactivityDays),
               createInvitePolicyBlock(input.invitePolicy),
@@ -901,27 +888,23 @@ export function useExplorer() {
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
       }),
-    [identity, projection, publishAndStore, runAction, selectedCommunity]
+    [identity, projection, publishAndStore, runAction, selectedCommunity],
   );
 
   const supportConfigVersion = useCallback(
     (targetDocIdHex: string) =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Comunidade não selecionada.");
+          throw new Error('Comunidade não selecionada.');
         }
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -935,29 +918,23 @@ export function useExplorer() {
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
       }),
-    [identity, publishAndStore, runAction, selectedCommunity]
+    [identity, publishAndStore, runAction, selectedCommunity],
   );
 
   const generateInvite = useCallback(
     (expiresInHours = 72) =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade primeiro.");
+          throw new Error('Selecione uma comunidade primeiro.');
         }
-        if (
-          projection?.inviteRules.cooldownInviterPubs.includes(identity.publicKeyHex)
-        ) {
+        if (projection?.inviteRules.cooldownInviterPubs.includes(identity.publicKeyHex)) {
           throw new Error(
-            "Você está em espera na rotação de convites. Aguarde outro membro apadrinhar antes de gerar um novo convite."
+            'Você está em espera na rotação de convites. Aguarde outro membro apadrinhar antes de gerar um novo convite.',
           );
         }
         const nowMs = Date.now();
@@ -978,40 +955,35 @@ export function useExplorer() {
         });
         setGeneratedInviteCode(code);
       }),
-    [identity, projection, runAction, selectedCommunity]
+    [identity, projection, runAction, selectedCommunity],
   );
 
   const endorseInvite = useCallback(
     (rawInviteCode: string) =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade primeiro.");
+          throw new Error('Selecione uma comunidade primeiro.');
         }
-        const myMember = projection?.members.find(
-          (m) => m.pubHex === identity.publicKeyHex
-        );
-        if (!myMember || myMember.status !== "ACTIVE") {
-          throw new Error("Apenas membros ativos da comunidade podem endossar convites.");
+        const myMember = projection?.members.find((m) => m.pubHex === identity.publicKeyHex);
+        if (!myMember || myMember.status !== 'ACTIVE') {
+          throw new Error('Apenas membros ativos da comunidade podem endossar convites.');
         }
         const decoded = decodeInviteCode(rawInviteCode);
         if (decoded.communityId !== selectedCommunity.communityId) {
           throw new Error(
-            `Este convite pertence à comunidade "${decoded.communityId}", não à comunidade selecionada.`
+            `Este convite pertence à comunidade "${decoded.communityId}", não à comunidade selecionada.`,
           );
         }
-        const verifiedProof = await verifyInviteProof(
-          decoded.communityId,
-          decoded.proofBytes
-        );
+        const verifiedProof = await verifyInviteProof(decoded.communityId, decoded.proofBytes);
         if (!verifiedProof) {
-          throw new Error("Convite inválido ou assinatura do padrinho corrompida.");
+          throw new Error('Convite inválido ou assinatura do padrinho corrompida.');
         }
         if (verifiedProof.expiresAtMs < Date.now()) {
-          throw new Error("Este convite já expirou.");
+          throw new Error('Este convite já expirou.');
         }
         if (bytesToHex(verifiedProof.inviterPub) === identity.publicKeyHex) {
           throw new Error(
-            "O endosso deve ser assinado por outro membro ativo distinto do padrinho."
+            'O endosso deve ser assinado por outro membro ativo distinto do padrinho.',
           );
         }
 
@@ -1025,25 +997,23 @@ export function useExplorer() {
         const endorsedCode = encodeInviteCode({
           communityId: decoded.communityId,
           proofBytes: decoded.proofBytes,
-          relays:
-            decoded.relays.length > 0 ? decoded.relays : selectedCommunity.relays,
+          relays: decoded.relays.length > 0 ? decoded.relays : selectedCommunity.relays,
           endorsementBytes,
         });
         setGeneratedInviteCode(endorsedCode);
-        return "Convite co-assinado (endossado) com sucesso! Envie o novo código ao convidado.";
+        return 'Convite co-assinado (endossado) com sucesso! Envie o novo código ao convidado.';
       }),
-    [identity, projection, runAction, selectedCommunity]
+    [identity, projection, runAction, selectedCommunity],
   );
 
   const joinWithInvite = useCallback(
     (rawInviteCode: string) =>
       runAction(async () => {
         if (!identity) {
-          throw new Error("Crie sua identidade primeiro.");
+          throw new Error('Crie sua identidade primeiro.');
         }
         const decoded = decodeInviteCode(rawInviteCode);
-        const relays =
-          decoded.relays.length > 0 ? decoded.relays : getInitialDefaultRelays();
+        const relays = decoded.relays.length > 0 ? decoded.relays : getInitialDefaultRelays();
         const nowMs = Date.now();
 
         const store = storeRef.current!;
@@ -1063,7 +1033,7 @@ export function useExplorer() {
               createTimestampBlock(nowMs),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
         await store.saveCommunity({
@@ -1077,18 +1047,18 @@ export function useExplorer() {
 
         await publishAndStore(decoded.communityId, relays, rawBytes);
       }),
-    [identity, publishAndStore, runAction]
+    [identity, publishAndStore, runAction],
   );
 
   const leaveCommunity = useCallback(
     () =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Nenhuma comunidade selecionada.");
+          throw new Error('Nenhuma comunidade selecionada.');
         }
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -1101,28 +1071,24 @@ export function useExplorer() {
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
       }),
-    [identity, publishAndStore, runAction, selectedCommunity]
+    [identity, publishAndStore, runAction, selectedCommunity],
   );
 
   const createCategory = useCallback(
     (input: CreateCategoryInput) =>
       runActionWithResult(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const categoryScope = slugifyCategory(selectedCommunity.communityId, input.title);
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -1133,39 +1099,39 @@ export function useExplorer() {
               createScopeBlock(categoryScope),
               createConfigKindBlock(ConfigKind.CATEGORY),
               createTitleBlock(input.title.trim()),
-              createBodyBlock(input.body.trim() || "Categoria de assuntos"),
+              createBodyBlock(input.body.trim() || 'Categoria de assuntos'),
               createAuthorNameBlock(identity.displayName),
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
         const res = await publishAndStore(
           selectedCommunity.communityId,
           selectedCommunity.relays,
-          rawBytes
+          rawBytes,
         );
         return {
           result: res.docIdHex,
         };
       }),
-    [identity, publishAndStore, runActionWithResult, selectedCommunity]
+    [identity, publishAndStore, runActionWithResult, selectedCommunity],
   );
 
   const createSubject = useCallback(
     (input: CreateSubjectInput) =>
       runActionWithResult(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const subjectScope = slugifySubject(selectedCommunity.communityId, input.title);
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const modeValue =
-          input.deliberationMode === "OPEN" ? DeliberationMode.OPEN : DeliberationMode.QUORUM;
+          input.deliberationMode === 'OPEN' ? DeliberationMode.OPEN : DeliberationMode.QUORUM;
         const blocks: TLVBlock[] = [
           createScopeBlock(subjectScope),
           createConfigKindBlock(ConfigKind.SUBJECT),
@@ -1173,7 +1139,7 @@ export function useExplorer() {
             ? [createCategoryHashBlock(hexToBytes(input.categoryHashHex))]
             : []),
           createTitleBlock(input.title.trim()),
-          createBodyBlock(input.body.trim() || "Abertura de assunto"),
+          createBodyBlock(input.body.trim() || 'Abertura de assunto'),
           createDeliberationModeBlock(modeValue),
           ...(input.deadlineUnixSeconds !== undefined
             ? [createDeadlineBlock(input.deadlineUnixSeconds)]
@@ -1188,34 +1154,28 @@ export function useExplorer() {
             seq,
             blocks,
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
         return {
           result: subjectScope,
         };
       }),
-    [identity, publishAndStore, runActionWithResult, selectedCommunity]
+    [identity, publishAndStore, runActionWithResult, selectedCommunity],
   );
 
   const packAndPublishProposal = useCallback(
     async (input: CreateProposalInput): Promise<string> => {
       if (!identity || !selectedCommunity) {
-        throw new Error("Selecione uma comunidade.");
+        throw new Error('Selecione uma comunidade.');
       }
       const structuredBlocks = buildStructuredFieldBlocks(input.fields);
       const fallbackSummary = buildSummaryBody(input.body, input.fields);
 
       const blocks: TLVBlock[] = [
         createScopeBlock(input.subjectScope),
-        ...(input.parentHashHex
-          ? [createParentHashBlock(hexToBytes(input.parentHashHex))]
-          : []),
+        ...(input.parentHashHex ? [createParentHashBlock(hexToBytes(input.parentHashHex))] : []),
         createTitleBlock(input.title.trim()),
         ...(fallbackSummary.length > 0 ? [createBodyBlock(fallbackSummary)] : []),
         ...structuredBlocks,
@@ -1232,17 +1192,17 @@ export function useExplorer() {
           seq: 1,
           blocks,
         },
-        identity.privateKey
+        identity.privateKey,
       );
 
       const res = await publishAndStore(
         selectedCommunity.communityId,
         selectedCommunity.relays,
-        rawBytes
+        rawBytes,
       );
       return res.docIdHex;
     },
-    [identity, publishAndStore, selectedCommunity]
+    [identity, publishAndStore, selectedCommunity],
   );
 
   const createProposal = useCallback(
@@ -1250,19 +1210,19 @@ export function useExplorer() {
       runActionWithResult(async () => ({
         result: await packAndPublishProposal(input),
       })),
-    [packAndPublishProposal, runActionWithResult]
+    [packAndPublishProposal, runActionWithResult],
   );
 
   const createTemplateCategory = useCallback(
     (input: CreateTemplateCategoryInput) =>
       runActionWithResult(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const catScope = slugifyTemplateCategory(selectedCommunity.communityId, input.title);
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -1273,32 +1233,32 @@ export function useExplorer() {
               createScopeBlock(catScope),
               createConfigKindBlock(ConfigKind.TEMPLATE_CATEGORY),
               createTitleBlock(input.title.trim()),
-              createBodyBlock(input.body.trim() || "Categoria de modelos de proposta"),
+              createBodyBlock(input.body.trim() || 'Categoria de modelos de proposta'),
               createAuthorNameBlock(identity.displayName),
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
         const res = await publishAndStore(
           selectedCommunity.communityId,
           selectedCommunity.relays,
-          rawBytes
+          rawBytes,
         );
         return {
           result: res.docIdHex,
-          message: "Categoria de modelos publicada na comunidade.",
+          message: 'Categoria de modelos publicada na comunidade.',
         };
       }),
-    [identity, publishAndStore, runActionWithResult, selectedCommunity]
+    [identity, publishAndStore, runActionWithResult, selectedCommunity],
   );
 
   const createProposalTemplate = useCallback(
     (input: CreateProposalTemplateInput) =>
       runActionWithResult(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const tplScope = getTemplatePickScope(selectedCommunity.communityId, input.categoryId);
         const structuredBlocks = buildStructuredFieldBlocks(input.fields);
@@ -1307,9 +1267,7 @@ export function useExplorer() {
         const blocks: TLVBlock[] = [
           createScopeBlock(tplScope),
           createCategoryHashBlock(hexToBytes(input.categoryId)),
-          ...(input.parentHashHex
-            ? [createParentHashBlock(hexToBytes(input.parentHashHex))]
-            : []),
+          ...(input.parentHashHex ? [createParentHashBlock(hexToBytes(input.parentHashHex))] : []),
           createTitleBlock(input.title.trim()),
           ...(fallbackSummary.length > 0 ? [createBodyBlock(fallbackSummary)] : []),
           ...structuredBlocks,
@@ -1323,38 +1281,36 @@ export function useExplorer() {
             seq: 1,
             blocks,
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
         const res = await publishAndStore(
           selectedCommunity.communityId,
           selectedCommunity.relays,
-          rawBytes
+          rawBytes,
         );
         return {
           result: res.docIdHex,
-          message: "Modelo de proposta publicado na comunidade.",
+          message: 'Modelo de proposta publicado na comunidade.',
         };
       }),
-    [identity, publishAndStore, runActionWithResult, selectedCommunity]
+    [identity, publishAndStore, runActionWithResult, selectedCommunity],
   );
 
   const packAndSendChatMessage = useCallback(
     async (input: SendChatMessageInput): Promise<string> => {
       if (!identity || !selectedCommunity) {
-        throw new Error("Selecione uma comunidade.");
+        throw new Error('Selecione uma comunidade.');
       }
       const trimmedBody = input.body.trim();
       if (!trimmedBody) {
-        throw new Error("Digite uma mensagem antes de enviar.");
+        throw new Error('Digite uma mensagem antes de enviar.');
       }
       const seq = await getNextChatSeq(input.subjectScope, identity.publicKeyHex);
       const blocks: TLVBlock[] = [
         createScopeBlock(input.subjectScope),
         createBodyBlock(trimmedBody),
-        ...(input.referencedDraftId
-          ? [createDraftIdBlock(input.referencedDraftId)]
-          : []),
+        ...(input.referencedDraftId ? [createDraftIdBlock(input.referencedDraftId)] : []),
         ...(input.referencedProposalDocIdHex
           ? [createPickTargetBlock(hexToBytes(input.referencedProposalDocIdHex))]
           : []),
@@ -1368,16 +1324,16 @@ export function useExplorer() {
           seq,
           blocks,
         },
-        identity.privateKey
+        identity.privateKey,
       );
       const res = await publishAndIngestChat(
         selectedCommunity.communityId,
         selectedCommunity.relays,
-        rawBytes
+        rawBytes,
       );
       return res.docIdHex;
     },
-    [getNextChatSeq, identity, publishAndIngestChat, selectedCommunity]
+    [getNextChatSeq, identity, publishAndIngestChat, selectedCommunity],
   );
 
   const sendChatMessage = useCallback(
@@ -1385,14 +1341,14 @@ export function useExplorer() {
       runActionWithResult(async () => ({
         result: await packAndSendChatMessage(input),
       })),
-    [packAndSendChatMessage, runActionWithResult]
+    [packAndSendChatMessage, runActionWithResult],
   );
 
   const publishSharedDraft = useCallback(
     (input: PublishSharedDraftInput) =>
       runActionWithResult(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const seq = await getNextChatSeq(input.subjectScope, identity.publicKeyHex);
         const structuredBlocks = buildStructuredFieldBlocks(input.fields);
@@ -1401,9 +1357,7 @@ export function useExplorer() {
           createScopeBlock(input.subjectScope),
           createDraftIdBlock(input.draftId),
           createDraftStatusBlock(DraftStatus.ACTIVE),
-          ...(input.parentHashHex
-            ? [createParentHashBlock(hexToBytes(input.parentHashHex))]
-            : []),
+          ...(input.parentHashHex ? [createParentHashBlock(hexToBytes(input.parentHashHex))] : []),
           createTitleBlock(input.title.trim()),
           ...(summaryBody.length > 0 ? [createBodyBlock(summaryBody)] : []),
           ...structuredBlocks,
@@ -1420,25 +1374,25 @@ export function useExplorer() {
             seq,
             blocks,
           },
-          identity.privateKey
+          identity.privateKey,
         );
         const res = await publishAndIngestChat(
           selectedCommunity.communityId,
           selectedCommunity.relays,
-          rawBytes
+          rawBytes,
         );
         return {
           result: res.docIdHex,
-          message: "Rascunho atualizado na Oficina (.chat).",
+          message: 'Rascunho atualizado na Oficina (.chat).',
         };
       }),
-    [getNextChatSeq, identity, publishAndIngestChat, runActionWithResult, selectedCommunity]
+    [getNextChatSeq, identity, publishAndIngestChat, runActionWithResult, selectedCommunity],
   );
 
   const packAndDeleteSharedDraft = useCallback(
     async (subjectScope: string, draftId: string): Promise<void> => {
       if (!identity || !selectedCommunity) {
-        throw new Error("Selecione uma comunidade.");
+        throw new Error('Selecione uma comunidade.');
       }
       const seq = await getNextChatSeq(subjectScope, identity.publicKeyHex);
       const rawBytes = await packDocument(
@@ -1454,31 +1408,27 @@ export function useExplorer() {
             createTimestampBlock(Date.now()),
           ],
         },
-        identity.privateKey
+        identity.privateKey,
       );
-      await publishAndIngestChat(
-        selectedCommunity.communityId,
-        selectedCommunity.relays,
-        rawBytes
-      );
+      await publishAndIngestChat(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
     },
-    [getNextChatSeq, identity, publishAndIngestChat, selectedCommunity]
+    [getNextChatSeq, identity, publishAndIngestChat, selectedCommunity],
   );
 
   const deleteSharedDraft = useCallback(
     (subjectScope: string, draftId: string) =>
       runAction(async () => {
         await packAndDeleteSharedDraft(subjectScope, draftId);
-        return "Rascunho eliminado da Oficina.";
+        return 'Rascunho eliminado da Oficina.';
       }),
-    [packAndDeleteSharedDraft, runAction]
+    [packAndDeleteSharedDraft, runAction],
   );
 
   const promoteSharedDraftToProposal = useCallback(
     (params: { readonly draft: SharedDraftView }) =>
       runActionWithResult(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const { draft } = params;
         const createdProposalDocIdHex = await packAndPublishProposal({
@@ -1507,8 +1457,8 @@ export function useExplorer() {
           result: createdProposalDocIdHex,
           message:
             draft.authorPubHex === identity.publicKeyHex
-              ? "Proposta publicada em .stze e rascunho removido da Oficina."
-              : "Proposta publicada em .stze; rascunho original marcado como já convertido.",
+              ? 'Proposta publicada em .stze e rascunho removido da Oficina.'
+              : 'Proposta publicada em .stze; rascunho original marcado como já convertido.',
         };
       }),
     [
@@ -1518,7 +1468,7 @@ export function useExplorer() {
       packAndSendChatMessage,
       runActionWithResult,
       selectedCommunity,
-    ]
+    ],
   );
 
   const saveDraft = useCallback(
@@ -1533,7 +1483,7 @@ export function useExplorer() {
       });
       await refreshLocalPrefs(selectedCommunity.communityId);
     },
-    [refreshLocalPrefs, selectedCommunity]
+    [refreshLocalPrefs, selectedCommunity],
   );
 
   const deleteDraft = useCallback(
@@ -1544,11 +1494,11 @@ export function useExplorer() {
       await storeRef.current!.deleteDraft(draftId);
       await refreshLocalPrefs(selectedCommunity.communityId);
     },
-    [refreshLocalPrefs, selectedCommunity]
+    [refreshLocalPrefs, selectedCommunity],
   );
 
   const hideDocument = useCallback(
-    async (docIdHex: string, kind: "SUBJECT" | "PROPOSAL") => {
+    async (docIdHex: string, kind: 'SUBJECT' | 'PROPOSAL') => {
       if (!selectedCommunity) {
         return;
       }
@@ -1560,7 +1510,7 @@ export function useExplorer() {
       });
       await refreshLocalPrefs(selectedCommunity.communityId);
     },
-    [refreshLocalPrefs, selectedCommunity]
+    [refreshLocalPrefs, selectedCommunity],
   );
 
   const unhideDocument = useCallback(
@@ -1571,18 +1521,18 @@ export function useExplorer() {
       await storeRef.current!.unhideDocument(docIdHex);
       await refreshLocalPrefs(selectedCommunity.communityId);
     },
-    [refreshLocalPrefs, selectedCommunity]
+    [refreshLocalPrefs, selectedCommunity],
   );
 
   const pickProposal = useCallback(
     (subjectScope: string, proposalDocIdHex: string) =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -1596,28 +1546,24 @@ export function useExplorer() {
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
       }),
-    [identity, publishAndStore, runAction, selectedCommunity]
+    [identity, publishAndStore, runAction, selectedCommunity],
   );
 
   const pickProposalTemplate = useCallback(
     (categoryId: string, templateDocIdHex: string) =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const tplScope = getTemplatePickScope(selectedCommunity.communityId, categoryId);
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -1631,38 +1577,34 @@ export function useExplorer() {
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
       }),
-    [identity, publishAndStore, runAction, selectedCommunity]
+    [identity, publishAndStore, runAction, selectedCommunity],
   );
 
   const submitInvestment = useCallback(
     (input: CreateInvestmentInput) =>
       runActionWithResult(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         if (!projection?.activeConfig?.invtEnabled) {
-          throw new Error("O registro de investimentos (.invt) não está habilitado nesta comunidade.");
+          throw new Error(
+            'O registro de investimentos (.invt) não está habilitado nesta comunidade.',
+          );
         }
         const operation =
-          input.operation === "REDEMPTION"
+          input.operation === 'REDEMPTION'
             ? InvestmentOperation.REDEMPTION
             : InvestmentOperation.CONTRIBUTION;
         const cleanBody = input.body.trim();
         const investorPubHex = input.investorPubHex?.trim();
         const blocks: TLVBlock[] = [
           createScopeBlock(selectedCommunity.communityId),
-          ...(input.parentHashHex
-            ? [createParentHashBlock(hexToBytes(input.parentHashHex))]
-            : []),
+          ...(input.parentHashHex ? [createParentHashBlock(hexToBytes(input.parentHashHex))] : []),
           createTitleBlock(input.title.trim()),
           ...(cleanBody.length > 0 ? [createBodyBlock(cleanBody)] : []),
           createInvtOperationBlock(operation),
@@ -1684,34 +1626,40 @@ export function useExplorer() {
             seq: 1,
             blocks,
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
         const res = await publishAndStore(
           selectedCommunity.communityId,
           selectedCommunity.relays,
-          rawBytes
+          rawBytes,
         );
         return {
           result: res.docIdHex,
           status:
             operation === InvestmentOperation.REDEMPTION
-              ? "Resgate .invt enviado para apoio da comunidade."
-              : "Aporte .invt enviado para apoio da comunidade.",
+              ? 'Resgate .invt enviado para apoio da comunidade.'
+              : 'Aporte .invt enviado para apoio da comunidade.',
         };
       }),
-    [identity, projection?.activeConfig?.invtEnabled, publishAndStore, runActionWithResult, selectedCommunity]
+    [
+      identity,
+      projection?.activeConfig?.invtEnabled,
+      publishAndStore,
+      runActionWithResult,
+      selectedCommunity,
+    ],
   );
 
   const sendInvestmentPick = useCallback(
     (investmentDocIdHex: string, action: InvestmentPickActionValue) =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
-          throw new Error("Selecione uma comunidade.");
+          throw new Error('Selecione uma comunidade.');
         }
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -1726,28 +1674,24 @@ export function useExplorer() {
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
       }),
-    [identity, publishAndStore, runAction, selectedCommunity]
+    [identity, publishAndStore, runAction, selectedCommunity],
   );
 
   const supportInvestment = useCallback(
     (investmentDocIdHex: string) =>
       sendInvestmentPick(investmentDocIdHex, InvestmentPickAction.SUPPORT),
-    [sendInvestmentPick]
+    [sendInvestmentPick],
   );
 
   const withdrawInvestmentSupport = useCallback(
     (investmentDocIdHex: string) =>
       sendInvestmentPick(investmentDocIdHex, InvestmentPickAction.WITHDRAW),
-    [sendInvestmentPick]
+    [sendInvestmentPick],
   );
 
   const updateRelays = useCallback(
@@ -1760,23 +1704,23 @@ export function useExplorer() {
         await storeRef.current!.updateCommunityRelays(selectedCommunity.communityId, clean);
         setCommunities(await storeRef.current!.listCommunities());
       }),
-    [runAction, selectedCommunity]
+    [runAction, selectedCommunity],
   );
 
   const createSnapshot = useCallback(
     () =>
       runAction(async () => {
         if (!identity || !selectedCommunity || !projection?.activeConfig) {
-          throw new Error("Selecione uma comunidade com .cmnt vigente para gerar snapshot.");
+          throw new Error('Selecione uma comunidade com .cmnt vigente para gerar snapshot.');
         }
-        const activeMembers = projection.members.filter((m) => m.status === "ACTIVE");
+        const activeMembers = projection.members.filter((m) => m.status === 'ACTIVE');
         if (activeMembers.length === 0) {
-          throw new Error("É necessário ao menos 1 membro ativo para gerar um .snap.");
+          throw new Error('É necessário ao menos 1 membro ativo para gerar um .snap.');
         }
         const cutoffHex = projection.documents[0]?.docIdHex ?? projection.activeConfig.docIdHex;
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
-          identity.publicKeyHex
+          identity.publicKeyHex,
         );
         const rawBytes = await packDocument(
           {
@@ -1791,21 +1735,17 @@ export function useExplorer() {
                 activeMembers.map((m) => ({
                   pubKey: hexToBytes(m.pubHex),
                   lastActivityMs: m.lastActivityMs,
-                }))
+                })),
               ),
               createTimestampBlock(Date.now()),
             ],
           },
-          identity.privateKey
+          identity.privateKey,
         );
 
-        await publishAndStore(
-          selectedCommunity.communityId,
-          selectedCommunity.relays,
-          rawBytes
-        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
       }),
-    [identity, projection, publishAndStore, runAction, selectedCommunity]
+    [identity, projection, publishAndStore, runAction, selectedCommunity],
   );
 
   const resync = useCallback(() => {
@@ -1823,19 +1763,18 @@ export function useExplorer() {
   }, []);
 
   const seedLargeDataset = useCallback(
-    (scale: SeedScale = "large", preferredName?: string) =>
+    (scale: SeedScale = 'large', preferredName?: string) =>
       runAction(async () => {
         const store = storeRef.current!;
         const activeIdentity =
-          identity ??
-          (await store.createIdentity(preferredName?.trim() || "Moderador Teste"));
+          identity ?? (await store.createIdentity(preferredName?.trim() || 'Moderador Teste'));
 
         if (!identity) {
           setIdentity(activeIdentity);
         }
 
         try {
-          setSeedProgress("Preparando chaves e pacotes criptográficos...");
+          setSeedProgress('Preparando chaves e pacotes criptográficos...');
           const { bundles, stats } = await generateSeedDataset({
             identity: activeIdentity,
             scale,
@@ -1845,15 +1784,12 @@ export function useExplorer() {
           for (let i = 0; i < bundles.length; i += 1) {
             const bundle = bundles[i]!;
             setSeedProgress(
-              `Gravando no IndexedDB (${i + 1}/${bundles.length}): ${bundle.record.title}...`
+              `Gravando no IndexedDB (${i + 1}/${bundles.length}): ${bundle.record.title}...`,
             );
             await store.saveCommunity(bundle.record);
             await store.savePacketsBatch(bundle.record.communityId, bundle.packets);
             if (bundle.chatPackets.length > 0) {
-              await store.ingestChatPacketsBatch(
-                bundle.record.communityId,
-                bundle.chatPackets
-              );
+              await store.ingestChatPacketsBatch(bundle.record.communityId, bundle.chatPackets);
             }
           }
 
@@ -1871,20 +1807,22 @@ export function useExplorer() {
           setSeedProgress(null);
         }
       }),
-    [identity, refreshProjection, refreshWorkshops, runAction]
+    [identity, refreshProjection, refreshWorkshops, runAction],
   );
 
   const uploadCommunityMedia = useCallback(
     async (
-      file: File
-    ): Promise<UploadedMediaResult & { readonly label: string; readonly originalSizeBytes: number }> => {
+      file: File,
+    ): Promise<
+      UploadedMediaResult & { readonly label: string; readonly originalSizeBytes: number }
+    > => {
       if (!identity || !selectedCommunity) {
-        throw new Error("Selecione uma comunidade e crie sua identidade antes de enviar mídia.");
+        throw new Error('Selecione uma comunidade e crie sua identidade antes de enviar mídia.');
       }
       const mediaUrl = resolveMediaServerUrl(projection?.activeConfig?.mediaServerUrl);
       if (!mediaUrl) {
         throw new Error(
-          "Servidor de mídia não configurado. Informe a URL na aba Arquivos ou nas regras da comunidade (.cmnt)."
+          'Servidor de mídia não configurado. Informe a URL na aba Arquivos ou nas regras da comunidade (.cmnt).',
         );
       }
       const prepared = await prepareMediaFileForUpload(file);
@@ -1895,7 +1833,9 @@ export function useExplorer() {
         communityId: selectedCommunity.communityId,
       });
       if (uploaded.deduplicated) {
-        notifyStatus(`Mídia já existia no servidor — hash #${uploaded.sha256.slice(0, 8)} reutilizado.`);
+        notifyStatus(
+          `Mídia já existia no servidor — hash #${uploaded.sha256.slice(0, 8)} reutilizado.`,
+        );
       }
       return {
         ...uploaded,
@@ -1903,7 +1843,7 @@ export function useExplorer() {
         originalSizeBytes: prepared.originalSizeBytes,
       };
     },
-    [identity, notifyStatus, projection?.activeConfig?.mediaServerUrl, selectedCommunity]
+    [identity, notifyStatus, projection?.activeConfig?.mediaServerUrl, selectedCommunity],
   );
 
   const resetAllData = useCallback(
@@ -1920,10 +1860,10 @@ export function useExplorer() {
         setChatFiles([]);
         setWorkshopsByScope({});
         setGeneratedInviteCode(null);
-        setSyncState("idle");
-        return "Todos os dados locais (identidade, comunidades e pacotes) foram zerados.";
+        setSyncState('idle');
+        return 'Todos os dados locais (identidade, comunidades e pacotes) foram zerados.';
       }),
-    [runAction]
+    [runAction],
   );
 
   return {

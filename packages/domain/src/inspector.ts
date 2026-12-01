@@ -1,4 +1,4 @@
-import { bytesToHex } from "@noble/hashes/utils";
+import { bytesToHex } from '@noble/hashes/utils';
 import {
   BinaryDocument,
   calculateDocId,
@@ -46,50 +46,50 @@ import {
   Tag,
   TLVBlock,
   unpackAndVerifyDocument,
-} from "@sintetizing/wire";
-import { DecodedBlockView, InspectedDocument } from "./types.js";
+} from '@sintetizing/wire';
+import { DecodedBlockView, InspectedDocument } from './types.js';
 
 const TAG_NAMES: Readonly<Record<number, string>> = {
-  [Tag.SCOPE]: "SCOPE",
-  [Tag.PARENT_HASH]: "PARENT_HASH",
-  [Tag.TIMESTAMP]: "TIMESTAMP",
-  [Tag.TITLE]: "TITLE",
-  [Tag.BODY]: "BODY",
-  [Tag.CURRENCY]: "CURRENCY",
-  [Tag.DEADLINE]: "DEADLINE",
-  [Tag.LAW_ARTICLE]: "LAW_ARTICLE",
-  [Tag.AUTHOR_NAME]: "AUTHOR_NAME",
-  [Tag.QUORUM_PCT]: "QUORUM_PCT",
-  [Tag.CONFIG_KIND]: "CONFIG_KIND",
-  [Tag.INACTIVITY_DAYS]: "INACTIVITY_DAYS",
-  [Tag.INVITE_POLICY]: "INVITE_POLICY",
-  [Tag.PICK_TARGET]: "PICK_TARGET",
-  [Tag.PARENT_COMMUNITY_HASH]: "PARENT_COMMUNITY_HASH",
-  [Tag.INVITE_PROOF]: "INVITE_PROOF",
-  [Tag.CATEGORY_HASH]: "CATEGORY_HASH",
-  [Tag.DELIBERATION_MODE]: "DELIBERATION_MODE",
-  [Tag.FIELD_SUBTITLE]: "FIELD_SUBTITLE",
-  [Tag.FIELD_TEXT]: "FIELD_TEXT",
-  [Tag.FIELD_VALUE]: "FIELD_VALUE",
-  [Tag.FIELD_LINK]: "FIELD_LINK",
-  [Tag.FIELD_TABLE]: "FIELD_TABLE",
-  [Tag.CUTOFF_HASH]: "CUTOFF_HASH",
-  [Tag.ACTIVE_CMNT_HASH]: "ACTIVE_CMNT_HASH",
-  [Tag.ACTIVE_MEMBERS_TABLE]: "ACTIVE_MEMBERS_TABLE",
-  [Tag.COSIGNATURES]: "COSIGNATURES",
-  [Tag.DRAFT_ID]: "DRAFT_ID",
-  [Tag.DRAFT_STATUS]: "DRAFT_STATUS",
-  [Tag.INVITE_ENDORSEMENT]: "INVITE_ENDORSEMENT",
-  [Tag.INVT_ENABLED]: "INVT_ENABLED",
-  [Tag.INVT_QUORUM_PCT]: "INVT_QUORUM_PCT",
-  [Tag.INVT_OPERATION]: "INVT_OPERATION",
-  [Tag.INVT_UNITS]: "INVT_UNITS",
-  [Tag.INVT_INVESTOR_PUB]: "INVT_INVESTOR_PUB",
-  [Tag.INVT_PICK_ACTION]: "INVT_PICK_ACTION",
-  [Tag.FIELD_MEDIA]: "FIELD_MEDIA",
-  [Tag.MEDIA_SERVER_URL]: "MEDIA_SERVER_URL",
-  [Tag.MEDIA_ORPHAN_DAYS]: "MEDIA_ORPHAN_DAYS",
-  [Tag.ADVANCED_PARAM]: "ADVANCED_PARAM",
+  [Tag.SCOPE]: 'SCOPE',
+  [Tag.PARENT_HASH]: 'PARENT_HASH',
+  [Tag.TIMESTAMP]: 'TIMESTAMP',
+  [Tag.TITLE]: 'TITLE',
+  [Tag.BODY]: 'BODY',
+  [Tag.CURRENCY]: 'CURRENCY',
+  [Tag.DEADLINE]: 'DEADLINE',
+  [Tag.LAW_ARTICLE]: 'LAW_ARTICLE',
+  [Tag.AUTHOR_NAME]: 'AUTHOR_NAME',
+  [Tag.QUORUM_PCT]: 'QUORUM_PCT',
+  [Tag.CONFIG_KIND]: 'CONFIG_KIND',
+  [Tag.INACTIVITY_DAYS]: 'INACTIVITY_DAYS',
+  [Tag.INVITE_POLICY]: 'INVITE_POLICY',
+  [Tag.PICK_TARGET]: 'PICK_TARGET',
+  [Tag.PARENT_COMMUNITY_HASH]: 'PARENT_COMMUNITY_HASH',
+  [Tag.INVITE_PROOF]: 'INVITE_PROOF',
+  [Tag.CATEGORY_HASH]: 'CATEGORY_HASH',
+  [Tag.DELIBERATION_MODE]: 'DELIBERATION_MODE',
+  [Tag.FIELD_SUBTITLE]: 'FIELD_SUBTITLE',
+  [Tag.FIELD_TEXT]: 'FIELD_TEXT',
+  [Tag.FIELD_VALUE]: 'FIELD_VALUE',
+  [Tag.FIELD_LINK]: 'FIELD_LINK',
+  [Tag.FIELD_TABLE]: 'FIELD_TABLE',
+  [Tag.CUTOFF_HASH]: 'CUTOFF_HASH',
+  [Tag.ACTIVE_CMNT_HASH]: 'ACTIVE_CMNT_HASH',
+  [Tag.ACTIVE_MEMBERS_TABLE]: 'ACTIVE_MEMBERS_TABLE',
+  [Tag.COSIGNATURES]: 'COSIGNATURES',
+  [Tag.DRAFT_ID]: 'DRAFT_ID',
+  [Tag.DRAFT_STATUS]: 'DRAFT_STATUS',
+  [Tag.INVITE_ENDORSEMENT]: 'INVITE_ENDORSEMENT',
+  [Tag.INVT_ENABLED]: 'INVT_ENABLED',
+  [Tag.INVT_QUORUM_PCT]: 'INVT_QUORUM_PCT',
+  [Tag.INVT_OPERATION]: 'INVT_OPERATION',
+  [Tag.INVT_UNITS]: 'INVT_UNITS',
+  [Tag.INVT_INVESTOR_PUB]: 'INVT_INVESTOR_PUB',
+  [Tag.INVT_PICK_ACTION]: 'INVT_PICK_ACTION',
+  [Tag.FIELD_MEDIA]: 'FIELD_MEDIA',
+  [Tag.MEDIA_SERVER_URL]: 'MEDIA_SERVER_URL',
+  [Tag.MEDIA_ORPHAN_DAYS]: 'MEDIA_ORPHAN_DAYS',
+  [Tag.ADVANCED_PARAM]: 'ADVANCED_PARAM',
 };
 
 function shortHex(hex: string): string {
@@ -148,12 +148,12 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
       const kind = readConfigKindBlock(block);
       displayValue =
         kind === ConfigKind.COMMUNITY
-          ? "COMMUNITY (1)"
+          ? 'COMMUNITY (1)'
           : kind === ConfigKind.SUBJECT
-            ? "SUBJECT (2)"
+            ? 'SUBJECT (2)'
             : kind === ConfigKind.TEMPLATE_CATEGORY
-              ? "TEMPLATE_CATEGORY (4)"
-              : "CATEGORY (3)";
+              ? 'TEMPLATE_CATEGORY (4)'
+              : 'CATEGORY (3)';
       break;
     }
 
@@ -164,7 +164,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.INVITE_POLICY: {
       const policy = readInvitePolicyBlock(block);
       displayValue =
-        policy === InvitePolicy.FOUNDER_ONLY ? "FOUNDER_ONLY (2)" : "ANY_ACTIVE_MEMBER (1)";
+        policy === InvitePolicy.FOUNDER_ONLY ? 'FOUNDER_ONLY (2)' : 'ANY_ACTIVE_MEMBER (1)';
       break;
     }
 
@@ -196,7 +196,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
 
     case Tag.DELIBERATION_MODE: {
       const mode = readDeliberationModeBlock(block);
-      displayValue = mode === DeliberationMode.OPEN ? "OPEN (2)" : "QUORUM (1)";
+      displayValue = mode === DeliberationMode.OPEN ? 'OPEN (2)' : 'QUORUM (1)';
       break;
     }
 
@@ -208,7 +208,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
 
     case Tag.FIELD_TEXT: {
       const f = readFieldTextBlock(block);
-      displayValue = `[${f.fieldId}] ${f.label ? `${f.label}: ` : ""}${f.text}`;
+      displayValue = `[${f.fieldId}] ${f.label ? `${f.label}: ` : ''}${f.text}`;
       break;
     }
 
@@ -220,13 +220,13 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
 
     case Tag.FIELD_LINK: {
       const f = readFieldLinkBlock(block);
-      displayValue = `[${f.fieldId}] ${f.label ? `${f.label} → ` : ""}${f.url}`;
+      displayValue = `[${f.fieldId}] ${f.label ? `${f.label} → ` : ''}${f.url}`;
       break;
     }
 
     case Tag.FIELD_TABLE: {
       const f = readFieldTableBlock(block);
-      displayValue = `[${f.fieldId}] ${f.label || "Tabela"} (${f.columns.length} col × ${f.rows.length} lin)`;
+      displayValue = `[${f.fieldId}] ${f.label || 'Tabela'} (${f.columns.length} col × ${f.rows.length} lin)`;
       break;
     }
 
@@ -236,7 +236,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
 
     case Tag.DRAFT_STATUS: {
       const status = readDraftStatusBlock(block);
-      displayValue = status === DraftStatus.DELETED ? "DELETED (2)" : "ACTIVE (1)";
+      displayValue = status === DraftStatus.DELETED ? 'DELETED (2)' : 'ACTIVE (1)';
       break;
     }
 
@@ -247,7 +247,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     }
 
     case Tag.INVT_ENABLED:
-      displayValue = readInvtEnabledBlock(block) ? "Habilitado (1)" : "Desabilitado (0)";
+      displayValue = readInvtEnabledBlock(block) ? 'Habilitado (1)' : 'Desabilitado (0)';
       break;
 
     case Tag.INVT_QUORUM_PCT:
@@ -256,8 +256,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
 
     case Tag.INVT_OPERATION: {
       const op = readInvtOperationBlock(block);
-      displayValue =
-        op === InvestmentOperation.REDEMPTION ? "REDEMPTION (-)" : "CONTRIBUTION (+)";
+      displayValue = op === InvestmentOperation.REDEMPTION ? 'REDEMPTION (-)' : 'CONTRIBUTION (+)';
       break;
     }
 
@@ -271,14 +270,13 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
 
     case Tag.INVT_PICK_ACTION: {
       const action = readInvtPickActionBlock(block);
-      displayValue =
-        action === InvestmentPickAction.WITHDRAW ? "WITHDRAW (2)" : "SUPPORT (1)";
+      displayValue = action === InvestmentPickAction.WITHDRAW ? 'WITHDRAW (2)' : 'SUPPORT (1)';
       break;
     }
 
     case Tag.FIELD_MEDIA: {
       const f = readFieldMediaBlock(block);
-      displayValue = `[${f.fieldId}] ${f.label ? `${f.label} → ` : ""}#${shortHex(f.sha256)} (${f.mimeType}, ${f.sizeBytes} B)`;
+      displayValue = `[${f.fieldId}] ${f.label ? `${f.label} → ` : ''}#${shortHex(f.sha256)} (${f.mimeType}, ${f.sizeBytes} B)`;
       break;
     }
 
@@ -294,7 +292,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
       const decoded = readAdvancedParamBlock(block);
       if (decoded.key) {
         const spec = getAdvancedParamSpecById(decoded.paramId);
-        displayValue = `${decoded.key}=${decoded.value}${spec ? ` ${spec.unit}` : ""}`;
+        displayValue = `${decoded.key}=${decoded.value}${spec ? ` ${spec.unit}` : ''}`;
       } else {
         displayValue = `param#${decoded.paramId}=${decoded.value}`;
       }
@@ -320,7 +318,7 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
 export function buildInspectedDocument(
   docIdHex: string,
   byteLength: number,
-  doc: BinaryDocument
+  doc: BinaryDocument,
 ): InspectedDocument {
   const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
   const tsBlock = doc.blocks.find((b) => b.tag === Tag.TIMESTAMP);

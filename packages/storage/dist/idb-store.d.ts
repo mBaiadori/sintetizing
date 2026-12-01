@@ -1,5 +1,5 @@
-import { DocUniverse } from "@sintetizing/wire";
-import { CommunityRecord, HiddenDocRecord, LocalIdentity, LocalStoreOptions, ProposalDraftRecord, SavePacketResult, StoredChatFileRecord, StoredPacketRecord } from "./types.js";
+import { DocUniverse } from '@sintetizing/wire';
+import { CommunityRecord, HiddenDocRecord, LocalIdentity, LocalStoreOptions, ProposalDraftRecord, SavePacketResult, StoredChatFileRecord, StoredPacketRecord } from './types.js';
 /**
  * Repositório Local-First enxuto em IndexedDB para identidade local,
  * lista de relays por comunidade e armazenamento verificado de pacotes TLV.

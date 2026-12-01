@@ -1,47 +1,49 @@
-import { sha256 } from "@noble/hashes/sha256";
-import { bytesToHex } from "@noble/hashes/utils";
-import { createBlossomUploadAuthHeader } from "@sintetizing/network";
-import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from "@sintetizing/wire";
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
+import { createBlossomUploadAuthHeader } from '@sintetizing/network';
+import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from '@sintetizing/wire';
 
 export const IMAGE_MAX_SIDE_PX = 1280;
 export const IMAGE_WEBP_QUALITIES = [0.7, 0.58, 0.45] as const;
 export const ACCEPTED_MEDIA_FILE_INPUT =
-  "image/png,image/jpeg,image/webp,application/pdf,.md,.txt,.csv,.docx,.xlsx,.odt,.ods,text/markdown,text/plain,text/csv";
-const MEDIA_CACHE_NAME = "sintetize-media-v1";
-const MEDIA_OVERRIDE_STORAGE_KEY = "sintetize:media-server-url";
+  'image/png,image/jpeg,image/webp,application/pdf,.md,.txt,.csv,.docx,.xlsx,.odt,.ods,text/markdown,text/plain,text/csv';
+const MEDIA_CACHE_NAME = 'sintetize-media-v1';
+const MEDIA_OVERRIDE_STORAGE_KEY = 'sintetize:media-server-url';
 
 const MIME_TO_EXT: Readonly<Record<MediaMimeType, string>> = {
-  "image/webp": "webp",
-  "application/pdf": "pdf",
-  "text/markdown": "md",
-  "text/plain": "txt",
-  "text/csv": "csv",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-  "application/vnd.oasis.opendocument.text": "odt",
-  "application/vnd.oasis.opendocument.spreadsheet": "ods",
+  'image/webp': 'webp',
+  'application/pdf': 'pdf',
+  'text/markdown': 'md',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.oasis.opendocument.text': 'odt',
+  'application/vnd.oasis.opendocument.spreadsheet': 'ods',
 };
 
-const EXT_TO_DOC_MIME: Readonly<Record<string, { readonly mimeType: MediaMimeType; readonly kind: "pdf" | "zip" | "text" }>> = {
-  ".pdf": { mimeType: "application/pdf", kind: "pdf" },
-  ".md": { mimeType: "text/markdown", kind: "text" },
-  ".markdown": { mimeType: "text/markdown", kind: "text" },
-  ".txt": { mimeType: "text/plain", kind: "text" },
-  ".csv": { mimeType: "text/csv", kind: "text" },
-  ".docx": {
-    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    kind: "zip",
+const EXT_TO_DOC_MIME: Readonly<
+  Record<string, { readonly mimeType: MediaMimeType; readonly kind: 'pdf' | 'zip' | 'text' }>
+> = {
+  '.pdf': { mimeType: 'application/pdf', kind: 'pdf' },
+  '.md': { mimeType: 'text/markdown', kind: 'text' },
+  '.markdown': { mimeType: 'text/markdown', kind: 'text' },
+  '.txt': { mimeType: 'text/plain', kind: 'text' },
+  '.csv': { mimeType: 'text/csv', kind: 'text' },
+  '.docx': {
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    kind: 'zip',
   },
-  ".xlsx": {
-    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    kind: "zip",
+  '.xlsx': {
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    kind: 'zip',
   },
-  ".odt": { mimeType: "application/vnd.oasis.opendocument.text", kind: "zip" },
-  ".ods": { mimeType: "application/vnd.oasis.opendocument.spreadsheet", kind: "zip" },
+  '.odt': { mimeType: 'application/vnd.oasis.opendocument.text', kind: 'zip' },
+  '.ods': { mimeType: 'application/vnd.oasis.opendocument.spreadsheet', kind: 'zip' },
 };
 
 export function getExtensionForMime(mimeType: MediaMimeType): string {
-  return MIME_TO_EXT[mimeType] ?? "bin";
+  return MIME_TO_EXT[mimeType] ?? 'bin';
 }
 
 export interface PreparedMediaFile {
@@ -61,17 +63,17 @@ export interface UploadedMediaResult {
 }
 
 export function getMediaServerOverride(): string {
-  if (typeof window === "undefined") {
-    return "";
+  if (typeof window === 'undefined') {
+    return '';
   }
-  return window.localStorage.getItem(MEDIA_OVERRIDE_STORAGE_KEY)?.trim() ?? "";
+  return window.localStorage.getItem(MEDIA_OVERRIDE_STORAGE_KEY)?.trim() ?? '';
 }
 
 export function setMediaServerOverride(url: string): void {
-  if (typeof window === "undefined") {
+  if (typeof window === 'undefined') {
     return;
   }
-  const clean = url.trim().replace(/\/+$/g, "");
+  const clean = url.trim().replace(/\/+$/g, '');
   if (!clean) {
     window.localStorage.removeItem(MEDIA_OVERRIDE_STORAGE_KEY);
   } else {
@@ -80,13 +82,13 @@ export function setMediaServerOverride(url: string): void {
 }
 
 export function resolveMediaServerUrl(communityMediaServerUrl: string | null | undefined): string {
-  const fromCmnt = communityMediaServerUrl?.trim().replace(/\/+$/g, "");
+  const fromCmnt = communityMediaServerUrl?.trim().replace(/\/+$/g, '');
   if (fromCmnt) {
     return fromCmnt;
   }
   const envUrl =
-    typeof import.meta !== "undefined"
-      ? (import.meta.env?.VITE_MEDIA_SERVER_URL as string | undefined)?.trim().replace(/\/+$/g, "")
+    typeof import.meta !== 'undefined'
+      ? (import.meta.env?.VITE_MEDIA_SERVER_URL as string | undefined)?.trim().replace(/\/+$/g, '')
       : undefined;
   if (envUrl) {
     return envUrl;
@@ -96,55 +98,55 @@ export function resolveMediaServerUrl(communityMediaServerUrl: string | null | u
     return override;
   }
   if (
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
   ) {
-    return "http://127.0.0.1:8787";
+    return 'http://127.0.0.1:8787';
   }
-  return "";
+  return '';
 }
 
 function stripFileExtension(name: string): string {
-  return name.replace(/\.[a-z0-9]{1,6}$/i, "").trim();
+  return name.replace(/\.[a-z0-9]{1,6}$/i, '').trim();
 }
 
 async function canvasToWebpBytes(
   bitmap: ImageBitmap,
   targetWidth: number,
   targetHeight: number,
-  quality: number
+  quality: number,
 ): Promise<Uint8Array> {
-  if (typeof OffscreenCanvas !== "undefined") {
+  if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(targetWidth, targetHeight);
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext('2d');
     if (!ctx) {
-      throw new Error("Contexto 2D indisponível para compressão de imagem.");
+      throw new Error('Contexto 2D indisponível para compressão de imagem.');
     }
     ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-    const blob = await canvas.convertToBlob({ type: "image/webp", quality });
+    const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
     return new Uint8Array(await blob.arrayBuffer());
   }
 
-  const canvas = document.createElement("canvas");
+  const canvas = document.createElement('canvas');
   canvas.width = targetWidth;
   canvas.height = targetHeight;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error("Contexto 2D indisponível para compressão de imagem.");
+    throw new Error('Contexto 2D indisponível para compressão de imagem.');
   }
   ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
   const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/webp", quality)
+    canvas.toBlob(resolve, 'image/webp', quality),
   );
   if (!blob) {
-    throw new Error("Navegador não suportou codificação WebP.");
+    throw new Error('Navegador não suportou codificação WebP.');
   }
   return new Uint8Array(await blob.arrayBuffer());
 }
 
 function detectDocumentSpec(
-  file: File
-): { readonly mimeType: MediaMimeType; readonly kind: "pdf" | "zip" | "text" } | null {
+  file: File,
+): { readonly mimeType: MediaMimeType; readonly kind: 'pdf' | 'zip' | 'text' } | null {
   const lower = file.name.toLowerCase();
   for (const [ext, spec] of Object.entries(EXT_TO_DOC_MIME)) {
     if (lower.endsWith(ext)) {
@@ -170,9 +172,9 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
   if (docSpec) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes.length < 1) {
-      throw new Error("O arquivo selecionado está vazio.");
+      throw new Error('O arquivo selecionado está vazio.');
     }
-    if (docSpec.kind === "pdf") {
+    if (docSpec.kind === 'pdf') {
       const hasPdfMagic =
         bytes.length >= 5 &&
         bytes[0] === 0x25 &&
@@ -181,9 +183,9 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
         bytes[3] === 0x46 &&
         bytes[4] === 0x2d;
       if (!hasPdfMagic) {
-        throw new Error("O arquivo selecionado não possui assinatura PDF válida (%PDF-).");
+        throw new Error('O arquivo selecionado não possui assinatura PDF válida (%PDF-).');
       }
-    } else if (docSpec.kind === "zip") {
+    } else if (docSpec.kind === 'zip') {
       const hasZipMagic =
         bytes.length >= 4 &&
         bytes[0] === 0x50 &&
@@ -191,18 +193,18 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
         bytes[2] === 0x03 &&
         bytes[3] === 0x04;
       if (!hasZipMagic) {
-        throw new Error("Documento Office/ODF inválido: assinatura ZIP (PK) ausente.");
+        throw new Error('Documento Office/ODF inválido: assinatura ZIP (PK) ausente.');
       }
     } else {
       for (let i = 0; i < bytes.length; i += 1) {
         if (bytes[i] === 0x00) {
-          throw new Error("Arquivo de texto inválido: contém bytes binários nulos.");
+          throw new Error('Arquivo de texto inválido: contém bytes binários nulos.');
         }
       }
       try {
-        new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       } catch {
-        throw new Error("Arquivo de texto deve estar codificado em UTF-8 válido.");
+        throw new Error('Arquivo de texto deve estar codificado em UTF-8 válido.');
       }
     }
 
@@ -213,7 +215,7 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
           ? `${(maxBytes / (1024 * 1024)).toFixed(0)} MB`
           : `${Math.round(maxBytes / 1024)} KB`;
       throw new Error(
-        `O arquivo possui ${(bytes.length / 1024).toFixed(0)} KB e excede o limite de ${limitLabel}.`
+        `O arquivo possui ${(bytes.length / 1024).toFixed(0)} KB e excede o limite de ${limitLabel}.`,
       );
     }
 
@@ -227,9 +229,9 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
     };
   }
 
-  if (!file.type.startsWith("image/")) {
+  if (!file.type.startsWith('image/')) {
     throw new Error(
-      "Formato não suportado. Envie imagens (PNG/JPG/WebP) ou documentos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS)."
+      'Formato não suportado. Envie imagens (PNG/JPG/WebP) ou documentos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS).',
     );
   }
 
@@ -239,7 +241,7 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
     const scale = maxSide > IMAGE_MAX_SIDE_PX ? IMAGE_MAX_SIDE_PX / maxSide : 1;
     const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
     const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
-    const maxWebp = MEDIA_MIME_MAX_BYTES["image/webp"];
+    const maxWebp = MEDIA_MIME_MAX_BYTES['image/webp'];
 
     let chosenBytes: Uint8Array | null = null;
     for (const quality of IMAGE_WEBP_QUALITIES) {
@@ -252,17 +254,17 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
 
     if (!chosenBytes) {
       throw new Error(
-        "Mesmo após compressão WebP (1280px), a imagem excedeu o limite máximo de 500 KB."
+        'Mesmo após compressão WebP (1280px), a imagem excedeu o limite máximo de 500 KB.',
       );
     }
 
     return {
       bytes: chosenBytes,
       sha256: bytesToHex(sha256(chosenBytes)),
-      mimeType: "image/webp",
+      mimeType: 'image/webp',
       sizeBytes: chosenBytes.length,
       originalSizeBytes,
-      label: stripFileExtension(file.name) || "Imagem",
+      label: stripFileExtension(file.name) || 'Imagem',
     };
   } finally {
     bitmap.close();
@@ -278,14 +280,14 @@ export async function uploadPreparedMedia(params: {
   readonly ed25519PrivateKey: Uint8Array;
   readonly communityId: string;
 }): Promise<UploadedMediaResult> {
-  const baseUrl = params.serverUrl.trim().replace(/\/+$/g, "");
+  const baseUrl = params.serverUrl.trim().replace(/\/+$/g, '');
   if (!baseUrl) {
-    throw new Error("Nenhum servidor de mídia configurado para esta comunidade.");
+    throw new Error('Nenhum servidor de mídia configurado para esta comunidade.');
   }
 
   try {
     const headRes = await fetch(`${baseUrl}/${params.prepared.sha256}`, {
-      method: "HEAD",
+      method: 'HEAD',
     });
     if (headRes.ok) {
       return {
@@ -302,23 +304,23 @@ export async function uploadPreparedMedia(params: {
   const authHeader = createBlossomUploadAuthHeader(
     params.ed25519PrivateKey,
     params.communityId,
-    params.prepared.sha256
+    params.prepared.sha256,
   );
 
   const payloadBuffer = new Uint8Array(params.prepared.bytes).buffer;
   let putRes: Response;
   try {
     putRes = await fetch(`${baseUrl}/upload`, {
-      method: "PUT",
+      method: 'PUT',
       headers: {
         Authorization: authHeader,
-        "Content-Type": params.prepared.mimeType,
+        'Content-Type': params.prepared.mimeType,
       },
       body: payloadBuffer,
     });
   } catch {
     throw new Error(
-      `Não foi possível conectar ao servidor de mídia (${baseUrl}). Rode "pnpm dev:media" na raiz do projeto ou configure a URL na aba Arquivos.`
+      `Não foi possível conectar ao servidor de mídia (${baseUrl}). Rode "pnpm dev:media" na raiz do projeto ou configure a URL na aba Arquivos.`,
     );
   }
 
@@ -335,7 +337,7 @@ export async function uploadPreparedMedia(params: {
     throw new Error(`Falha ao enviar mídia para ${baseUrl}: ${reason}`);
   }
 
-  if (typeof caches !== "undefined") {
+  if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open(MEDIA_CACHE_NAME);
       await cache.put(
@@ -343,10 +345,10 @@ export async function uploadPreparedMedia(params: {
         new Response(new Uint8Array(params.prepared.bytes).buffer, {
           status: 200,
           headers: {
-            "Content-Type": params.prepared.mimeType,
-            "Cache-Control": "public, max-age=31536000, immutable",
+            'Content-Type': params.prepared.mimeType,
+            'Cache-Control': 'public, max-age=31536000, immutable',
           },
-        })
+        }),
       );
     } catch {
       // ignora erro de cota
@@ -372,17 +374,17 @@ export async function uploadPreparedMedia(params: {
  */
 export async function notifyMediaServerPin(
   serverUrl: string,
-  signedPacketBytes: Uint8Array
+  signedPacketBytes: Uint8Array,
 ): Promise<void> {
-  const baseUrl = serverUrl.trim().replace(/\/+$/g, "");
+  const baseUrl = serverUrl.trim().replace(/\/+$/g, '');
   if (!baseUrl) {
     return;
   }
   try {
     const body = new Uint8Array(signedPacketBytes).buffer;
     await fetch(`${baseUrl}/pin`, {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream" },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
       body,
     });
   } catch {
@@ -396,16 +398,16 @@ export async function notifyMediaServerPin(
  */
 export async function fetchVerifiedMediaBytes(
   serverUrl: string,
-  sha256Hex: string
+  sha256Hex: string,
 ): Promise<Uint8Array> {
   const cleanSha = sha256Hex.trim().toLowerCase();
-  const baseUrl = serverUrl.trim().replace(/\/+$/g, "");
+  const baseUrl = serverUrl.trim().replace(/\/+$/g, '');
   if (!baseUrl) {
-    throw new Error("Servidor de mídia não configurado.");
+    throw new Error('Servidor de mídia não configurado.');
   }
   const url = `${baseUrl}/${cleanSha}`;
 
-  if (typeof caches !== "undefined") {
+  if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open(MEDIA_CACHE_NAME);
       const cached = await cache.match(url);
@@ -421,9 +423,9 @@ export async function fetchVerifiedMediaBytes(
     }
   }
 
-  const res = await fetch(url, { method: "GET" });
+  const res = await fetch(url, { method: 'GET' });
   if (res.status === 410) {
-    throw new Error("Mídia removida ou indisponível neste servidor (410).");
+    throw new Error('Mídia removida ou indisponível neste servidor (410).');
   }
   if (!res.ok) {
     throw new Error(`Arquivo indisponível (HTTP ${res.status}).`);
@@ -433,11 +435,11 @@ export async function fetchVerifiedMediaBytes(
   const actualSha = bytesToHex(sha256(bytes));
   if (actualSha !== cleanSha) {
     throw new Error(
-      `Falha de integridade: hash recebido (${actualSha.slice(0, 12)}) difere de ${cleanSha.slice(0, 12)}.`
+      `Falha de integridade: hash recebido (${actualSha.slice(0, 12)}) difere de ${cleanSha.slice(0, 12)}.`,
     );
   }
 
-  if (typeof caches !== "undefined") {
+  if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open(MEDIA_CACHE_NAME);
       await cache.put(
@@ -445,10 +447,10 @@ export async function fetchVerifiedMediaBytes(
         new Response(new Uint8Array(bytes).buffer, {
           status: 200,
           headers: {
-            "Content-Type": res.headers.get("Content-Type") || "application/octet-stream",
-            "Cache-Control": "public, max-age=31536000, immutable",
+            'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream',
+            'Cache-Control': 'public, max-age=31536000, immutable',
           },
-        })
+        }),
       );
     } catch {
       // ignora erro de cota do cache

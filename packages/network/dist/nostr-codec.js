@@ -1,7 +1,7 @@
-import { sha256 } from "@noble/hashes/sha256";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
-import { calculateDocId, DocType, getDocumentUniverse, INVITE_ENDORSEMENT_SIZE, INVITE_PROOF_SIZE, parseInviteEndorsement, parseInviteProof, readDraftIdBlock, readUtf8Block, Tag, unpackAndVerifyDocument, WIRE_CONSTANTS, } from "@sintetizing/wire";
-import { finalizeEvent, getPublicKey, verifyEvent, } from "nostr-tools";
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { calculateDocId, DocType, getDocumentUniverse, INVITE_ENDORSEMENT_SIZE, INVITE_PROOF_SIZE, parseInviteEndorsement, parseInviteProof, readDraftIdBlock, readUtf8Block, Tag, unpackAndVerifyDocument, WIRE_CONSTANTS, } from '@sintetizing/wire';
+import { finalizeEvent, getPublicKey, verifyEvent } from 'nostr-tools';
 /**
  * Evento regular (imutável) reservado para pacotes TLV assinados de governança (.cmnt, .memb, .stze, .snap).
  */
@@ -18,11 +18,11 @@ export const SINTETIZE_DRAFT_NOSTR_KIND = 30545;
  * Evento efêmero/assinado de autorização Blossom (BUD-02) para upload de mídia.
  */
 export const BLOSSOM_UPLOAD_AUTH_KIND = 24242;
-const INVITE_PREFIX = "stze-inv:";
+const INVITE_PREFIX = 'stze-inv:';
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder("utf-8", { fatal: true });
+const textDecoder = new TextDecoder('utf-8', { fatal: true });
 export function bytesToBase64(bytes) {
-    let binary = "";
+    let binary = '';
     const chunkSize = 0x4000;
     for (let i = 0; i < bytes.length; i += chunkSize) {
         const slice = bytes.subarray(i, i + chunkSize);
@@ -41,12 +41,12 @@ export function base64ToBytes(b64) {
     return out;
 }
 function bytesToBase64Url(bytes) {
-    return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 function base64UrlToBytes(input) {
-    const padded = input.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = input.replace(/-/g, '+').replace(/_/g, '/');
     const mod = padded.length % 4;
-    const normalized = mod === 0 ? padded : padded + "=".repeat(4 - mod);
+    const normalized = mod === 0 ? padded : padded + '='.repeat(4 - mod);
     return base64ToBytes(normalized);
 }
 /**
@@ -55,7 +55,7 @@ function base64UrlToBytes(input) {
  */
 export function deriveNostrSecretKey(ed25519PrivateKey, communityId) {
     if (ed25519PrivateKey.length !== 32) {
-        throw new Error("ed25519PrivateKey deve ter 32 bytes.");
+        throw new Error('ed25519PrivateKey deve ter 32 bytes.');
     }
     const domain = textEncoder.encode(`sintetize:nostr:v1:${communityId}:`);
     const material = new Uint8Array(domain.length + ed25519PrivateKey.length);
@@ -81,36 +81,36 @@ export async function encodePacketToNostrEvent(rawPacket, communityId, ed25519Pr
     if (doc.docType === DocType.CHAT_DRAFT) {
         const draftIdBlock = doc.blocks.find((b) => b.tag === Tag.DRAFT_ID);
         if (!scope || !draftIdBlock) {
-            throw new Error("Pacote CHAT_DRAFT requer SCOPE e DRAFT_ID.");
+            throw new Error('Pacote CHAT_DRAFT requer SCOPE e DRAFT_ID.');
         }
         const draftId = readDraftIdBlock(draftIdBlock);
         const authorPubHex = bytesToHex(doc.authorPub);
         kind = SINTETIZE_DRAFT_NOSTR_KIND;
         tags = [
-            ["d", `${scope}:${authorPubHex}:${draftId}`],
-            ["t", communityId],
-            ["u", "chat"],
-            ["s", scope],
-            ["h", docIdHex],
+            ['d', `${scope}:${authorPubHex}:${draftId}`],
+            ['t', communityId],
+            ['u', 'chat'],
+            ['s', scope],
+            ['h', docIdHex],
         ];
     }
     else if (doc.docType === DocType.CHAT_MESSAGE) {
         if (!scope) {
-            throw new Error("Pacote CHAT_MESSAGE requer SCOPE.");
+            throw new Error('Pacote CHAT_MESSAGE requer SCOPE.');
         }
         kind = SINTETIZE_CHAT_NOSTR_KIND;
         tags = [
-            ["t", communityId],
-            ["u", "chat"],
-            ["s", scope],
-            ["h", docIdHex],
+            ['t', communityId],
+            ['u', 'chat'],
+            ['s', scope],
+            ['h', docIdHex],
         ];
     }
     else {
         tags = [
-            ["t", communityId],
-            ["u", universe],
-            ["h", docIdHex],
+            ['t', communityId],
+            ['u', universe],
+            ['h', docIdHex],
         ];
     }
     const event = finalizeEvent({
@@ -123,7 +123,7 @@ export async function encodePacketToNostrEvent(rawPacket, communityId, ed25519Pr
 }
 function getTagValue(event, key) {
     for (const tag of event.tags) {
-        if (tag[0] === key && typeof tag[1] === "string") {
+        if (tag[0] === key && typeof tag[1] === 'string') {
             return tag[1];
         }
     }
@@ -144,7 +144,7 @@ export async function decodeAndVerifyNostrEvent(event) {
     if (event.content.length > WIRE_CONSTANTS.MAX_PACKET_SIZE * 1.5) {
         return null;
     }
-    const communityId = getTagValue(event, "t");
+    const communityId = getTagValue(event, 't');
     if (!communityId) {
         return null;
     }
@@ -159,7 +159,7 @@ export async function decodeAndVerifyNostrEvent(event) {
         return null;
     }
     const docIdHex = bytesToHex(calculateDocId(rawBytes));
-    const declaredHash = getTagValue(event, "h");
+    const declaredHash = getTagValue(event, 'h');
     if (declaredHash && declaredHash !== docIdHex) {
         return null;
     }
@@ -213,27 +213,27 @@ export function decodeInviteCode(rawCode) {
     const encoded = trimmed.slice(INVITE_PREFIX.length);
     const jsonBytes = base64UrlToBytes(encoded);
     const parsedUnknown = JSON.parse(textDecoder.decode(jsonBytes));
-    if (typeof parsedUnknown !== "object" || parsedUnknown === null) {
-        throw new Error("Convite corrompido: objeto inválido.");
+    if (typeof parsedUnknown !== 'object' || parsedUnknown === null) {
+        throw new Error('Convite corrompido: objeto inválido.');
     }
     const record = parsedUnknown;
-    const communityId = record["c"];
-    const proofHex = record["p"];
-    const endorsementHex = record["e"];
-    const relaysRaw = record["r"];
-    if (typeof communityId !== "string" || communityId.length < 3 || communityId.length > 128) {
-        throw new Error("Convite inválido: communityId ausente ou fora do padrão.");
+    const communityId = record['c'];
+    const proofHex = record['p'];
+    const endorsementHex = record['e'];
+    const relaysRaw = record['r'];
+    if (typeof communityId !== 'string' || communityId.length < 3 || communityId.length > 128) {
+        throw new Error('Convite inválido: communityId ausente ou fora do padrão.');
     }
-    if (typeof proofHex !== "string" || proofHex.length !== INVITE_PROOF_SIZE * 2) {
-        throw new Error("Convite inválido: prova binária ausente ou com tamanho incorreto.");
+    if (typeof proofHex !== 'string' || proofHex.length !== INVITE_PROOF_SIZE * 2) {
+        throw new Error('Convite inválido: prova binária ausente ou com tamanho incorreto.');
     }
     const proofBytes = hexToBytes(proofHex);
     parseInviteProof(proofBytes);
     let endorsementBytes;
     if (endorsementHex !== undefined) {
-        if (typeof endorsementHex !== "string" ||
+        if (typeof endorsementHex !== 'string' ||
             endorsementHex.length !== INVITE_ENDORSEMENT_SIZE * 2) {
-            throw new Error("Convite inválido: endosso binário com tamanho incorreto.");
+            throw new Error('Convite inválido: endosso binário com tamanho incorreto.');
         }
         endorsementBytes = hexToBytes(endorsementHex);
         parseInviteEndorsement(endorsementBytes);
@@ -241,7 +241,7 @@ export function decodeInviteCode(rawCode) {
     const relays = [];
     if (Array.isArray(relaysRaw)) {
         for (const item of relaysRaw) {
-            if (typeof item === "string" && (item.startsWith("ws://") || item.startsWith("wss://"))) {
+            if (typeof item === 'string' && (item.startsWith('ws://') || item.startsWith('wss://'))) {
                 relays.push(item);
             }
         }
@@ -260,23 +260,23 @@ export function decodeInviteCode(rawCode) {
 export function createBlossomUploadAuthHeader(ed25519PrivateKey, communityId, sha256Hex, nowSec = Math.floor(Date.now() / 1000)) {
     const cleanCommunityId = communityId.trim();
     if (!cleanCommunityId || cleanCommunityId.length > 128) {
-        throw new Error("communityId inválido para autorização Blossom.");
+        throw new Error('communityId inválido para autorização Blossom.');
     }
     const cleanSha = sha256Hex.trim().toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(cleanSha)) {
-        throw new Error("sha256Hex inválido para autorização Blossom.");
+        throw new Error('sha256Hex inválido para autorização Blossom.');
     }
     const nostrSecret = deriveNostrSecretKey(ed25519PrivateKey, cleanCommunityId);
     const authEvent = finalizeEvent({
         kind: BLOSSOM_UPLOAD_AUTH_KIND,
         created_at: nowSec,
         tags: [
-            ["t", "upload"],
-            ["x", cleanSha],
-            ["c", cleanCommunityId],
-            ["expiration", String(nowSec + 180)],
+            ['t', 'upload'],
+            ['x', cleanSha],
+            ['c', cleanCommunityId],
+            ['expiration', String(nowSec + 180)],
         ],
-        content: "Sintetize media upload",
+        content: 'Sintetize media upload',
     }, nostrSecret);
     const b64 = bytesToBase64(textEncoder.encode(JSON.stringify(authEvent)));
     return `Nostr ${b64}`;

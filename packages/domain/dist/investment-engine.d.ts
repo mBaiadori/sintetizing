@@ -1,5 +1,5 @@
-import { ConfigTimelineEntry, MutableMemberState, VerifiedEnvelope } from "./projection-helpers.js";
-import type { CommunityConfigVersion, InvestmentLedgerView, InvestmentPickActionKind } from "./types.js";
+import { ConfigTimelineEntry, MutableMemberState, VerifiedEnvelope } from './projection-helpers.js';
+import type { CommunityConfigVersion, InvestmentLedgerView, InvestmentPickActionKind } from './types.js';
 export interface InvestmentPickRecord {
     readonly docIdHex: string;
     readonly scope: string;

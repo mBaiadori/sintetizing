@@ -1,5 +1,5 @@
-import { BinaryDocument, type CommunityAdvancedParamsPatch, InvitePolicyValue } from "@sintetizing/wire";
-import type { InspectedDocument, ProposalFieldView } from "./types.js";
+import { BinaryDocument, type CommunityAdvancedParamsPatch, InvitePolicyValue } from '@sintetizing/wire';
+import type { InspectedDocument, ProposalFieldView } from './types.js';
 export declare const DAY_MS = 86400000;
 export declare const MAX_CLOCK_SKEW_MS: number;
 export interface VerifiedEnvelope {

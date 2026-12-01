@@ -26,20 +26,20 @@ function areFieldsEqual(a, b) {
         return false;
     }
     switch (a.kind) {
-        case "SUBTITLE":
+        case 'SUBTITLE':
             return true;
-        case "TEXT":
-            return b.kind === "TEXT" && a.text === b.text;
-        case "VALUE":
-            return b.kind === "VALUE" && a.amountCents === b.amountCents && a.unit === b.unit;
-        case "LINK":
-            return b.kind === "LINK" && a.url === b.url;
-        case "MEDIA":
-            return b.kind === "MEDIA" && a.sha256 === b.sha256;
-        case "ARTICLE":
-            return b.kind === "ARTICLE" && a.articleNum === b.articleNum && a.text === b.text;
-        case "TABLE":
-            return b.kind === "TABLE" && areTablesEqual(a.columns, a.rows, b.columns, b.rows);
+        case 'TEXT':
+            return b.kind === 'TEXT' && a.text === b.text;
+        case 'VALUE':
+            return b.kind === 'VALUE' && a.amountCents === b.amountCents && a.unit === b.unit;
+        case 'LINK':
+            return b.kind === 'LINK' && a.url === b.url;
+        case 'MEDIA':
+            return b.kind === 'MEDIA' && a.sha256 === b.sha256;
+        case 'ARTICLE':
+            return b.kind === 'ARTICLE' && a.articleNum === b.articleNum && a.text === b.text;
+        case 'TABLE':
+            return b.kind === 'TABLE' && areTablesEqual(a.columns, a.rows, b.columns, b.rows);
     }
 }
 function normalizeLabel(label) {
@@ -88,7 +88,7 @@ export function diffProposals(base, target) {
                 const tField = target.fields[nextTargetCursor];
                 entries.push({
                     key: `add-${nextTargetCursor}-${tField.fieldId}`,
-                    status: "ADDED",
+                    status: 'ADDED',
                     baseField: null,
                     targetField: tField,
                 });
@@ -103,7 +103,7 @@ export function diffProposals(base, target) {
         if (matchedIdx === undefined) {
             entries.push({
                 key: `rem-${i}-${bField.fieldId}`,
-                status: "REMOVED",
+                status: 'REMOVED',
                 baseField: bField,
                 targetField: null,
             });
@@ -124,7 +124,7 @@ export function diffProposals(base, target) {
         }
         entries.push({
             key: `pair-${i}-${matchedIdx}-${bField.fieldId}`,
-            status: isEq ? "IDENTICAL" : "MODIFIED",
+            status: isEq ? 'IDENTICAL' : 'MODIFIED',
             baseField: bField,
             targetField: tField,
         });

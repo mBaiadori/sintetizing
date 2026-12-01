@@ -1,7 +1,7 @@
-import * as ed25519 from "@noble/ed25519";
-import { webcrypto } from "node:crypto";
-import { finalizeEvent, generateSecretKey } from "nostr-tools";
-import { describe, expect, it } from "vitest";
+import * as ed25519 from '@noble/ed25519';
+import { webcrypto } from 'node:crypto';
+import { finalizeEvent, generateSecretKey } from 'nostr-tools';
+import { describe, expect, it } from 'vitest';
 import {
   ConfigKind,
   createConfigKindBlock,
@@ -13,7 +13,7 @@ import {
   createTitleBlock,
   DocType,
   packDocument,
-} from "@sintetizing/wire";
+} from '@sintetizing/wire';
 import {
   BLOSSOM_AUTH_KIND,
   computeSha256Hex,
@@ -26,10 +26,10 @@ import {
   type R2Objects,
   type R2PutOptions,
   runOrphanGc,
-} from "../src/index.js";
+} from '../src/index.js';
 
 if (!globalThis.crypto) {
-  Object.defineProperty(globalThis, "crypto", { value: webcrypto });
+  Object.defineProperty(globalThis, 'crypto', { value: webcrypto });
 }
 
 interface StoredEntry {
@@ -79,10 +79,10 @@ class MemoryR2Bucket implements R2Bucket {
   async put(
     key: string,
     value: ArrayBuffer | Uint8Array | string,
-    options?: R2PutOptions
+    options?: R2PutOptions,
   ): Promise<R2Object> {
     const bytes =
-      typeof value === "string"
+      typeof value === 'string'
         ? new TextEncoder().encode(value)
         : value instanceof Uint8Array
           ? new Uint8Array(value)
@@ -98,14 +98,14 @@ class MemoryR2Bucket implements R2Bucket {
   }
 
   async delete(keys: string | readonly string[]): Promise<void> {
-    const list = typeof keys === "string" ? [keys] : keys;
+    const list = typeof keys === 'string' ? [keys] : keys;
     for (const k of list) {
       this.store.delete(k);
     }
   }
 
   async list(options?: R2ListOptions): Promise<R2Objects> {
-    const prefix = options?.prefix ?? "";
+    const prefix = options?.prefix ?? '';
     const objects: R2Object[] = [];
     for (const [key, entry] of this.store.entries()) {
       if (key.startsWith(prefix)) {
@@ -114,7 +114,9 @@ class MemoryR2Bucket implements R2Bucket {
           size: entry.bytes.length,
           etag: `"${key}"`,
           ...(entry.options?.httpMetadata ? { httpMetadata: entry.options.httpMetadata } : {}),
-          ...(entry.options?.customMetadata ? { customMetadata: entry.options.customMetadata } : {}),
+          ...(entry.options?.customMetadata
+            ? { customMetadata: entry.options.customMetadata }
+            : {}),
         });
       }
     }
@@ -137,7 +139,7 @@ function makeFakeWebp(payloadBytes = 64): Uint8Array {
   return bytes;
 }
 
-function makeFakePdf(text = "%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"): Uint8Array {
+function makeFakePdf(text = '%PDF-1.7\n1 0 obj\n<<>>\nendobj\n'): Uint8Array {
   return new TextEncoder().encode(text);
 }
 
@@ -146,7 +148,7 @@ function makeUploadAuthHeader(
   sha256: string,
   communityId: string,
   nowMs: number,
-  expiresInSec = 120
+  expiresInSec = 120,
 ): string {
   const nowSec = Math.floor(nowMs / 1000);
   const event = finalizeEvent(
@@ -154,24 +156,24 @@ function makeUploadAuthHeader(
       kind: BLOSSOM_AUTH_KIND,
       created_at: nowSec,
       tags: [
-        ["t", "upload"],
-        ["x", sha256],
-        ["c", communityId],
-        ["expiration", String(nowSec + expiresInSec)],
+        ['t', 'upload'],
+        ['x', sha256],
+        ['c', communityId],
+        ['expiration', String(nowSec + expiresInSec)],
       ],
-      content: "Sintetize media upload",
+      content: 'Sintetize media upload',
     },
-    sk
+    sk,
   );
   return `Nostr ${btoa(JSON.stringify(event))}`;
 }
 
-describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
-  it("aceita WebP/PDF válidos, deduplica upload repetido e serve com cache imutável", async () => {
+describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
+  it('aceita WebP/PDF válidos, deduplica upload repetido e serve com cache imutável', async () => {
     const bucket = new MemoryR2Bucket();
     const env: MediaWorkerEnv = {
       MEDIA_BUCKET: bucket,
-      ADMIN_TOKEN: "secret-admin-token",
+      ADMIN_TOKEN: 'secret-admin-token',
     };
     const sk = generateSecretKey();
     const nowMs = 1_760_000_000_000;
@@ -179,33 +181,37 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
     const sha = computeSha256Hex(webp);
 
     const res1 = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, sha, "bairro-sul", nowMs),
+          Authorization: makeUploadAuthHeader(sk, sha, 'bairro-sul', nowMs),
         },
         body: new Uint8Array(webp),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(res1.status).toBe(201);
-    const body1 = (await res1.json()) as { sha256: string; deduplicated: boolean; mimeType: string };
+    const body1 = (await res1.json()) as {
+      sha256: string;
+      deduplicated: boolean;
+      mimeType: string;
+    };
     expect(body1.sha256).toBe(sha);
     expect(body1.deduplicated).toBe(false);
-    expect(body1.mimeType).toBe("image/webp");
+    expect(body1.mimeType).toBe('image/webp');
 
     // Reupload do mesmo hash retorna 200 idempotente sem sobrescrever
     const res2 = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, sha, "bairro-sul", nowMs),
+          Authorization: makeUploadAuthHeader(sk, sha, 'bairro-sul', nowMs),
         },
         body: new Uint8Array(webp),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(res2.status).toBe(200);
     const body2 = (await res2.json()) as { deduplicated: boolean };
@@ -213,42 +219,42 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
 
     // HEAD e GET funcionam com Cache-Control imutável
     const headRes = await handleMediaRequest(
-      new Request(`https://media.sintetize.local/${sha}.webp`, { method: "HEAD" }),
+      new Request(`https://media.sintetize.local/${sha}.webp`, { method: 'HEAD' }),
       env,
-      nowMs
+      nowMs,
     );
     expect(headRes.status).toBe(200);
-    expect(headRes.headers.get("Cache-Control")).toContain("immutable");
+    expect(headRes.headers.get('Cache-Control')).toContain('immutable');
 
     const getRes = await handleMediaRequest(
-      new Request(`https://media.sintetize.local/${sha}`, { method: "GET" }),
+      new Request(`https://media.sintetize.local/${sha}`, { method: 'GET' }),
       env,
-      nowMs
+      nowMs,
     );
     expect(getRes.status).toBe(200);
     expect(new Uint8Array(await getRes.arrayBuffer())).toEqual(webp);
   });
 
-  it("rejeita magic bytes inválidos, payload acima do teto, token expirado e DELETE de cliente", async () => {
+  it('rejeita magic bytes inválidos, payload acima do teto, token expirado e DELETE de cliente', async () => {
     const bucket = new MemoryR2Bucket();
     const env: MediaWorkerEnv = { MEDIA_BUCKET: bucket };
     const sk = generateSecretKey();
     const nowMs = 1_760_000_000_000;
 
     // 1. Magic bytes inválidos (ex: script disfarçado)
-    const evilBytes = new TextEncoder().encode("<script>alert(1)</script>");
+    const evilBytes = new TextEncoder().encode('<script>alert(1)</script>');
     const evilSha = computeSha256Hex(evilBytes);
     const badMimeRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, evilSha, "comm-1", nowMs),
-          "Content-Type": "image/webp",
+          Authorization: makeUploadAuthHeader(sk, evilSha, 'comm-1', nowMs),
+          'Content-Type': 'image/webp',
         },
         body: new Uint8Array(evilBytes),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(badMimeRes.status).toBe(415);
 
@@ -256,15 +262,15 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
     const oversizedWebp = makeFakeWebp(512_001);
     const oversizedSha = computeSha256Hex(oversizedWebp);
     const oversizedRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, oversizedSha, "comm-1", nowMs),
+          Authorization: makeUploadAuthHeader(sk, oversizedSha, 'comm-1', nowMs),
         },
         body: new Uint8Array(oversizedWebp),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(oversizedRes.status).toBe(413);
 
@@ -272,97 +278,97 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
     const pdf = makeFakePdf();
     const pdfSha = computeSha256Hex(pdf);
     const expiredRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, pdfSha, "comm-1", nowMs, -10),
+          Authorization: makeUploadAuthHeader(sk, pdfSha, 'comm-1', nowMs, -10),
         },
         body: new Uint8Array(pdf),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(expiredRes.status).toBe(401);
 
     // 4. DELETE direto de cliente sempre bloqueado (405)
     const delRes = await handleMediaRequest(
-      new Request(`https://media.sintetize.local/${pdfSha}`, { method: "DELETE" }),
+      new Request(`https://media.sintetize.local/${pdfSha}`, { method: 'DELETE' }),
       env,
-      nowMs
+      nowMs,
     );
     expect(delRes.status).toBe(405);
 
     // 5. Aceita .md e .xlsx, mas rejeita ZIP genérico e text/html
-    const mdBytes = new TextEncoder().encode("# Ata de Reunião\n- Item 1\n");
+    const mdBytes = new TextEncoder().encode('# Ata de Reunião\n- Item 1\n');
     const mdSha = computeSha256Hex(mdBytes);
     const mdRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, mdSha, "comm-1", nowMs),
-          "Content-Type": "text/markdown",
+          Authorization: makeUploadAuthHeader(sk, mdSha, 'comm-1', nowMs),
+          'Content-Type': 'text/markdown',
         },
         body: new Uint8Array(mdBytes),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(mdRes.status).toBe(201);
 
     const xlsxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]);
     const xlsxSha = computeSha256Hex(xlsxBytes);
     const xlsxRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, xlsxSha, "comm-1", nowMs),
-          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          Authorization: makeUploadAuthHeader(sk, xlsxSha, 'comm-1', nowMs),
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         },
         body: new Uint8Array(xlsxBytes),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(xlsxRes.status).toBe(201);
 
     const zipRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, xlsxSha, "comm-1", nowMs),
-          "Content-Type": "application/zip",
+          Authorization: makeUploadAuthHeader(sk, xlsxSha, 'comm-1', nowMs),
+          'Content-Type': 'application/zip',
         },
         body: new Uint8Array(xlsxBytes),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(zipRes.status).toBe(415);
 
-    const htmlBytes = new TextEncoder().encode("<html><body>xss</body></html>");
+    const htmlBytes = new TextEncoder().encode('<html><body>xss</body></html>');
     const htmlSha = computeSha256Hex(htmlBytes);
     const htmlRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
         headers: {
-          Authorization: makeUploadAuthHeader(sk, htmlSha, "comm-1", nowMs),
-          "Content-Type": "text/html",
+          Authorization: makeUploadAuthHeader(sk, htmlSha, 'comm-1', nowMs),
+          'Content-Type': 'text/html',
         },
         body: new Uint8Array(htmlBytes),
       }),
       env,
-      nowMs
+      nowMs,
     );
     expect(htmlRes.status).toBe(415);
   });
 
-  it("fixa arquivos citados em .stze (.pin), expira órfãos respeitando min(.cmnt, teto) e suporta takedown", async () => {
+  it('fixa arquivos citados em .stze (.pin), expira órfãos respeitando min(.cmnt, teto) e suporta takedown', async () => {
     const bucket = new MemoryR2Bucket();
     const env: MediaWorkerEnv = {
       MEDIA_BUCKET: bucket,
-      DEFAULT_ORPHAN_DAYS: "15",
-      SERVER_MAX_ORPHAN_DAYS: "30",
-      ADMIN_TOKEN: "top-secret-token",
+      DEFAULT_ORPHAN_DAYS: '15',
+      SERVER_MAX_ORPHAN_DAYS: '30',
+      ADMIN_TOKEN: 'top-secret-token',
     };
     const sk = generateSecretKey();
     const nowMs = 1_760_000_000_000;
@@ -372,26 +378,26 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
     // Sobe 2 arquivos: um será fixado por proposta .stze e o outro ficará órfão
     const pinnedWebp = makeFakeWebp(200);
     const pinnedSha = computeSha256Hex(pinnedWebp);
-    const orphanPdf = makeFakePdf("%PDF-1.7\norphan\n");
+    const orphanPdf = makeFakePdf('%PDF-1.7\norphan\n');
     const orphanSha = computeSha256Hex(orphanPdf);
 
     await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
-        headers: { Authorization: makeUploadAuthHeader(sk, pinnedSha, "comm-gc", nowMs) },
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: { Authorization: makeUploadAuthHeader(sk, pinnedSha, 'comm-gc', nowMs) },
         body: new Uint8Array(pinnedWebp),
       }),
       env,
-      nowMs
+      nowMs,
     );
     await handleMediaRequest(
-      new Request("https://media.sintetize.local/upload", {
-        method: "PUT",
-        headers: { Authorization: makeUploadAuthHeader(sk, orphanSha, "comm-gc", nowMs) },
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: { Authorization: makeUploadAuthHeader(sk, orphanSha, 'comm-gc', nowMs) },
         body: new Uint8Array(orphanPdf),
       }),
       env,
-      nowMs
+      nowMs,
     );
 
     // Publica .cmnt configurando MEDIA_ORPHAN_DAYS = 5 dias
@@ -401,23 +407,23 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
         authorPub: pub,
         seq: 1,
         blocks: [
-          createScopeBlock("comm-gc"),
+          createScopeBlock('comm-gc'),
           createConfigKindBlock(ConfigKind.COMMUNITY),
-          createTitleBlock("Comunidade GC"),
+          createTitleBlock('Comunidade GC'),
           createQuorumPctBlock(51),
           createMediaOrphanDaysBlock(5),
           createTimestampBlock(nowMs),
         ],
       },
-      priv
+      priv,
     );
     const cmntPinRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/pin", {
-        method: "POST",
+      new Request('https://media.sintetize.local/pin', {
+        method: 'POST',
         body: new Uint8Array(cmntBytes),
       }),
       env,
-      nowMs + 1000
+      nowMs + 1000,
     );
     expect(cmntPinRes.status).toBe(200);
 
@@ -428,27 +434,27 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
         authorPub: pub,
         seq: 1,
         blocks: [
-          createScopeBlock("comm-gc/reforma"),
-          createTitleBlock("Reforma com foto"),
+          createScopeBlock('comm-gc/reforma'),
+          createTitleBlock('Reforma com foto'),
           createFieldMediaBlock({
-            fieldId: "foto-1",
-            label: "Fachada",
+            fieldId: 'foto-1',
+            label: 'Fachada',
             sha256: pinnedSha,
-            mimeType: "image/webp",
+            mimeType: 'image/webp',
             sizeBytes: pinnedWebp.length,
           }),
           createTimestampBlock(nowMs + 2000),
         ],
       },
-      priv
+      priv,
     );
     const pinRes = await handleMediaRequest(
-      new Request("https://media.sintetize.local/pin", {
-        method: "POST",
+      new Request('https://media.sintetize.local/pin', {
+        method: 'POST',
         body: new Uint8Array(propBytes),
       }),
       env,
-      nowMs + 2000
+      nowMs + 2000,
     );
     expect(pinRes.status).toBe(200);
     expect(((await pinRes.json()) as { pinnedHashes: string[] }).pinnedHashes).toEqual([pinnedSha]);
@@ -466,28 +472,28 @@ describe("Sintetize Media Worker (R2 + Blossom + Pinning + GC)", () => {
     // Takedown administrativo remove e bloqueia reupload
     const badTokenRes = await handleMediaRequest(
       new Request(`https://media.sintetize.local/admin/takedown/${pinnedSha}`, {
-        method: "DELETE",
-        headers: { Authorization: "Bearer wrong" },
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer wrong' },
       }),
       env,
-      nowMs + 7 * 86_400_000
+      nowMs + 7 * 86_400_000,
     );
     expect(badTokenRes.status).toBe(403);
 
     const takedownRes = await handleMediaRequest(
       new Request(`https://media.sintetize.local/admin/takedown/${pinnedSha}`, {
-        method: "DELETE",
-        headers: { Authorization: "Bearer top-secret-token" },
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer top-secret-token' },
       }),
       env,
-      nowMs + 7 * 86_400_000
+      nowMs + 7 * 86_400_000,
     );
     expect(takedownRes.status).toBe(200);
 
     const goneRes = await handleMediaRequest(
-      new Request(`https://media.sintetize.local/${pinnedSha}`, { method: "GET" }),
+      new Request(`https://media.sintetize.local/${pinnedSha}`, { method: 'GET' }),
       env,
-      nowMs + 7 * 86_400_000
+      nowMs + 7 * 86_400_000,
     );
     expect(goneRes.status).toBe(410);
   });

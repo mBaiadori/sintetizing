@@ -4,19 +4,19 @@ import {
   type CommunityProjection,
   projectCommunityFiles,
   type SubjectWorkshopView,
-} from "@sintetizing/domain";
-import { useEffect, useMemo, useState } from "react";
-import { formatDateMs, shortHex } from "../utils/format.js";
+} from '@sintetizing/domain';
+import { useEffect, useMemo, useState } from 'react';
+import { formatDateMs, shortHex } from '../utils/format.js';
 import {
   fetchVerifiedMediaBytes,
   getExtensionForMime,
   getMediaServerOverride,
   resolveMediaServerUrl,
   setMediaServerOverride,
-} from "../utils/media-client.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+} from '../utils/media-client.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
-type FilesFilterKind = "all" | "images" | "documents" | "videos";
+type FilesFilterKind = 'all' | 'images' | 'documents' | 'videos';
 
 export interface CommunityFilesViewProps {
   readonly communityTitle: string;
@@ -53,7 +53,7 @@ function VerifiedMediaPreview({
     setObjectUrl(null);
     setError(null);
 
-    if (file.mimeType !== "image/webp" || !serverUrl) {
+    if (file.mimeType !== 'image/webp' || !serverUrl) {
       return;
     }
 
@@ -69,7 +69,7 @@ function VerifiedMediaPreview({
       })
       .catch((err: unknown) => {
         if (active) {
-          setError(err instanceof Error ? err.message : "Indisponível");
+          setError(err instanceof Error ? err.message : 'Indisponível');
         }
       })
       .finally(() => {
@@ -88,7 +88,7 @@ function VerifiedMediaPreview({
 
   const handleDownload = async () => {
     if (!serverUrl) {
-      setError("Configure um servidor de mídia para baixar este arquivo.");
+      setError('Configure um servidor de mídia para baixar este arquivo.');
       return;
     }
     setLoading(true);
@@ -98,15 +98,15 @@ function VerifiedMediaPreview({
       const blob = new Blob([new Uint8Array(bytes).buffer], { type: file.mimeType });
       const url = URL.createObjectURL(blob);
       const ext = getExtensionForMime(file.mimeType);
-      const anchor = document.createElement("a");
+      const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `${file.latestLabel.replace(/[^\w.-]+/g, "_")}.${ext}`;
+      anchor.download = `${file.latestLabel.replace(/[^\w.-]+/g, '_')}.${ext}`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Falha ao baixar arquivo.");
+      setError(err instanceof Error ? err.message : 'Falha ao baixar arquivo.');
     } finally {
       setLoading(false);
     }
@@ -114,28 +114,28 @@ function VerifiedMediaPreview({
 
   return (
     <div className="stack-sm">
-      {file.mimeType === "image/webp" && objectUrl && (
+      {file.mimeType === 'image/webp' && objectUrl && (
         <div
           style={{
             borderRadius: 8,
-            overflow: "hidden",
-            border: "1px solid var(--outline-variant)",
-            background: "var(--surface-container-low)",
+            overflow: 'hidden',
+            border: '1px solid var(--outline-variant)',
+            background: 'var(--surface-container-low)',
             maxHeight: 220,
-            display: "flex",
-            justifyContent: "center",
+            display: 'flex',
+            justifyContent: 'center',
           }}
         >
           <img
             src={objectUrl}
             alt={file.latestLabel}
-            style={{ maxWidth: "100%", maxHeight: 220, objectFit: "contain" }}
+            style={{ maxWidth: '100%', maxHeight: 220, objectFit: 'contain' }}
           />
         </div>
       )}
 
       {error && (
-        <span className="md-label-medium" style={{ color: "var(--error)" }}>
+        <span className="md-label-medium" style={{ color: 'var(--error)' }}>
           {error}
         </span>
       )}
@@ -148,12 +148,12 @@ function VerifiedMediaPreview({
           onClick={() => void handleDownload()}
           title={
             serverUrl
-              ? "Baixar e validar SHA-256 localmente"
-              : "Nenhum servidor de mídia configurado"
+              ? 'Baixar e validar SHA-256 localmente'
+              : 'Nenhum servidor de mídia configurado'
           }
         >
           <MaterialIcon name="download" />
-          <span>{loading ? "Verificando..." : "Baixar verificado"}</span>
+          <span>{loading ? 'Verificando...' : 'Baixar verificado'}</span>
         </button>
       </div>
     </div>
@@ -170,9 +170,9 @@ export function CommunityFilesView({
   onOpenSubject,
   onNotifyStatus,
 }: CommunityFilesViewProps) {
-  const [filter, setFilter] = useState<FilesFilterKind>("all");
+  const [filter, setFilter] = useState<FilesFilterKind>('all');
   const [includeDrafts, setIncludeDrafts] = useState(true);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState('');
   const [serverOverrideInput, setServerOverrideInput] = useState(() => getMediaServerOverride());
   const [showServerConfig, setShowServerConfig] = useState(false);
 
@@ -185,20 +185,20 @@ export function CommunityFilesView({
       projectCommunityFiles(projection, workshopsByScope, {
         includeDrafts,
       }),
-    [includeDrafts, projection, workshopsByScope]
+    [includeDrafts, projection, workshopsByScope],
   );
 
   const normalizedQuery = query.trim().toLowerCase();
 
   const filteredMedia = useMemo(() => {
     return filesIndex.mediaFiles.filter((file) => {
-      if (filter === "videos") {
+      if (filter === 'videos') {
         return false;
       }
-      if (filter === "images" && file.mimeType !== "image/webp") {
+      if (filter === 'images' && file.mimeType !== 'image/webp') {
         return false;
       }
-      if (filter === "documents" && file.mimeType === "image/webp") {
+      if (filter === 'documents' && file.mimeType === 'image/webp') {
         return false;
       }
       if (!normalizedQuery) {
@@ -210,14 +210,14 @@ export function CommunityFilesView({
         file.usages.some(
           (u) =>
             u.title.toLowerCase().includes(normalizedQuery) ||
-            u.subjectTitle.toLowerCase().includes(normalizedQuery)
+            u.subjectTitle.toLowerCase().includes(normalizedQuery),
         )
       );
     });
   }, [filesIndex.mediaFiles, filter, normalizedQuery]);
 
   const filteredVideos = useMemo(() => {
-    if (filter !== "all" && filter !== "videos") {
+    if (filter !== 'all' && filter !== 'videos') {
       return [] as readonly CommunityExternalVideoView[];
     }
     return filesIndex.externalVideos.filter((video) => {
@@ -247,9 +247,7 @@ export function CommunityFilesView({
         <div className="channel-topbar__left">
           <button
             type="button"
-            className={
-              sidebarCollapsed ? "icon-btn" : "icon-btn channel-topbar__menu-mobile"
-            }
+            className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
             onClick={onToggleSidebar}
             title="Mostrar barra lateral"
             aria-label="Mostrar barra lateral"
@@ -291,9 +289,7 @@ export function CommunityFilesView({
               </div>
               <div className="kv-box">
                 <span className="md-label-medium">Vídeos externos (Links)</span>
-                <strong className="md-title-medium gov-tabular">
-                  {filesIndex.videoCount}
-                </strong>
+                <strong className="md-title-medium gov-tabular">{filesIndex.videoCount}</strong>
               </div>
               <div className="kv-box">
                 <span className="md-label-medium">Volume deduplicado</span>
@@ -303,25 +299,21 @@ export function CommunityFilesView({
               </div>
             </div>
 
-            <div className="btn-row" style={{ marginTop: 12, flexWrap: "wrap" }}>
-              <span className="chip">
-                Retenção de órfãos (.cmnt): {cmntOrphanDays} dias
-              </span>
+            <div className="btn-row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
+              <span className="chip">Retenção de órfãos (.cmnt): {cmntOrphanDays} dias</span>
               <span className="chip">
                 {activeMediaServerUrl
                   ? `Endpoint ativo: ${activeMediaServerUrl}`
-                  : "Nenhum endpoint de mídia configurado"}
+                  : 'Nenhum endpoint de mídia configurado'}
               </span>
             </div>
 
             {showServerConfig && (
-              <div
-                className="kv-box"
-                style={{ marginTop: 12 }}
-              >
+              <div className="kv-box" style={{ marginTop: 12 }}>
                 <div className="field" style={{ marginBottom: 8 }}>
                   <label htmlFor="local-media-override">
-                    Override local do servidor de mídia (opcional — quando o .cmnt não define `MEDIA_SERVER_URL`)
+                    Override local do servidor de mídia (opcional — quando o .cmnt não define
+                    `MEDIA_SERVER_URL`)
                   </label>
                   <div className="row-2">
                     <input
@@ -340,7 +332,7 @@ export function CommunityFilesView({
                         onNotifyStatus(
                           serverOverrideInput.trim()
                             ? `Endpoint local de mídia salvo: ${serverOverrideInput.trim()}`
-                            : "Override local removido."
+                            : 'Override local removido.',
                         );
                       }}
                     >
@@ -349,27 +341,30 @@ export function CommunityFilesView({
                   </div>
                 </div>
                 <span className="md-label-medium">
-                  Se a comunidade definir `MEDIA_SERVER_URL` no `.cmnt` (aprovado por quórum), ele tem prioridade sobre este override local.
+                  Se a comunidade definir `MEDIA_SERVER_URL` no `.cmnt` (aprovado por quórum), ele
+                  tem prioridade sobre este override local.
                 </span>
               </div>
             )}
           </section>
 
           <section className="card">
-            <div className="btn-row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-              <div className="btn-row" style={{ flexWrap: "wrap" }}>
+            <div className="btn-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <div className="btn-row" style={{ flexWrap: 'wrap' }}>
                 {(
                   [
-                    ["all", "Todos"],
-                    ["images", "Imagens"],
-                    ["documents", "Documentos"],
-                    ["videos", "Vídeos (Links)"],
+                    ['all', 'Todos'],
+                    ['images', 'Imagens'],
+                    ['documents', 'Documentos'],
+                    ['videos', 'Vídeos (Links)'],
                   ] as const
                 ).map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
-                    className={filter === key ? "btn btn--primary btn--sm" : "btn btn--outlined btn--sm"}
+                    className={
+                      filter === key ? 'btn btn--primary btn--sm' : 'btn btn--outlined btn--sm'
+                    }
                     onClick={() => setFilter(key)}
                   >
                     {label}
@@ -379,7 +374,7 @@ export function CommunityFilesView({
 
               <label
                 htmlFor="files-include-drafts"
-                style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}
               >
                 <input
                   id="files-include-drafts"
@@ -407,7 +402,9 @@ export function CommunityFilesView({
               <MaterialIcon name="folder_open" />
               <h2 className="md-title-medium">Nenhum arquivo encontrado</h2>
               <p className="md-body-medium">
-                Anexe imagens (WebP até 500 KB), documentos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS) ou links de vídeo em propostas para compor a biblioteca deduplicada da comunidade.
+                Anexe imagens (WebP até 500 KB), documentos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT,
+                ODS) ou links de vídeo em propostas para compor a biblioteca deduplicada da
+                comunidade.
               </p>
             </div>
           ) : (
@@ -417,20 +414,22 @@ export function CommunityFilesView({
                   <div className="card__header">
                     <div className="btn-row">
                       <MaterialIcon
-                        name={file.mimeType === "application/pdf" ? "picture_as_pdf" : "image"}
+                        name={file.mimeType === 'application/pdf' ? 'picture_as_pdf' : 'image'}
                       />
                       <div>
                         <h3 className="md-title-medium">{file.latestLabel}</h3>
                         <span className="md-label-medium gov-tabular">
-                          #{shortHex(file.sha256)} · {file.mimeType} · {formatBytesCompact(file.sizeBytes)} ·{" "}
-                          {formatDateMs(file.lastSeenMs)}
+                          #{shortHex(file.sha256)} · {file.mimeType} ·{' '}
+                          {formatBytesCompact(file.sizeBytes)} · {formatDateMs(file.lastSeenMs)}
                         </span>
                       </div>
                     </div>
                     <div className="btn-row">
-                      <span className={file.isPinnedInPublishedProposal ? "chip chip--memb" : "chip"}>
+                      <span
+                        className={file.isPinnedInPublishedProposal ? 'chip chip--memb' : 'chip'}
+                      >
                         {file.isPinnedInPublishedProposal
-                          ? `Fixado (${file.proposalCount} proposta${file.proposalCount > 1 ? "s" : ""})`
+                          ? `Fixado (${file.proposalCount} proposta${file.proposalCount > 1 ? 's' : ''})`
                           : `Rascunho (${file.draftCount})`}
                       </span>
                       <button
@@ -448,17 +447,15 @@ export function CommunityFilesView({
                   <VerifiedMediaPreview file={file} serverUrl={activeMediaServerUrl} />
 
                   <div className="stack-xs">
-                    <span className="md-label-medium">
-                      Referenciado em ({file.usageCount}):
-                    </span>
-                    <div className="btn-row" style={{ flexWrap: "wrap" }}>
+                    <span className="md-label-medium">Referenciado em ({file.usageCount}):</span>
+                    <div className="btn-row" style={{ flexWrap: 'wrap' }}>
                       {file.usages.map((usage) => (
                         <button
                           key={`${usage.sourceKind}-${usage.docIdHex}`}
                           type="button"
                           className="btn btn--outlined btn--sm"
                           onClick={() => {
-                            if (usage.sourceKind === "PROPOSAL") {
+                            if (usage.sourceKind === 'PROPOSAL') {
                               onOpenProposal(usage.subjectScope, usage.docIdHex);
                             } else {
                               onOpenSubject(usage.subjectScope);
@@ -466,7 +463,8 @@ export function CommunityFilesView({
                           }}
                         >
                           <span>
-                            {usage.sourceKind === "PROPOSAL" ? "Proposta" : "Rascunho"}: {usage.title} ({usage.subjectTitle})
+                            {usage.sourceKind === 'PROPOSAL' ? 'Proposta' : 'Rascunho'}:{' '}
+                            {usage.title} ({usage.subjectTitle})
                           </span>
                         </button>
                       ))}
@@ -506,14 +504,14 @@ export function CommunityFilesView({
                     </div>
                   </div>
 
-                  <div className="btn-row" style={{ flexWrap: "wrap" }}>
+                  <div className="btn-row" style={{ flexWrap: 'wrap' }}>
                     {video.usages.map((usage) => (
                       <button
                         key={`${usage.sourceKind}-${usage.docIdHex}`}
                         type="button"
                         className="btn btn--outlined btn--sm"
                         onClick={() => {
-                          if (usage.sourceKind === "PROPOSAL") {
+                          if (usage.sourceKind === 'PROPOSAL') {
                             onOpenProposal(usage.subjectScope, usage.docIdHex);
                           } else {
                             onOpenSubject(usage.subjectScope);
@@ -521,7 +519,7 @@ export function CommunityFilesView({
                         }}
                       >
                         <span>
-                          {usage.sourceKind === "PROPOSAL" ? "Proposta" : "Rascunho"}: {usage.title}
+                          {usage.sourceKind === 'PROPOSAL' ? 'Proposta' : 'Rascunho'}: {usage.title}
                         </span>
                       </button>
                     ))}

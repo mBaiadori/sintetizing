@@ -1,5 +1,5 @@
-import { DocUniverse } from "@sintetizing/wire";
-import { type Event } from "nostr-tools";
+import { DocUniverse } from '@sintetizing/wire';
+import { type Event } from 'nostr-tools';
 /**
  * Evento regular (imutável) reservado para pacotes TLV assinados de governança (.cmnt, .memb, .stze, .snap).
  */

@@ -1,5 +1,5 @@
-import type { ProposalFieldView, ProposalSummaryView } from "./types.js";
-export type FieldDiffStatus = "IDENTICAL" | "MODIFIED" | "ADDED" | "REMOVED";
+import type { ProposalFieldView, ProposalSummaryView } from './types.js';
+export type FieldDiffStatus = 'IDENTICAL' | 'MODIFIED' | 'ADDED' | 'REMOVED';
 export interface ProposalFieldDiffEntry {
     readonly key: string;
     readonly status: FieldDiffStatus;

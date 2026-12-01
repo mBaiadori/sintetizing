@@ -1,4 +1,4 @@
-import { TLVBlock, WIRE_CONSTANTS } from "./types.js";
+import { TLVBlock, WIRE_CONSTANTS } from './types.js';
 
 /**
  * Codifica uma lista de blocos TLV em uma fita de bytes brutos (Uint8Array).
@@ -10,11 +10,13 @@ export function encodeTLVBlocks(blocks: readonly TLVBlock[]): Uint8Array {
 
   for (const block of blocks) {
     if (block.tag < 0 || block.tag > WIRE_CONSTANTS.MAX_TLV_TAG || !Number.isInteger(block.tag)) {
-      throw new Error(`Tag inválida: ${block.tag}. Deve estar entre 0 e ${WIRE_CONSTANTS.MAX_TLV_TAG}.`);
+      throw new Error(
+        `Tag inválida: ${block.tag}. Deve estar entre 0 e ${WIRE_CONSTANTS.MAX_TLV_TAG}.`,
+      );
     }
     if (block.value.length > WIRE_CONSTANTS.MAX_TLV_LENGTH) {
       throw new Error(
-        `Tamanho do bloco (${block.value.length}) excede o limite máximo de ${WIRE_CONSTANTS.MAX_TLV_LENGTH} bytes.`
+        `Tamanho do bloco (${block.value.length}) excede o limite máximo de ${WIRE_CONSTANTS.MAX_TLV_LENGTH} bytes.`,
       );
     }
     totalLength += WIRE_CONSTANTS.TAG_SIZE + WIRE_CONSTANTS.LENGTH_SIZE + block.value.length;
@@ -53,7 +55,7 @@ export function decodeTLVBlocks(bytes: Uint8Array): TLVBlock[] {
 
     if (remaining < headerNeeded) {
       throw new Error(
-        `Buffer TLV corrompido ou truncado: restam ${remaining} bytes, esperado pelo menos ${headerNeeded} bytes para cabeçalho TLV.`
+        `Buffer TLV corrompido ou truncado: restam ${remaining} bytes, esperado pelo menos ${headerNeeded} bytes para cabeçalho TLV.`,
       );
     }
 
@@ -65,7 +67,7 @@ export function decodeTLVBlocks(bytes: Uint8Array): TLVBlock[] {
 
     if (offset + length > bytes.length) {
       throw new Error(
-        `Buffer TLV corrompido: bloco com tag ${tag} declara ${length} bytes, mas restam apenas ${bytes.length - offset} bytes.`
+        `Buffer TLV corrompido: bloco com tag ${tag} declara ${length} bytes, mas restam apenas ${bytes.length - offset} bytes.`,
       );
     }
 
@@ -77,4 +79,3 @@ export function decodeTLVBlocks(bytes: Uint8Array): TLVBlock[] {
 
   return blocks;
 }
-

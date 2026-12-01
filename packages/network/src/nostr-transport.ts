@@ -1,5 +1,5 @@
-import { DocUniverse } from "@sintetizing/wire";
-import { Filter, SimplePool } from "nostr-tools";
+import { DocUniverse } from '@sintetizing/wire';
+import { Filter, SimplePool } from 'nostr-tools';
 
 export interface SubscriptionCloser {
   readonly close: (reason?: string) => void;
@@ -11,12 +11,9 @@ import {
   SINTETIZE_CHAT_NOSTR_KIND,
   SINTETIZE_DRAFT_NOSTR_KIND,
   SINTETIZE_NOSTR_KIND,
-} from "./nostr-codec.js";
+} from './nostr-codec.js';
 
-export const DEFAULT_PUBLIC_NOSTR_RELAYS = [
-  "wss://relay.damus.io",
-  "wss://nos.lol",
-] as const;
+export const DEFAULT_PUBLIC_NOSTR_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol'] as const;
 
 export interface PublishResult {
   readonly eventId: string;
@@ -42,11 +39,11 @@ export interface SubscribeCommunityOptions {
  * Sugere o relay NIP-01 local quando rodando em localhost/127.0.0.1/::1.
  */
 export function getDefaultLocalRelayUrl(hostname: string): string | null {
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
+  if (hostname === 'localhost' || hostname === '127.0.0.1') {
     return `ws://${hostname}:8080`;
   }
-  if (hostname === "::1" || hostname === "[::1]") {
-    return "ws://[::1]:8080";
+  if (hostname === '::1' || hostname === '[::1]') {
+    return 'ws://[::1]:8080';
   }
   return null;
 }
@@ -58,11 +55,11 @@ export function normalizeRelayList(relays: readonly string[]): string[] {
   const seen = new Set<string>();
   const clean: string[] = [];
   for (const item of relays) {
-    const trimmed = item.trim().replace(/\/+$/, "");
+    const trimmed = item.trim().replace(/\/+$/, '');
     if (!trimmed) {
       continue;
     }
-    if (!trimmed.startsWith("ws://") && !trimmed.startsWith("wss://")) {
+    if (!trimmed.startsWith('ws://') && !trimmed.startsWith('wss://')) {
       continue;
     }
     if (!seen.has(trimmed)) {
@@ -84,17 +81,17 @@ export class NostrTransport {
     relays: readonly string[],
     communityId: string,
     rawPacket: Uint8Array,
-    ed25519PrivateKey: Uint8Array
+    ed25519PrivateKey: Uint8Array,
   ): Promise<PublishResult> {
     const cleanRelays = normalizeRelayList(relays);
     if (cleanRelays.length === 0) {
-      throw new Error("Configure ao menos 1 relay Nostr (ws:// ou wss://) para publicar.");
+      throw new Error('Configure ao menos 1 relay Nostr (ws:// ou wss://) para publicar.');
     }
 
     const { event, docIdHex, universe } = await encodePacketToNostrEvent(
       rawPacket,
       communityId,
-      ed25519PrivateKey
+      ed25519PrivateKey,
     );
 
     const results = await Promise.allSettled(this.pool.publish(cleanRelays, event));
@@ -104,7 +101,7 @@ export class NostrTransport {
     for (let i = 0; i < results.length; i++) {
       const outcome = results[i]!;
       const url = cleanRelays[i]!;
-      if (outcome.status === "fulfilled") {
+      if (outcome.status === 'fulfilled') {
         acceptedCount += 1;
       } else {
         const msg =
@@ -129,19 +126,19 @@ export class NostrTransport {
     }
 
     const kinds: number[] = [];
-    if (!options.universes || options.universes.some((u) => u !== "chat")) {
+    if (!options.universes || options.universes.some((u) => u !== 'chat')) {
       kinds.push(SINTETIZE_NOSTR_KIND);
     }
-    if (!options.universes || options.universes.includes("chat")) {
+    if (!options.universes || options.universes.includes('chat')) {
       kinds.push(SINTETIZE_CHAT_NOSTR_KIND, SINTETIZE_DRAFT_NOSTR_KIND);
     }
 
     const filter: Filter = {
       kinds,
-      "#t": [options.communityId],
+      '#t': [options.communityId],
     };
     if (options.universes && options.universes.length > 0) {
-      filter["#u"] = [...options.universes];
+      filter['#u'] = [...options.universes];
     }
     if (options.since !== undefined) {
       filter.since = options.since;
@@ -150,7 +147,7 @@ export class NostrTransport {
     const deliveredDocIds = new Set<string>(options.knownDocIds);
     let closed = false;
 
-    const params: Parameters<SimplePool["subscribeMany"]>[2] = {
+    const params: Parameters<SimplePool['subscribeMany']>[2] = {
       alreadyHaveEvent: (eventId: string) => deliveredDocIds.has(eventId),
       onevent: (event) => {
         void (async () => {
@@ -194,7 +191,7 @@ export class NostrTransport {
 
   public destroy(): void {
     for (const sub of this.activeSubs) {
-      sub.close("transport destroyed");
+      sub.close('transport destroyed');
     }
     this.activeSubs.clear();
     this.pool.destroy();

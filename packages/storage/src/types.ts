@@ -1,7 +1,7 @@
-import type { DocUniverse, MediaMimeType } from "@sintetizing/wire";
+import type { DocUniverse, MediaMimeType } from '@sintetizing/wire';
 
 export interface LocalIdentity {
-  readonly id: "self";
+  readonly id: 'self';
   readonly displayName: string;
   readonly publicKey: Uint8Array;
   readonly privateKey: Uint8Array;
@@ -39,20 +39,48 @@ export interface LocalStoreOptions {
 }
 
 export type DraftFieldInput =
-  | { readonly kind: "SUBTITLE"; readonly fieldId: string; readonly label: string }
-  | { readonly kind: "TEXT"; readonly fieldId: string; readonly label: string; readonly text: string }
-  | { readonly kind: "VALUE"; readonly fieldId: string; readonly label: string; readonly amountCents: number; readonly unit: string }
-  | { readonly kind: "LINK"; readonly fieldId: string; readonly label: string; readonly url: string }
+  | { readonly kind: 'SUBTITLE'; readonly fieldId: string; readonly label: string }
   | {
-      readonly kind: "MEDIA";
+      readonly kind: 'TEXT';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'VALUE';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly amountCents: number;
+      readonly unit: string;
+    }
+  | {
+      readonly kind: 'LINK';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly url: string;
+    }
+  | {
+      readonly kind: 'MEDIA';
       readonly fieldId: string;
       readonly label: string;
       readonly sha256: string;
       readonly mimeType: MediaMimeType;
       readonly sizeBytes: number;
     }
-  | { readonly kind: "TABLE"; readonly fieldId: string; readonly label: string; readonly columns: readonly string[]; readonly rows: readonly (readonly string[])[] }
-  | { readonly kind: "ARTICLE"; readonly fieldId: string; readonly label: string; readonly articleNum: number; readonly text: string };
+  | {
+      readonly kind: 'TABLE';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly columns: readonly string[];
+      readonly rows: readonly (readonly string[])[];
+    }
+  | {
+      readonly kind: 'ARTICLE';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly articleNum: number;
+      readonly text: string;
+    };
 
 export interface ProposalDraftRecord {
   readonly draftId: string;
@@ -69,7 +97,7 @@ export interface ProposalDraftRecord {
 export interface HiddenDocRecord {
   readonly docIdHex: string;
   readonly communityId: string;
-  readonly kind: "SUBJECT" | "PROPOSAL";
+  readonly kind: 'SUBJECT' | 'PROPOSAL';
   readonly hiddenAtMs: number;
 }
 

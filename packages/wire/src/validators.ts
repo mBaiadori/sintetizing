@@ -1,11 +1,11 @@
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
-import { INVITE_ENDORSEMENT_SIZE, INVITE_PROOF_SIZE } from "./invite.js";
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { INVITE_ENDORSEMENT_SIZE, INVITE_PROOF_SIZE } from './invite.js';
 import {
   type CommunityAdvancedParamKey,
   type CommunityAdvancedParamsPatch,
   getAdvancedParamSpecById,
   getAdvancedParamSpecByKey,
-} from "./security-defaults.js";
+} from './security-defaults.js';
 import {
   ActiveMemberSnapshotRow,
   BinaryDocument,
@@ -34,10 +34,10 @@ import {
   StructuredValueField,
   Tag,
   TLVBlock,
-} from "./types.js";
+} from './types.js';
 
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder("utf-8", { fatal: true });
+const textDecoder = new TextDecoder('utf-8', { fatal: true });
 
 const ACTIVE_MEMBER_ROW_SIZE = 40; // 32B pubKey + 8B lastActivityMs
 const COSIGNATURE_ROW_SIZE = 96; // 32B pubKey + 64B signature
@@ -57,25 +57,25 @@ const MAX_TABLE_CELL_BYTES = 500;
 const MAX_TABLE_BLOCK_BYTES = 16384;
 
 const DOC_TYPE_NAMES: Readonly<Record<number, string>> = {
-  [DocType.CONFIG]: "CONFIG",
-  [DocType.PROPOSAL]: "PROPOSAL",
-  [DocType.PICK]: "PICK",
-  [DocType.COMMUNITY_PICK]: "COMMUNITY_PICK",
-  [DocType.EXECUTION]: "EXECUTION",
-  [DocType.MEMB_JOIN]: "MEMB_JOIN",
-  [DocType.MEMB_LEAVE]: "MEMB_LEAVE",
-  [DocType.SNAPSHOT]: "SNAPSHOT",
-  [DocType.CHAT_MESSAGE]: "CHAT_MESSAGE",
-  [DocType.CHAT_DRAFT]: "CHAT_DRAFT",
-  [DocType.PROPOSAL_TEMPLATE]: "PROPOSAL_TEMPLATE",
-  [DocType.INVESTMENT]: "INVESTMENT",
-  [DocType.INVESTMENT_PICK]: "INVESTMENT_PICK",
+  [DocType.CONFIG]: 'CONFIG',
+  [DocType.PROPOSAL]: 'PROPOSAL',
+  [DocType.PICK]: 'PICK',
+  [DocType.COMMUNITY_PICK]: 'COMMUNITY_PICK',
+  [DocType.EXECUTION]: 'EXECUTION',
+  [DocType.MEMB_JOIN]: 'MEMB_JOIN',
+  [DocType.MEMB_LEAVE]: 'MEMB_LEAVE',
+  [DocType.SNAPSHOT]: 'SNAPSHOT',
+  [DocType.CHAT_MESSAGE]: 'CHAT_MESSAGE',
+  [DocType.CHAT_DRAFT]: 'CHAT_DRAFT',
+  [DocType.PROPOSAL_TEMPLATE]: 'PROPOSAL_TEMPLATE',
+  [DocType.INVESTMENT]: 'INVESTMENT',
+  [DocType.INVESTMENT_PICK]: 'INVESTMENT_PICK',
 };
 
 function validateUtf8Range(value: Uint8Array, label: string, min: number, max: number): void {
   if (value.length < min || value.length > max) {
     throw new Error(
-      `Tag ${label} inválida: tamanho de ${value.length} bytes fora do intervalo [${min}..${max}].`
+      `Tag ${label} inválida: tamanho de ${value.length} bytes fora do intervalo [${min}..${max}].`,
     );
   }
   try {
@@ -100,74 +100,74 @@ export function validateBlock(block: TLVBlock): void {
 
   switch (tag) {
     case Tag.SCOPE:
-      validateUtf8Range(value, "SCOPE (1)", 3, 128);
+      validateUtf8Range(value, 'SCOPE (1)', 3, 128);
       break;
 
     case Tag.PARENT_HASH:
-      assertExactBytes(value, 32, "PARENT_HASH (2)");
+      assertExactBytes(value, 32, 'PARENT_HASH (2)');
       break;
 
     case Tag.TIMESTAMP:
-      assertExactBytes(value, 8, "TIMESTAMP (3)");
+      assertExactBytes(value, 8, 'TIMESTAMP (3)');
       break;
 
     case Tag.TITLE:
-      validateUtf8Range(value, "TITLE (10)", 5, 160);
+      validateUtf8Range(value, 'TITLE (10)', 5, 160);
       break;
 
     case Tag.BODY:
-      validateUtf8Range(value, "BODY (11)", 1, 4000);
+      validateUtf8Range(value, 'BODY (11)', 1, 4000);
       break;
 
     case Tag.CURRENCY: {
       if (value.length < 5) {
         throw new Error(
-          `Tag CURRENCY (12) inválida: esperado no mínimo 5 bytes (4B valor + rótulo), recebido ${value.length}.`
+          `Tag CURRENCY (12) inválida: esperado no mínimo 5 bytes (4B valor + rótulo), recebido ${value.length}.`,
         );
       }
       try {
         textDecoder.decode(value.subarray(4));
       } catch {
-        throw new Error("Tag CURRENCY (12) deve conter rótulo UTF-8 válido.");
+        throw new Error('Tag CURRENCY (12) deve conter rótulo UTF-8 válido.');
       }
       break;
     }
 
     case Tag.DEADLINE:
-      assertExactBytes(value, 4, "DEADLINE (13)");
+      assertExactBytes(value, 4, 'DEADLINE (13)');
       break;
 
     case Tag.LAW_ARTICLE: {
       if (value.length < 3 || value.length > 2002) {
         throw new Error(
-          `Tag LAW_ARTICLE (14) inválida: tamanho de ${value.length} bytes fora do intervalo [3..2002].`
+          `Tag LAW_ARTICLE (14) inválida: tamanho de ${value.length} bytes fora do intervalo [3..2002].`,
         );
       }
       try {
         textDecoder.decode(value.subarray(2));
       } catch {
-        throw new Error("Tag LAW_ARTICLE (14) deve conter texto de artigo UTF-8 válido.");
+        throw new Error('Tag LAW_ARTICLE (14) deve conter texto de artigo UTF-8 válido.');
       }
       break;
     }
 
     case Tag.AUTHOR_NAME:
-      validateUtf8Range(value, "AUTHOR_NAME (15)", 1, 64);
+      validateUtf8Range(value, 'AUTHOR_NAME (15)', 1, 64);
       break;
 
     case Tag.QUORUM_PCT: {
-      assertExactBytes(value, 1, "QUORUM_PCT (16)");
+      assertExactBytes(value, 1, 'QUORUM_PCT (16)');
       const pct = value[0]!;
       if (pct < 1 || pct > 100) {
         throw new Error(
-          `Tag QUORUM_PCT (16) inválida: percentual ${pct} fora do intervalo [1..100].`
+          `Tag QUORUM_PCT (16) inválida: percentual ${pct} fora do intervalo [1..100].`,
         );
       }
       break;
     }
 
     case Tag.CONFIG_KIND: {
-      assertExactBytes(value, 1, "CONFIG_KIND (17)");
+      assertExactBytes(value, 1, 'CONFIG_KIND (17)');
       const kind = value[0]!;
       if (
         kind !== ConfigKind.COMMUNITY &&
@@ -176,23 +176,21 @@ export function validateBlock(block: TLVBlock): void {
         kind !== ConfigKind.TEMPLATE_CATEGORY
       ) {
         throw new Error(
-          `Tag CONFIG_KIND (17) inválida: tipo ${kind} desconhecido. Esperado 1 (COMMUNITY), 2 (SUBJECT), 3 (CATEGORY) ou 4 (TEMPLATE_CATEGORY).`
+          `Tag CONFIG_KIND (17) inválida: tipo ${kind} desconhecido. Esperado 1 (COMMUNITY), 2 (SUBJECT), 3 (CATEGORY) ou 4 (TEMPLATE_CATEGORY).`,
         );
       }
       break;
     }
 
     case Tag.INACTIVITY_DAYS:
-      readUint16RangeBlock(block, 1, 3650, "INACTIVITY_DAYS (18)");
+      readUint16RangeBlock(block, 1, 3650, 'INACTIVITY_DAYS (18)');
       break;
 
     case Tag.INVITE_POLICY: {
-      assertExactBytes(value, 1, "INVITE_POLICY (19)");
+      assertExactBytes(value, 1, 'INVITE_POLICY (19)');
       const policy = value[0]!;
       if (policy !== InvitePolicy.ANY_ACTIVE_MEMBER && policy !== InvitePolicy.FOUNDER_ONLY) {
-        throw new Error(
-          `Tag INVITE_POLICY (19) inválida: política ${policy} desconhecida.`
-        );
+        throw new Error(`Tag INVITE_POLICY (19) inválida: política ${policy} desconhecida.`);
       }
       break;
     }
@@ -200,21 +198,21 @@ export function validateBlock(block: TLVBlock): void {
     case Tag.PICK_TARGET:
       if (value.length !== 4 && value.length !== 32) {
         throw new Error(
-          `Tag PICK_TARGET (20) inválida: esperado 4 bytes (índice) ou 32 bytes (hash), recebido ${value.length}.`
+          `Tag PICK_TARGET (20) inválida: esperado 4 bytes (índice) ou 32 bytes (hash), recebido ${value.length}.`,
         );
       }
       break;
 
     case Tag.PARENT_COMMUNITY_HASH:
-      assertExactBytes(value, 32, "PARENT_COMMUNITY_HASH (21)");
+      assertExactBytes(value, 32, 'PARENT_COMMUNITY_HASH (21)');
       break;
 
     case Tag.INVITE_PROOF:
-      assertExactBytes(value, INVITE_PROOF_SIZE, "INVITE_PROOF (22)");
+      assertExactBytes(value, INVITE_PROOF_SIZE, 'INVITE_PROOF (22)');
       break;
 
     case Tag.CATEGORY_HASH:
-      assertExactBytes(value, 32, "CATEGORY_HASH (23)");
+      assertExactBytes(value, 32, 'CATEGORY_HASH (23)');
       break;
 
     case Tag.DELIBERATION_MODE:
@@ -242,17 +240,17 @@ export function validateBlock(block: TLVBlock): void {
       break;
 
     case Tag.CUTOFF_HASH:
-      assertExactBytes(value, 32, "CUTOFF_HASH (30)");
+      assertExactBytes(value, 32, 'CUTOFF_HASH (30)');
       break;
 
     case Tag.ACTIVE_CMNT_HASH:
-      assertExactBytes(value, 32, "ACTIVE_CMNT_HASH (31)");
+      assertExactBytes(value, 32, 'ACTIVE_CMNT_HASH (31)');
       break;
 
     case Tag.ACTIVE_MEMBERS_TABLE:
       if (value.length === 0 || value.length % ACTIVE_MEMBER_ROW_SIZE !== 0) {
         throw new Error(
-          `Tag ACTIVE_MEMBERS_TABLE (32) inválida: esperado múltiplo positivo de ${ACTIVE_MEMBER_ROW_SIZE} bytes, recebido ${value.length}.`
+          `Tag ACTIVE_MEMBERS_TABLE (32) inválida: esperado múltiplo positivo de ${ACTIVE_MEMBER_ROW_SIZE} bytes, recebido ${value.length}.`,
         );
       }
       break;
@@ -260,13 +258,13 @@ export function validateBlock(block: TLVBlock): void {
     case Tag.COSIGNATURES:
       if (value.length === 0 || value.length % COSIGNATURE_ROW_SIZE !== 0) {
         throw new Error(
-          `Tag COSIGNATURES (33) inválida: esperado múltiplo positivo de ${COSIGNATURE_ROW_SIZE} bytes, recebido ${value.length}.`
+          `Tag COSIGNATURES (33) inválida: esperado múltiplo positivo de ${COSIGNATURE_ROW_SIZE} bytes, recebido ${value.length}.`,
         );
       }
       break;
 
     case Tag.DRAFT_ID:
-      validateUtf8Range(value, "DRAFT_ID (34)", 1, 64);
+      validateUtf8Range(value, 'DRAFT_ID (34)', 1, 64);
       break;
 
     case Tag.DRAFT_STATUS:
@@ -274,7 +272,7 @@ export function validateBlock(block: TLVBlock): void {
       break;
 
     case Tag.INVITE_ENDORSEMENT:
-      assertExactBytes(value, INVITE_ENDORSEMENT_SIZE, "INVITE_ENDORSEMENT (36)");
+      assertExactBytes(value, INVITE_ENDORSEMENT_SIZE, 'INVITE_ENDORSEMENT (36)');
       break;
 
     case Tag.INVT_ENABLED:
@@ -294,7 +292,7 @@ export function validateBlock(block: TLVBlock): void {
       break;
 
     case Tag.INVT_INVESTOR_PUB:
-      assertExactBytes(value, 32, "INVT_INVESTOR_PUB (41)");
+      assertExactBytes(value, 32, 'INVT_INVESTOR_PUB (41)');
       break;
 
     case Tag.INVT_PICK_ACTION:
@@ -340,7 +338,7 @@ function assertHasTag(blocks: readonly TLVBlock[], tag: number, msg: string): vo
 export function validateDocumentStructure(
   docType: number,
   seq: number,
-  blocks: readonly TLVBlock[]
+  blocks: readonly TLVBlock[],
 ): void {
   for (const block of blocks) {
     validateBlock(block);
@@ -349,24 +347,24 @@ export function validateDocumentStructure(
   switch (docType) {
     case DocType.CONFIG:
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento CONFIG (0) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.TITLE, "Documento CONFIG (0) requer a tag TITLE (10).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento CONFIG (0) requer a tag SCOPE (1).');
+      assertHasTag(blocks, Tag.TITLE, 'Documento CONFIG (0) requer a tag TITLE (10).');
       break;
 
     case DocType.PROPOSAL:
       if (seq !== 1) {
         throw new Error(`Documento PROPOSTA (1) deve ter seq = 1. Recebido: ${seq}.`);
       }
-      assertHasTag(blocks, Tag.SCOPE, "Documento PROPOSTA (1) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.TITLE, "Documento PROPOSTA (1) requer a tag TITLE (10).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento PROPOSTA (1) requer a tag SCOPE (1).');
+      assertHasTag(blocks, Tag.TITLE, 'Documento PROPOSTA (1) requer a tag TITLE (10).');
       break;
 
     case DocType.PROPOSAL_TEMPLATE:
       if (seq !== 1) {
         throw new Error(`Documento PROPOSAL_TEMPLATE (10) deve ter seq = 1. Recebido: ${seq}.`);
       }
-      assertHasTag(blocks, Tag.SCOPE, "Documento PROPOSAL_TEMPLATE (10) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.TITLE, "Documento PROPOSAL_TEMPLATE (10) requer a tag TITLE (10).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento PROPOSAL_TEMPLATE (10) requer a tag SCOPE (1).');
+      assertHasTag(blocks, Tag.TITLE, 'Documento PROPOSAL_TEMPLATE (10) requer a tag TITLE (10).');
       break;
 
     case DocType.PICK: {
@@ -374,7 +372,7 @@ export function validateDocumentStructure(
       const targets = blocks.filter((b) => b.tag === Tag.PICK_TARGET);
       if (targets.length !== 1) {
         throw new Error(
-          `Documento PICK (2) deve conter exatamente 1 tag PICK_TARGET (20). Encontrados: ${targets.length}.`
+          `Documento PICK (2) deve conter exatamente 1 tag PICK_TARGET (20). Encontrados: ${targets.length}.`,
         );
       }
       break;
@@ -382,50 +380,74 @@ export function validateDocumentStructure(
 
     case DocType.COMMUNITY_PICK:
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento COMMUNITY_PICK (3) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.PICK_TARGET, "Documento COMMUNITY_PICK (3) requer a tag PICK_TARGET (20).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento COMMUNITY_PICK (3) requer a tag SCOPE (1).');
+      assertHasTag(
+        blocks,
+        Tag.PICK_TARGET,
+        'Documento COMMUNITY_PICK (3) requer a tag PICK_TARGET (20).',
+      );
       break;
 
     case DocType.EXECUTION:
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento EXECUTION (4) requer a tag SCOPE (1).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento EXECUTION (4) requer a tag SCOPE (1).');
       break;
 
     case DocType.MEMB_JOIN:
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento MEMB_JOIN (5) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.INVITE_PROOF, "Documento MEMB_JOIN (5) requer a tag INVITE_PROOF (22).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento MEMB_JOIN (5) requer a tag SCOPE (1).');
+      assertHasTag(
+        blocks,
+        Tag.INVITE_PROOF,
+        'Documento MEMB_JOIN (5) requer a tag INVITE_PROOF (22).',
+      );
       break;
 
     case DocType.MEMB_LEAVE:
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento MEMB_LEAVE (6) requer a tag SCOPE (1).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento MEMB_LEAVE (6) requer a tag SCOPE (1).');
       break;
 
     case DocType.SNAPSHOT:
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento SNAPSHOT (7) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.CUTOFF_HASH, "Documento SNAPSHOT (7) requer a tag CUTOFF_HASH (30).");
-      assertHasTag(blocks, Tag.ACTIVE_CMNT_HASH, "Documento SNAPSHOT (7) requer a tag ACTIVE_CMNT_HASH (31).");
-      assertHasTag(blocks, Tag.ACTIVE_MEMBERS_TABLE, "Documento SNAPSHOT (7) requer a tag ACTIVE_MEMBERS_TABLE (32).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento SNAPSHOT (7) requer a tag SCOPE (1).');
+      assertHasTag(
+        blocks,
+        Tag.CUTOFF_HASH,
+        'Documento SNAPSHOT (7) requer a tag CUTOFF_HASH (30).',
+      );
+      assertHasTag(
+        blocks,
+        Tag.ACTIVE_CMNT_HASH,
+        'Documento SNAPSHOT (7) requer a tag ACTIVE_CMNT_HASH (31).',
+      );
+      assertHasTag(
+        blocks,
+        Tag.ACTIVE_MEMBERS_TABLE,
+        'Documento SNAPSHOT (7) requer a tag ACTIVE_MEMBERS_TABLE (32).',
+      );
       break;
 
     case DocType.CHAT_MESSAGE:
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento CHAT_MESSAGE (8) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.BODY, "Documento CHAT_MESSAGE (8) requer a tag BODY (11).");
-      assertHasTag(blocks, Tag.TIMESTAMP, "Documento CHAT_MESSAGE (8) requer a tag TIMESTAMP (3).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento CHAT_MESSAGE (8) requer a tag SCOPE (1).');
+      assertHasTag(blocks, Tag.BODY, 'Documento CHAT_MESSAGE (8) requer a tag BODY (11).');
+      assertHasTag(blocks, Tag.TIMESTAMP, 'Documento CHAT_MESSAGE (8) requer a tag TIMESTAMP (3).');
       break;
 
     case DocType.CHAT_DRAFT: {
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento CHAT_DRAFT (9) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.DRAFT_ID, "Documento CHAT_DRAFT (9) requer a tag DRAFT_ID (34).");
-      assertHasTag(blocks, Tag.DRAFT_STATUS, "Documento CHAT_DRAFT (9) requer a tag DRAFT_STATUS (35).");
-      assertHasTag(blocks, Tag.TIMESTAMP, "Documento CHAT_DRAFT (9) requer a tag TIMESTAMP (3).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento CHAT_DRAFT (9) requer a tag SCOPE (1).');
+      assertHasTag(blocks, Tag.DRAFT_ID, 'Documento CHAT_DRAFT (9) requer a tag DRAFT_ID (34).');
+      assertHasTag(
+        blocks,
+        Tag.DRAFT_STATUS,
+        'Documento CHAT_DRAFT (9) requer a tag DRAFT_STATUS (35).',
+      );
+      assertHasTag(blocks, Tag.TIMESTAMP, 'Documento CHAT_DRAFT (9) requer a tag TIMESTAMP (3).');
       const statusBlock = blocks.find((b) => b.tag === Tag.DRAFT_STATUS);
       if (statusBlock && readDraftStatusBlock(statusBlock) === DraftStatus.ACTIVE) {
-        assertHasTag(blocks, Tag.TITLE, "Documento CHAT_DRAFT (9) ativo requer a tag TITLE (10).");
+        assertHasTag(blocks, Tag.TITLE, 'Documento CHAT_DRAFT (9) ativo requer a tag TITLE (10).');
       }
       break;
     }
@@ -434,29 +456,33 @@ export function validateDocumentStructure(
       if (seq !== 1) {
         throw new Error(`Documento INVESTMENT (11) deve ter seq = 1. Recebido: ${seq}.`);
       }
-      assertHasTag(blocks, Tag.SCOPE, "Documento INVESTMENT (11) requer a tag SCOPE (1).");
-      assertHasTag(blocks, Tag.TITLE, "Documento INVESTMENT (11) requer a tag TITLE (10).");
-      assertHasTag(blocks, Tag.TIMESTAMP, "Documento INVESTMENT (11) requer a tag TIMESTAMP (3).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento INVESTMENT (11) requer a tag SCOPE (1).');
+      assertHasTag(blocks, Tag.TITLE, 'Documento INVESTMENT (11) requer a tag TITLE (10).');
+      assertHasTag(blocks, Tag.TIMESTAMP, 'Documento INVESTMENT (11) requer a tag TIMESTAMP (3).');
       assertHasTag(
         blocks,
         Tag.INVT_OPERATION,
-        "Documento INVESTMENT (11) requer a tag INVT_OPERATION (39)."
+        'Documento INVESTMENT (11) requer a tag INVT_OPERATION (39).',
       );
-      assertHasTag(blocks, Tag.INVT_UNITS, "Documento INVESTMENT (11) requer a tag INVT_UNITS (40).");
+      assertHasTag(
+        blocks,
+        Tag.INVT_UNITS,
+        'Documento INVESTMENT (11) requer a tag INVT_UNITS (40).',
+      );
       break;
 
     case DocType.INVESTMENT_PICK: {
       assertPositiveSeq(docType, seq);
-      assertHasTag(blocks, Tag.SCOPE, "Documento INVESTMENT_PICK (12) requer a tag SCOPE (1).");
+      assertHasTag(blocks, Tag.SCOPE, 'Documento INVESTMENT_PICK (12) requer a tag SCOPE (1).');
       assertHasTag(
         blocks,
         Tag.TIMESTAMP,
-        "Documento INVESTMENT_PICK (12) requer a tag TIMESTAMP (3)."
+        'Documento INVESTMENT_PICK (12) requer a tag TIMESTAMP (3).',
       );
       const targets = blocks.filter((b) => b.tag === Tag.PICK_TARGET);
       if (targets.length !== 1 || targets[0]!.value.length !== 32) {
         throw new Error(
-          "Documento INVESTMENT_PICK (12) deve conter exatamente 1 tag PICK_TARGET (20) de 32 bytes."
+          'Documento INVESTMENT_PICK (12) deve conter exatamente 1 tag PICK_TARGET (20) de 32 bytes.',
         );
       }
       break;
@@ -480,28 +506,28 @@ export function getDocumentUniverse(doc: BinaryDocument): DocUniverse {
         kind === ConfigKind.CATEGORY ||
         kind === ConfigKind.TEMPLATE_CATEGORY
       ) {
-        return "stze";
+        return 'stze';
       }
-      return "cmnt";
+      return 'cmnt';
     }
     case DocType.MEMB_JOIN:
     case DocType.MEMB_LEAVE:
     case DocType.PICK:
     case DocType.COMMUNITY_PICK:
     case DocType.INVESTMENT_PICK:
-      return "memb";
+      return 'memb';
     case DocType.SNAPSHOT:
-      return "snap";
+      return 'snap';
     case DocType.CHAT_MESSAGE:
     case DocType.CHAT_DRAFT:
-      return "chat";
+      return 'chat';
     case DocType.INVESTMENT:
-      return "invt";
+      return 'invt';
     case DocType.PROPOSAL:
     case DocType.EXECUTION:
     case DocType.PROPOSAL_TEMPLATE:
     default:
-      return "stze";
+      return 'stze';
   }
 }
 
@@ -602,7 +628,7 @@ export function createConfigKindBlock(kind: ConfigKindValue): TLVBlock {
     kind !== ConfigKind.TEMPLATE_CATEGORY
   ) {
     throw new Error(
-      `Tipo de configuração inválido: ${String(kind)}. Esperado 1 (COMMUNITY), 2 (SUBJECT), 3 (CATEGORY) ou 4 (TEMPLATE_CATEGORY).`
+      `Tipo de configuração inválido: ${String(kind)}. Esperado 1 (COMMUNITY), 2 (SUBJECT), 3 (CATEGORY) ou 4 (TEMPLATE_CATEGORY).`,
     );
   }
   return { tag: Tag.CONFIG_KIND, value: new Uint8Array([kind]) };
@@ -620,7 +646,7 @@ function createUint16RangeBlock(
   val: number,
   min: number,
   max: number,
-  label: string
+  label: string,
 ): TLVBlock {
   if (!Number.isInteger(val) || val < min || val > max) {
     throw new Error(`${label} inválido: ${val}. Esperado inteiro em [${min}..${max}].`);
@@ -631,12 +657,7 @@ function createUint16RangeBlock(
   return { tag, value };
 }
 
-function readUint16RangeBlock(
-  block: TLVBlock,
-  min: number,
-  max: number,
-  label: string
-): number {
+function readUint16RangeBlock(block: TLVBlock, min: number, max: number, label: string): number {
   assertExactBytes(block.value, 2, label);
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   const val = view.getUint16(0, false);
@@ -647,7 +668,7 @@ function readUint16RangeBlock(
 }
 
 export function createInactivityDaysBlock(days: number): TLVBlock {
-  return createUint16RangeBlock(Tag.INACTIVITY_DAYS, days, 1, 3650, "INACTIVITY_DAYS");
+  return createUint16RangeBlock(Tag.INACTIVITY_DAYS, days, 1, 3650, 'INACTIVITY_DAYS');
 }
 
 export function createInvitePolicyBlock(policy: InvitePolicyValue): TLVBlock {
@@ -658,7 +679,7 @@ export function createInvitePolicyBlock(policy: InvitePolicyValue): TLVBlock {
 }
 
 export function createPickTargetBlock(target: number | Uint8Array): TLVBlock {
-  if (typeof target === "number") {
+  if (typeof target === 'number') {
     if (target < 0 || !Number.isInteger(target) || target > 0xffffffff) {
       throw new Error(`Target numérico inválido: ${target}.`);
     }
@@ -683,7 +704,7 @@ export function createParentCommunityHashBlock(hash: Uint8Array): TLVBlock {
 export function createInviteProofBlock(proofBytes: Uint8Array): TLVBlock {
   if (proofBytes.length !== INVITE_PROOF_SIZE) {
     throw new Error(
-      `INVITE_PROOF deve ter ${INVITE_PROOF_SIZE} bytes. Recebido: ${proofBytes.length}.`
+      `INVITE_PROOF deve ter ${INVITE_PROOF_SIZE} bytes. Recebido: ${proofBytes.length}.`,
     );
   }
   return { tag: Tag.INVITE_PROOF, value: new Uint8Array(proofBytes) };
@@ -692,14 +713,14 @@ export function createInviteProofBlock(proofBytes: Uint8Array): TLVBlock {
 export function createInviteEndorsementBlock(endorsementBytes: Uint8Array): TLVBlock {
   if (endorsementBytes.length !== INVITE_ENDORSEMENT_SIZE) {
     throw new Error(
-      `INVITE_ENDORSEMENT deve ter ${INVITE_ENDORSEMENT_SIZE} bytes. Recebido: ${endorsementBytes.length}.`
+      `INVITE_ENDORSEMENT deve ter ${INVITE_ENDORSEMENT_SIZE} bytes. Recebido: ${endorsementBytes.length}.`,
     );
   }
   return { tag: Tag.INVITE_ENDORSEMENT, value: new Uint8Array(endorsementBytes) };
 }
 
 export function readInviteEndorsementBlock(block: TLVBlock): Uint8Array {
-  assertExactBytes(block.value, INVITE_ENDORSEMENT_SIZE, "INVITE_ENDORSEMENT (36)");
+  assertExactBytes(block.value, INVITE_ENDORSEMENT_SIZE, 'INVITE_ENDORSEMENT (36)');
   return block.value.slice();
 }
 
@@ -717,11 +738,9 @@ export function createActiveCmntHashBlock(hash: Uint8Array): TLVBlock {
   return { tag: Tag.ACTIVE_CMNT_HASH, value: new Uint8Array(hash) };
 }
 
-export function createActiveMembersTableBlock(
-  rows: readonly ActiveMemberSnapshotRow[]
-): TLVBlock {
+export function createActiveMembersTableBlock(rows: readonly ActiveMemberSnapshotRow[]): TLVBlock {
   if (rows.length === 0) {
-    throw new Error("ACTIVE_MEMBERS_TABLE exige ao menos 1 membro ativo.");
+    throw new Error('ACTIVE_MEMBERS_TABLE exige ao menos 1 membro ativo.');
   }
   const value = new Uint8Array(rows.length * ACTIVE_MEMBER_ROW_SIZE);
   const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
@@ -742,7 +761,7 @@ export function createActiveMembersTableBlock(
 
 export function createCosignaturesBlock(entries: readonly CosignatureEntry[]): TLVBlock {
   if (entries.length === 0) {
-    throw new Error("COSIGNATURES exige ao menos 1 assinatura.");
+    throw new Error('COSIGNATURES exige ao menos 1 assinatura.');
   }
   const value = new Uint8Array(entries.length * COSIGNATURE_ROW_SIZE);
   for (let i = 0; i < entries.length; i++) {
@@ -770,18 +789,18 @@ function encodeFieldHeader(
   label: string,
   minLabelBytes: number,
   maxLabelBytes: number,
-  tagLabel: string
+  tagLabel: string,
 ): Uint8Array {
   const idBytes = textEncoder.encode(fieldId.trim());
   if (idBytes.length < 1 || idBytes.length > MAX_FIELD_ID_BYTES) {
     throw new Error(
-      `Tag ${tagLabel} inválida: fieldId deve ter entre 1 e ${MAX_FIELD_ID_BYTES} bytes.`
+      `Tag ${tagLabel} inválida: fieldId deve ter entre 1 e ${MAX_FIELD_ID_BYTES} bytes.`,
     );
   }
   const labelBytes = textEncoder.encode(label.trim());
   if (labelBytes.length < minLabelBytes || labelBytes.length > maxLabelBytes) {
     throw new Error(
-      `Tag ${tagLabel} inválida: rótulo deve ter entre ${minLabelBytes} e ${maxLabelBytes} bytes.`
+      `Tag ${tagLabel} inválida: rótulo deve ter entre ${minLabelBytes} e ${maxLabelBytes} bytes.`,
     );
   }
   const header = new Uint8Array(2 + idBytes.length + labelBytes.length);
@@ -796,7 +815,7 @@ function decodeFieldHeader(
   value: Uint8Array,
   tagLabel: string,
   minLabelBytes: number,
-  maxLabelBytes: number
+  maxLabelBytes: number,
 ): { fieldId: string; label: string; payloadOffset: number } {
   if (value.length < 3) {
     throw new Error(`Tag ${tagLabel} corrompida: cabeçalho de campo truncado.`);
@@ -814,7 +833,7 @@ function decodeFieldHeader(
     labelLenOffset + 1 + labelLen > value.length
   ) {
     throw new Error(
-      `Tag ${tagLabel} inválida: tamanho de rótulo (${labelLen}) fora de [${minLabelBytes}..${maxLabelBytes}].`
+      `Tag ${tagLabel} inválida: tamanho de rótulo (${labelLen}) fora de [${minLabelBytes}..${maxLabelBytes}].`,
     );
   }
   const labelStart = labelLenOffset + 1;
@@ -827,11 +846,14 @@ function decodeFieldHeader(
 }
 
 function assertValidHttpUrl(url: string, label: string): void {
-  if (!url.startsWith("https://") && !url.startsWith("http://")) {
+  if (!url.startsWith('https://') && !url.startsWith('http://')) {
     throw new Error(`URL do bloco ${label} deve iniciar com http:// ou https://.`);
   }
-  if (/[\s\x00-\x1f\x7f]/.test(url)) {
-    throw new Error(`URL do bloco ${label} não pode conter espaços ou caracteres de controle.`);
+  for (let i = 0; i < url.length; i += 1) {
+    const code = url.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || /\s/.test(url[i] ?? '')) {
+      throw new Error(`URL do bloco ${label} não pode conter espaços ou caracteres de controle.`);
+    }
   }
 }
 
@@ -841,7 +863,7 @@ function encodeHttpUrlBytes(url: string, label: string): Uint8Array {
   const urlBytes = textEncoder.encode(cleanUrl);
   if (urlBytes.length < MIN_LINK_URL_BYTES || urlBytes.length > MAX_LINK_URL_BYTES) {
     throw new Error(
-      `${label} inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`
+      `${label} inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`,
     );
   }
   return urlBytes;
@@ -850,7 +872,7 @@ function encodeHttpUrlBytes(url: string, label: string): Uint8Array {
 function decodeHttpUrlBytes(urlBytes: Uint8Array, label: string): string {
   if (urlBytes.length < MIN_LINK_URL_BYTES || urlBytes.length > MAX_LINK_URL_BYTES) {
     throw new Error(
-      `Bloco ${label} inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`
+      `Bloco ${label} inválido: URL com ${urlBytes.length} bytes fora de [${MIN_LINK_URL_BYTES}..${MAX_LINK_URL_BYTES}].`,
     );
   }
   const url = decodeStrictUtf8(urlBytes, label);
@@ -875,7 +897,7 @@ export function createFieldSubtitleBlock(field: StructuredSubtitleField): TLVBlo
     field.label,
     1,
     MAX_SUBTITLE_LABEL_BYTES,
-    "FIELD_SUBTITLE (25)"
+    'FIELD_SUBTITLE (25)',
   );
   return { tag: Tag.FIELD_SUBTITLE, value };
 }
@@ -886,12 +908,12 @@ export function createFieldTextBlock(field: StructuredTextField): TLVBlock {
     field.label,
     0,
     MAX_FIELD_LABEL_BYTES,
-    "FIELD_TEXT (26)"
+    'FIELD_TEXT (26)',
   );
   const textBytes = textEncoder.encode(field.text);
   if (textBytes.length < 1 || textBytes.length > MAX_FIELD_TEXT_BYTES) {
     throw new Error(
-      `FIELD_TEXT (26) inválido: texto com ${textBytes.length} bytes fora de [1..${MAX_FIELD_TEXT_BYTES}].`
+      `FIELD_TEXT (26) inválido: texto com ${textBytes.length} bytes fora de [1..${MAX_FIELD_TEXT_BYTES}].`,
     );
   }
   const value = new Uint8Array(header.length + textBytes.length);
@@ -909,12 +931,12 @@ export function createFieldValueBlock(field: StructuredValueField): TLVBlock {
     field.label,
     1,
     MAX_FIELD_LABEL_BYTES,
-    "FIELD_VALUE (27)"
+    'FIELD_VALUE (27)',
   );
   const unitBytes = textEncoder.encode(field.unit.trim());
   if (unitBytes.length < 1 || unitBytes.length > MAX_VALUE_UNIT_BYTES) {
     throw new Error(
-      `FIELD_VALUE (27) inválido: unidade com ${unitBytes.length} bytes fora de [1..${MAX_VALUE_UNIT_BYTES}].`
+      `FIELD_VALUE (27) inválido: unidade com ${unitBytes.length} bytes fora de [1..${MAX_VALUE_UNIT_BYTES}].`,
     );
   }
   const value = new Uint8Array(header.length + 9 + unitBytes.length);
@@ -932,9 +954,9 @@ export function createFieldLinkBlock(field: StructuredLinkField): TLVBlock {
     field.label,
     0,
     MAX_FIELD_LABEL_BYTES,
-    "FIELD_LINK (28)"
+    'FIELD_LINK (28)',
   );
-  const urlBytes = encodeHttpUrlBytes(field.url, "FIELD_LINK (28)");
+  const urlBytes = encodeHttpUrlBytes(field.url, 'FIELD_LINK (28)');
   const value = new Uint8Array(header.length + urlBytes.length);
   value.set(header, 0);
   value.set(urlBytes, header.length);
@@ -947,11 +969,13 @@ export function createFieldMediaBlock(field: StructuredMediaField): TLVBlock {
     field.label,
     0,
     MAX_FIELD_LABEL_BYTES,
-    "FIELD_MEDIA (43)"
+    'FIELD_MEDIA (43)',
   );
   const cleanSha = field.sha256.trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(cleanSha)) {
-    throw new Error("FIELD_MEDIA (43) inválido: sha256 deve conter exatamente 64 caracteres hexadecimais.");
+    throw new Error(
+      'FIELD_MEDIA (43) inválido: sha256 deve conter exatamente 64 caracteres hexadecimais.',
+    );
   }
   const cleanMime = field.mimeType.trim().toLowerCase();
   if (!isAllowedMediaMime(cleanMime)) {
@@ -960,7 +984,7 @@ export function createFieldMediaBlock(field: StructuredMediaField): TLVBlock {
   const maxBytes = MEDIA_MIME_MAX_BYTES[cleanMime];
   if (!Number.isSafeInteger(field.sizeBytes) || field.sizeBytes < 1 || field.sizeBytes > maxBytes) {
     throw new Error(
-      `FIELD_MEDIA (43) inválido: sizeBytes (${field.sizeBytes}) fora de [1..${maxBytes}] para ${cleanMime}.`
+      `FIELD_MEDIA (43) inválido: sizeBytes (${field.sizeBytes}) fora de [1..${maxBytes}] para ${cleanMime}.`,
     );
   }
   const mimeBytes = textEncoder.encode(cleanMime);
@@ -989,15 +1013,19 @@ export function createFieldTableBlock(field: StructuredTableField): TLVBlock {
     field.label,
     0,
     MAX_FIELD_LABEL_BYTES,
-    "FIELD_TABLE (29)"
+    'FIELD_TABLE (29)',
   );
   const colCount = field.columns.length;
   const rowCount = field.rows.length;
   if (colCount < 1 || colCount > MAX_TABLE_COLS) {
-    throw new Error(`FIELD_TABLE (29) inválida: colunas (${colCount}) fora de [1..${MAX_TABLE_COLS}].`);
+    throw new Error(
+      `FIELD_TABLE (29) inválida: colunas (${colCount}) fora de [1..${MAX_TABLE_COLS}].`,
+    );
   }
   if (rowCount < 1 || rowCount > MAX_TABLE_ROWS) {
-    throw new Error(`FIELD_TABLE (29) inválida: linhas (${rowCount}) fora de [1..${MAX_TABLE_ROWS}].`);
+    throw new Error(
+      `FIELD_TABLE (29) inválida: linhas (${rowCount}) fora de [1..${MAX_TABLE_ROWS}].`,
+    );
   }
 
   const encodedCells: Uint8Array[] = [];
@@ -1006,9 +1034,7 @@ export function createFieldTableBlock(field: StructuredTableField): TLVBlock {
   const pushCell = (raw: string) => {
     const bytes = textEncoder.encode(raw);
     if (bytes.length > MAX_TABLE_CELL_BYTES) {
-      throw new Error(
-        `FIELD_TABLE (29) inválida: célula excede ${MAX_TABLE_CELL_BYTES} bytes.`
-      );
+      throw new Error(`FIELD_TABLE (29) inválida: célula excede ${MAX_TABLE_CELL_BYTES} bytes.`);
     }
     encodedCells.push(bytes);
     cellsByteLength += 2 + bytes.length;
@@ -1020,7 +1046,7 @@ export function createFieldTableBlock(field: StructuredTableField): TLVBlock {
   for (const row of field.rows) {
     if (row.length !== colCount) {
       throw new Error(
-        `FIELD_TABLE (29) inválida: linha com ${row.length} colunas, esperado ${colCount}.`
+        `FIELD_TABLE (29) inválida: linha com ${row.length} colunas, esperado ${colCount}.`,
       );
     }
     for (const cell of row) {
@@ -1031,7 +1057,7 @@ export function createFieldTableBlock(field: StructuredTableField): TLVBlock {
   const totalLength = header.length + 3 + cellsByteLength;
   if (totalLength > MAX_TABLE_BLOCK_BYTES) {
     throw new Error(
-      `FIELD_TABLE (29) inválida: tamanho total (${totalLength}B) excede ${MAX_TABLE_BLOCK_BYTES} bytes.`
+      `FIELD_TABLE (29) inválida: tamanho total (${totalLength}B) excede ${MAX_TABLE_BLOCK_BYTES} bytes.`,
     );
   }
 
@@ -1062,14 +1088,14 @@ export function readUtf8Block(block: TLVBlock): string {
 }
 
 export function readTimestampBlock(block: TLVBlock): number {
-  assertExactBytes(block.value, 8, "TIMESTAMP (3)");
+  assertExactBytes(block.value, 8, 'TIMESTAMP (3)');
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   return Number(view.getBigUint64(0, false));
 }
 
 export function readCurrencyBlock(block: TLVBlock): { cents: number; label: string } {
   if (block.value.length < 5) {
-    throw new Error("Bloco de moeda corrompido: tamanho menor que 5 bytes.");
+    throw new Error('Bloco de moeda corrompido: tamanho menor que 5 bytes.');
   }
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   const cents = view.getUint32(0, false);
@@ -1079,7 +1105,7 @@ export function readCurrencyBlock(block: TLVBlock): { cents: number; label: stri
 
 export function readLawArticleBlock(block: TLVBlock): { articleNum: number; text: string } {
   if (block.value.length < 3) {
-    throw new Error("Bloco de artigo corrompido: tamanho menor que 3 bytes.");
+    throw new Error('Bloco de artigo corrompido: tamanho menor que 3 bytes.');
   }
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   const articleNum = view.getUint16(0, false);
@@ -1087,7 +1113,10 @@ export function readLawArticleBlock(block: TLVBlock): { articleNum: number; text
   return { articleNum, text };
 }
 
-export function readPickTargetBlock(block: TLVBlock): { targetSeq?: number; targetHash?: Uint8Array } {
+export function readPickTargetBlock(block: TLVBlock): {
+  targetSeq?: number;
+  targetHash?: Uint8Array;
+} {
   if (block.value.length === 4) {
     const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
     return { targetSeq: view.getUint32(0, false) };
@@ -1095,17 +1124,17 @@ export function readPickTargetBlock(block: TLVBlock): { targetSeq?: number; targ
   if (block.value.length === 32) {
     return { targetHash: block.value.slice() };
   }
-  throw new Error("Bloco PICK_TARGET corrompido: tamanho diferente de 4 e 32 bytes.");
+  throw new Error('Bloco PICK_TARGET corrompido: tamanho diferente de 4 e 32 bytes.');
 }
 
 export function readDeadlineBlock(block: TLVBlock): number {
-  assertExactBytes(block.value, 4, "DEADLINE (13)");
+  assertExactBytes(block.value, 4, 'DEADLINE (13)');
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   return view.getUint32(0, false);
 }
 
 export function readQuorumPctBlock(block: TLVBlock): number {
-  assertExactBytes(block.value, 1, "QUORUM_PCT (16)");
+  assertExactBytes(block.value, 1, 'QUORUM_PCT (16)');
   const pct = block.value[0]!;
   if (pct < 1 || pct > 100) {
     throw new Error(`Bloco QUORUM_PCT corrompido: valor ${pct} fora do intervalo [1..100].`);
@@ -1114,7 +1143,7 @@ export function readQuorumPctBlock(block: TLVBlock): number {
 }
 
 export function readConfigKindBlock(block: TLVBlock): ConfigKindValue {
-  assertExactBytes(block.value, 1, "CONFIG_KIND (17)");
+  assertExactBytes(block.value, 1, 'CONFIG_KIND (17)');
   const kind = block.value[0]!;
   if (
     kind !== ConfigKind.COMMUNITY &&
@@ -1128,11 +1157,11 @@ export function readConfigKindBlock(block: TLVBlock): ConfigKindValue {
 }
 
 export function readInactivityDaysBlock(block: TLVBlock): number {
-  return readUint16RangeBlock(block, 1, 3650, "INACTIVITY_DAYS (18)");
+  return readUint16RangeBlock(block, 1, 3650, 'INACTIVITY_DAYS (18)');
 }
 
 export function readInvitePolicyBlock(block: TLVBlock): InvitePolicyValue {
-  assertExactBytes(block.value, 1, "INVITE_POLICY (19)");
+  assertExactBytes(block.value, 1, 'INVITE_POLICY (19)');
   const policy = block.value[0]!;
   if (policy !== InvitePolicy.ANY_ACTIVE_MEMBER && policy !== InvitePolicy.FOUNDER_ONLY) {
     throw new Error(`Bloco INVITE_POLICY corrompido: política ${policy} inválida.`);
@@ -1142,7 +1171,7 @@ export function readInvitePolicyBlock(block: TLVBlock): InvitePolicyValue {
 
 export function readActiveMembersTableBlock(block: TLVBlock): ActiveMemberSnapshotRow[] {
   if (block.value.length === 0 || block.value.length % ACTIVE_MEMBER_ROW_SIZE !== 0) {
-    throw new Error("Bloco ACTIVE_MEMBERS_TABLE corrompido.");
+    throw new Error('Bloco ACTIVE_MEMBERS_TABLE corrompido.');
   }
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   const count = block.value.length / ACTIVE_MEMBER_ROW_SIZE;
@@ -1159,7 +1188,7 @@ export function readActiveMembersTableBlock(block: TLVBlock): ActiveMemberSnapsh
 
 export function readCosignaturesBlock(block: TLVBlock): CosignatureEntry[] {
   if (block.value.length === 0 || block.value.length % COSIGNATURE_ROW_SIZE !== 0) {
-    throw new Error("Bloco COSIGNATURES corrompido.");
+    throw new Error('Bloco COSIGNATURES corrompido.');
   }
   const count = block.value.length / COSIGNATURE_ROW_SIZE;
   const entries: CosignatureEntry[] = [];
@@ -1174,7 +1203,7 @@ export function readCosignaturesBlock(block: TLVBlock): CosignatureEntry[] {
 }
 
 export function readDeliberationModeBlock(block: TLVBlock): DeliberationModeValue {
-  assertExactBytes(block.value, 1, "DELIBERATION_MODE (24)");
+  assertExactBytes(block.value, 1, 'DELIBERATION_MODE (24)');
   const mode = block.value[0]!;
   if (mode !== DeliberationMode.QUORUM && mode !== DeliberationMode.OPEN) {
     throw new Error(`Bloco DELIBERATION_MODE corrompido: modo ${mode} inválido.`);
@@ -1185,12 +1214,12 @@ export function readDeliberationModeBlock(block: TLVBlock): DeliberationModeValu
 export function readFieldSubtitleBlock(block: TLVBlock): StructuredSubtitleField {
   const { fieldId, label, payloadOffset } = decodeFieldHeader(
     block.value,
-    "FIELD_SUBTITLE (25)",
+    'FIELD_SUBTITLE (25)',
     1,
-    MAX_SUBTITLE_LABEL_BYTES
+    MAX_SUBTITLE_LABEL_BYTES,
   );
   if (payloadOffset !== block.value.length) {
-    throw new Error("Bloco FIELD_SUBTITLE (25) contém bytes extras inesperados.");
+    throw new Error('Bloco FIELD_SUBTITLE (25) contém bytes extras inesperados.');
   }
   return { fieldId, label };
 }
@@ -1198,34 +1227,34 @@ export function readFieldSubtitleBlock(block: TLVBlock): StructuredSubtitleField
 export function readFieldTextBlock(block: TLVBlock): StructuredTextField {
   const { fieldId, label, payloadOffset } = decodeFieldHeader(
     block.value,
-    "FIELD_TEXT (26)",
+    'FIELD_TEXT (26)',
     0,
-    MAX_FIELD_LABEL_BYTES
+    MAX_FIELD_LABEL_BYTES,
   );
   const textBytes = block.value.subarray(payloadOffset);
   if (textBytes.length < 1 || textBytes.length > MAX_FIELD_TEXT_BYTES) {
     throw new Error(
-      `Bloco FIELD_TEXT (26) inválido: texto com ${textBytes.length} bytes fora de [1..${MAX_FIELD_TEXT_BYTES}].`
+      `Bloco FIELD_TEXT (26) inválido: texto com ${textBytes.length} bytes fora de [1..${MAX_FIELD_TEXT_BYTES}].`,
     );
   }
-  const text = decodeStrictUtf8(textBytes, "FIELD_TEXT (26)");
+  const text = decodeStrictUtf8(textBytes, 'FIELD_TEXT (26)');
   return { fieldId, label, text };
 }
 
 export function readFieldValueBlock(block: TLVBlock): StructuredValueField {
   const { fieldId, label, payloadOffset } = decodeFieldHeader(
     block.value,
-    "FIELD_VALUE (27)",
+    'FIELD_VALUE (27)',
     1,
-    MAX_FIELD_LABEL_BYTES
+    MAX_FIELD_LABEL_BYTES,
   );
   if (block.value.length < payloadOffset + 9) {
-    throw new Error("Bloco FIELD_VALUE (27) truncado.");
+    throw new Error('Bloco FIELD_VALUE (27) truncado.');
   }
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   const amountCents = Number(view.getBigInt64(payloadOffset, false));
   if (!Number.isSafeInteger(amountCents)) {
-    throw new Error("Bloco FIELD_VALUE (27) inválido: valor fora da faixa segura.");
+    throw new Error('Bloco FIELD_VALUE (27) inválido: valor fora da faixa segura.');
   }
   const unitLen = block.value[payloadOffset + 8]!;
   if (
@@ -1233,33 +1262,33 @@ export function readFieldValueBlock(block: TLVBlock): StructuredValueField {
     unitLen > MAX_VALUE_UNIT_BYTES ||
     payloadOffset + 9 + unitLen !== block.value.length
   ) {
-    throw new Error("Bloco FIELD_VALUE (27) corrompido: unidade com tamanho inválido.");
+    throw new Error('Bloco FIELD_VALUE (27) corrompido: unidade com tamanho inválido.');
   }
-  const unit = decodeStrictUtf8(block.value.subarray(payloadOffset + 9), "FIELD_VALUE (27)");
+  const unit = decodeStrictUtf8(block.value.subarray(payloadOffset + 9), 'FIELD_VALUE (27)');
   return { fieldId, label, amountCents, unit };
 }
 
 export function readFieldLinkBlock(block: TLVBlock): StructuredLinkField {
   const { fieldId, label, payloadOffset } = decodeFieldHeader(
     block.value,
-    "FIELD_LINK (28)",
+    'FIELD_LINK (28)',
     0,
-    MAX_FIELD_LABEL_BYTES
+    MAX_FIELD_LABEL_BYTES,
   );
-  const url = decodeHttpUrlBytes(block.value.subarray(payloadOffset), "FIELD_LINK (28)");
+  const url = decodeHttpUrlBytes(block.value.subarray(payloadOffset), 'FIELD_LINK (28)');
   return { fieldId, label, url };
 }
 
 export function readFieldMediaBlock(block: TLVBlock): StructuredMediaField {
   const { fieldId, label, payloadOffset } = decodeFieldHeader(
     block.value,
-    "FIELD_MEDIA (43)",
+    'FIELD_MEDIA (43)',
     0,
-    MAX_FIELD_LABEL_BYTES
+    MAX_FIELD_LABEL_BYTES,
   );
   const minTail = SHA256_BYTES + 4 + 1 + 1;
   if (block.value.length < payloadOffset + minTail) {
-    throw new Error("Bloco FIELD_MEDIA (43) truncado.");
+    throw new Error('Bloco FIELD_MEDIA (43) truncado.');
   }
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   let offset = payloadOffset;
@@ -1269,21 +1298,17 @@ export function readFieldMediaBlock(block: TLVBlock): StructuredMediaField {
   offset += 4;
   const mimeLen = block.value[offset]!;
   offset += 1;
-  if (
-    mimeLen < 1 ||
-    mimeLen > MAX_MEDIA_MIME_BYTES ||
-    offset + mimeLen !== block.value.length
-  ) {
-    throw new Error("Bloco FIELD_MEDIA (43) corrompido: tamanho de MIME inválido.");
+  if (mimeLen < 1 || mimeLen > MAX_MEDIA_MIME_BYTES || offset + mimeLen !== block.value.length) {
+    throw new Error('Bloco FIELD_MEDIA (43) corrompido: tamanho de MIME inválido.');
   }
-  const mimeRaw = decodeStrictUtf8(block.value.subarray(offset), "FIELD_MEDIA (43)");
+  const mimeRaw = decodeStrictUtf8(block.value.subarray(offset), 'FIELD_MEDIA (43)');
   if (!isAllowedMediaMime(mimeRaw)) {
     throw new Error(`Bloco FIELD_MEDIA (43) inválido: MIME "${mimeRaw}" não permitido.`);
   }
   const maxBytes = MEDIA_MIME_MAX_BYTES[mimeRaw];
   if (sizeBytes < 1 || sizeBytes > maxBytes) {
     throw new Error(
-      `Bloco FIELD_MEDIA (43) inválido: sizeBytes (${sizeBytes}) fora de [1..${maxBytes}] para ${mimeRaw}.`
+      `Bloco FIELD_MEDIA (43) inválido: sizeBytes (${sizeBytes}) fora de [1..${maxBytes}] para ${mimeRaw}.`,
     );
   }
   return { fieldId, label, sha256, mimeType: mimeRaw, sizeBytes };
@@ -1291,18 +1316,16 @@ export function readFieldMediaBlock(block: TLVBlock): StructuredMediaField {
 
 export function readFieldTableBlock(block: TLVBlock): StructuredTableField {
   if (block.value.length > MAX_TABLE_BLOCK_BYTES) {
-    throw new Error(
-      `Bloco FIELD_TABLE (29) excede o limite de ${MAX_TABLE_BLOCK_BYTES} bytes.`
-    );
+    throw new Error(`Bloco FIELD_TABLE (29) excede o limite de ${MAX_TABLE_BLOCK_BYTES} bytes.`);
   }
   const { fieldId, label, payloadOffset } = decodeFieldHeader(
     block.value,
-    "FIELD_TABLE (29)",
+    'FIELD_TABLE (29)',
     0,
-    MAX_FIELD_LABEL_BYTES
+    MAX_FIELD_LABEL_BYTES,
   );
   if (block.value.length < payloadOffset + 3) {
-    throw new Error("Bloco FIELD_TABLE (29) truncado.");
+    throw new Error('Bloco FIELD_TABLE (29) truncado.');
   }
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   const colCount = block.value[payloadOffset]!;
@@ -1317,14 +1340,14 @@ export function readFieldTableBlock(block: TLVBlock): StructuredTableField {
   let offset = payloadOffset + 3;
   const readCell = (): string => {
     if (offset + 2 > block.value.length) {
-      throw new Error("Bloco FIELD_TABLE (29) corrompido: cabeçalho de célula truncado.");
+      throw new Error('Bloco FIELD_TABLE (29) corrompido: cabeçalho de célula truncado.');
     }
     const len = view.getUint16(offset, false);
     offset += 2;
     if (len > MAX_TABLE_CELL_BYTES || offset + len > block.value.length) {
-      throw new Error("Bloco FIELD_TABLE (29) corrompido: célula fora dos limites.");
+      throw new Error('Bloco FIELD_TABLE (29) corrompido: célula fora dos limites.');
     }
-    const text = decodeStrictUtf8(block.value.subarray(offset, offset + len), "FIELD_TABLE (29)");
+    const text = decodeStrictUtf8(block.value.subarray(offset, offset + len), 'FIELD_TABLE (29)');
     offset += len;
     return text;
   };
@@ -1344,7 +1367,7 @@ export function readFieldTableBlock(block: TLVBlock): StructuredTableField {
   }
 
   if (offset !== block.value.length) {
-    throw new Error("Bloco FIELD_TABLE (29) contém bytes extras inesperados.");
+    throw new Error('Bloco FIELD_TABLE (29) contém bytes extras inesperados.');
   }
 
   return { fieldId, label, columns, rows };
@@ -1352,12 +1375,12 @@ export function readFieldTableBlock(block: TLVBlock): StructuredTableField {
 
 export function createDraftIdBlock(draftId: string): TLVBlock {
   const bytes = textEncoder.encode(draftId.trim());
-  validateUtf8Range(bytes, "DRAFT_ID (34)", 1, 64);
+  validateUtf8Range(bytes, 'DRAFT_ID (34)', 1, 64);
   return { tag: Tag.DRAFT_ID, value: bytes };
 }
 
 export function readDraftIdBlock(block: TLVBlock): string {
-  validateUtf8Range(block.value, "DRAFT_ID (34)", 1, 64);
+  validateUtf8Range(block.value, 'DRAFT_ID (34)', 1, 64);
   return textDecoder.decode(block.value);
 }
 
@@ -1369,7 +1392,7 @@ export function createDraftStatusBlock(status: DraftStatusValue): TLVBlock {
 }
 
 export function readDraftStatusBlock(block: TLVBlock): DraftStatusValue {
-  assertExactBytes(block.value, 1, "DRAFT_STATUS (35)");
+  assertExactBytes(block.value, 1, 'DRAFT_STATUS (35)');
   const status = block.value[0]!;
   if (status !== DraftStatus.ACTIVE && status !== DraftStatus.DELETED) {
     throw new Error(`Bloco DRAFT_STATUS corrompido: valor ${status} inválido.`);
@@ -1382,7 +1405,7 @@ export function createInvtEnabledBlock(enabled: boolean): TLVBlock {
 }
 
 export function readInvtEnabledBlock(block: TLVBlock): boolean {
-  assertExactBytes(block.value, 1, "INVT_ENABLED (37)");
+  assertExactBytes(block.value, 1, 'INVT_ENABLED (37)');
   const raw = block.value[0]!;
   if (raw !== 0 && raw !== 1) {
     throw new Error(`Bloco INVT_ENABLED (37) inválido: esperado 0 ou 1, recebido ${raw}.`);
@@ -1392,15 +1415,13 @@ export function readInvtEnabledBlock(block: TLVBlock): boolean {
 
 export function createInvtQuorumPctBlock(pct: number): TLVBlock {
   if (!Number.isInteger(pct) || pct < 1 || pct > 100) {
-    throw new Error(
-      `INVT_QUORUM_PCT (38) inválido: percentual ${pct} fora do intervalo [1..100].`
-    );
+    throw new Error(`INVT_QUORUM_PCT (38) inválido: percentual ${pct} fora do intervalo [1..100].`);
   }
   return { tag: Tag.INVT_QUORUM_PCT, value: new Uint8Array([pct]) };
 }
 
 export function readInvtQuorumPctBlock(block: TLVBlock): number {
-  assertExactBytes(block.value, 1, "INVT_QUORUM_PCT (38)");
+  assertExactBytes(block.value, 1, 'INVT_QUORUM_PCT (38)');
   const pct = block.value[0]!;
   if (pct < 1 || pct > 100) {
     throw new Error(`Bloco INVT_QUORUM_PCT (38) corrompido: valor ${pct} fora de [1..100].`);
@@ -1419,12 +1440,9 @@ export function createInvtOperationBlock(operation: InvestmentOperationValue): T
 }
 
 export function readInvtOperationBlock(block: TLVBlock): InvestmentOperationValue {
-  assertExactBytes(block.value, 1, "INVT_OPERATION (39)");
+  assertExactBytes(block.value, 1, 'INVT_OPERATION (39)');
   const op = block.value[0]!;
-  if (
-    op !== InvestmentOperation.CONTRIBUTION &&
-    op !== InvestmentOperation.REDEMPTION
-  ) {
+  if (op !== InvestmentOperation.CONTRIBUTION && op !== InvestmentOperation.REDEMPTION) {
     throw new Error(`Bloco INVT_OPERATION (39) corrompido: operação ${op} inválida.`);
   }
   return op;
@@ -1433,7 +1451,7 @@ export function readInvtOperationBlock(block: TLVBlock): InvestmentOperationValu
 export function createInvtUnitsBlock(units: number): TLVBlock {
   if (!Number.isSafeInteger(units) || units < 1) {
     throw new Error(
-      `INVT_UNITS (40) inválido: esperado inteiro positivo seguro (>= 1), recebido ${units}.`
+      `INVT_UNITS (40) inválido: esperado inteiro positivo seguro (>= 1), recebido ${units}.`,
     );
   }
   const value = new Uint8Array(8);
@@ -1443,12 +1461,12 @@ export function createInvtUnitsBlock(units: number): TLVBlock {
 }
 
 export function readInvtUnitsBlock(block: TLVBlock): number {
-  assertExactBytes(block.value, 8, "INVT_UNITS (40)");
+  assertExactBytes(block.value, 8, 'INVT_UNITS (40)');
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
   const raw = view.getBigUint64(0, false);
   if (raw < 1n || raw > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new Error(
-      `Bloco INVT_UNITS (40) fora da faixa segura [1..${Number.MAX_SAFE_INTEGER}]: ${raw.toString()}.`
+      `Bloco INVT_UNITS (40) fora da faixa segura [1..${Number.MAX_SAFE_INTEGER}]: ${raw.toString()}.`,
     );
   }
   return Number(raw);
@@ -1462,39 +1480,33 @@ export function createInvtInvestorPubBlock(pubKey: Uint8Array): TLVBlock {
 }
 
 export function readInvtInvestorPubBlock(block: TLVBlock): Uint8Array {
-  assertExactBytes(block.value, 32, "INVT_INVESTOR_PUB (41)");
+  assertExactBytes(block.value, 32, 'INVT_INVESTOR_PUB (41)');
   return block.value.slice();
 }
 
 export function createInvtPickActionBlock(action: InvestmentPickActionValue): TLVBlock {
-  if (
-    action !== InvestmentPickAction.SUPPORT &&
-    action !== InvestmentPickAction.WITHDRAW
-  ) {
+  if (action !== InvestmentPickAction.SUPPORT && action !== InvestmentPickAction.WITHDRAW) {
     throw new Error(`INVT_PICK_ACTION (42) inválida: ${String(action)}.`);
   }
   return { tag: Tag.INVT_PICK_ACTION, value: new Uint8Array([action]) };
 }
 
 export function readInvtPickActionBlock(block: TLVBlock): InvestmentPickActionValue {
-  assertExactBytes(block.value, 1, "INVT_PICK_ACTION (42)");
+  assertExactBytes(block.value, 1, 'INVT_PICK_ACTION (42)');
   const action = block.value[0]!;
-  if (
-    action !== InvestmentPickAction.SUPPORT &&
-    action !== InvestmentPickAction.WITHDRAW
-  ) {
+  if (action !== InvestmentPickAction.SUPPORT && action !== InvestmentPickAction.WITHDRAW) {
     throw new Error(`Bloco INVT_PICK_ACTION (42) corrompido: ação ${action} inválida.`);
   }
   return action;
 }
 
 export function createMediaServerUrlBlock(url: string): TLVBlock {
-  const value = encodeHttpUrlBytes(url, "MEDIA_SERVER_URL (44)");
+  const value = encodeHttpUrlBytes(url, 'MEDIA_SERVER_URL (44)');
   return { tag: Tag.MEDIA_SERVER_URL, value };
 }
 
 export function readMediaServerUrlBlock(block: TLVBlock): string {
-  return decodeHttpUrlBytes(block.value, "MEDIA_SERVER_URL (44)");
+  return decodeHttpUrlBytes(block.value, 'MEDIA_SERVER_URL (44)');
 }
 
 export function createMediaOrphanDaysBlock(days: number): TLVBlock {
@@ -1503,12 +1515,12 @@ export function createMediaOrphanDaysBlock(days: number): TLVBlock {
     days,
     1,
     MAX_MEDIA_ORPHAN_DAYS,
-    "MEDIA_ORPHAN_DAYS (45)"
+    'MEDIA_ORPHAN_DAYS (45)',
   );
 }
 
 export function readMediaOrphanDaysBlock(block: TLVBlock): number {
-  return readUint16RangeBlock(block, 1, MAX_MEDIA_ORPHAN_DAYS, "MEDIA_ORPHAN_DAYS (45)");
+  return readUint16RangeBlock(block, 1, MAX_MEDIA_ORPHAN_DAYS, 'MEDIA_ORPHAN_DAYS (45)');
 }
 
 export interface AdvancedParamBlockValue {
@@ -1523,14 +1535,11 @@ const ADVANCED_PARAM_BLOCK_SIZE = 6;
  * Cria um bloco TLV `Tag.ADVANCED_PARAM (46)` de 6 bytes: [paramId: Uint16BE | value: Uint32BE].
  * Valida contra os guardrails [min, max] do arquivo central `COMMUNITY_ADVANCED_DEFAULTS`.
  */
-export function createAdvancedParamBlock(
-  key: CommunityAdvancedParamKey,
-  value: number
-): TLVBlock {
+export function createAdvancedParamBlock(key: CommunityAdvancedParamKey, value: number): TLVBlock {
   const spec = getAdvancedParamSpecByKey(key);
   if (!Number.isInteger(value) || value < spec.min || value > spec.max) {
     throw new Error(
-      `ADVANCED_PARAM (${spec.key}) deve ser inteiro entre ${spec.min} e ${spec.max}. Recebido: ${value}.`
+      `ADVANCED_PARAM (${spec.key}) deve ser inteiro entre ${spec.min} e ${spec.max}. Recebido: ${value}.`,
     );
   }
   const bytes = new Uint8Array(ADVANCED_PARAM_BLOCK_SIZE);
@@ -1562,7 +1571,7 @@ export function createAdvancedParamBlocks(patch: CommunityAdvancedParamsPatch): 
 export function readAdvancedParamBlock(block: TLVBlock): AdvancedParamBlockValue {
   if (block.value.length !== ADVANCED_PARAM_BLOCK_SIZE) {
     throw new Error(
-      `ADVANCED_PARAM (46) deve ter exatamente ${ADVANCED_PARAM_BLOCK_SIZE} bytes. Recebido: ${block.value.length}.`
+      `ADVANCED_PARAM (46) deve ter exatamente ${ADVANCED_PARAM_BLOCK_SIZE} bytes. Recebido: ${block.value.length}.`,
     );
   }
   const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
@@ -1574,7 +1583,7 @@ export function readAdvancedParamBlock(block: TLVBlock): AdvancedParamBlockValue
   }
   if (value < spec.min || value > spec.max) {
     throw new Error(
-      `ADVANCED_PARAM (${spec.key}) fora da faixa permitida [${spec.min}, ${spec.max}]. Recebido: ${value}.`
+      `ADVANCED_PARAM (${spec.key}) fora da faixa permitida [${spec.min}, ${spec.max}]. Recebido: ${value}.`,
     );
   }
   return { paramId, key: spec.key, value };
@@ -1585,7 +1594,7 @@ export function readAdvancedParamBlock(block: TLVBlock): AdvancedParamBlockValue
  * Em caso de repetição do mesmo parâmetro na mesma fita, prevalece o último bloco.
  */
 export function extractAdvancedParamsPatch(
-  blocks: readonly TLVBlock[]
+  blocks: readonly TLVBlock[],
 ): CommunityAdvancedParamsPatch {
   const patch: Record<string, number> = {};
   for (const block of blocks) {

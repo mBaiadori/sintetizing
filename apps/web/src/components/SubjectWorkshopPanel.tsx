@@ -7,19 +7,19 @@ import {
   type SubjectSummaryView,
   type SubjectWorkshopView,
   type TemplateCategorySummaryView,
-} from "@sintetizing/domain";
-import type { StoredChatFileRecord } from "@sintetizing/storage";
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import type { PublishSharedDraftInput, SendChatMessageInput } from "../hooks/useExplorer.js";
-import { formatDateMs, getInitials, shortHex } from "../utils/format.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+} from '@sintetizing/domain';
+import type { StoredChatFileRecord } from '@sintetizing/storage';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import type { PublishSharedDraftInput, SendChatMessageInput } from '../hooks/useExplorer.js';
+import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { MaterialIcon } from './MaterialIcon.js';
 import {
   createDefaultField,
   ProposalDocumentComposer,
   ProposalFieldsRenderer,
   unixSecondsToLocalInput,
-} from "./ProposalDocumentFields.js";
-import { TemplateSelectorBar } from "./TemplateSelectorBar.js";
+} from './ProposalDocumentFields.js';
+import { TemplateSelectorBar } from './TemplateSelectorBar.js';
 
 export interface SubjectWorkshopPanelProps {
   readonly myPubHex: string;
@@ -41,7 +41,7 @@ export interface SubjectWorkshopPanelProps {
 
 function makeSharedDraftId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
-  const suffix = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const suffix = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `draft-${suffix}`;
 }
 
@@ -67,19 +67,19 @@ export function SubjectWorkshopPanel({
   onPromoteSharedDraft,
   onOpenProposal,
 }: SubjectWorkshopPanelProps) {
-  const [messageInput, setMessageInput] = useState("");
+  const [messageInput, setMessageInput] = useState('');
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
-  const [draftTitle, setDraftTitle] = useState("");
-  const [draftDeadlineInput, setDraftDeadlineInput] = useState("");
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftDeadlineInput, setDraftDeadlineInput] = useState('');
   const [draftFields, setDraftFields] = useState<readonly ProposalFieldView[]>(() => [
-    createDefaultField("TEXT"),
+    createDefaultField('TEXT'),
   ]);
   const [confirmPromoteDraftId, setConfirmPromoteDraftId] = useState<string | null>(null);
   const [expandedDraftIds, setExpandedDraftIds] = useState<Readonly<Record<string, boolean>>>({});
 
   useEffect(() => {
-    setMessageInput("");
+    setMessageInput('');
     setComposerOpen(false);
     setEditingDraftId(null);
     setConfirmPromoteDraftId(null);
@@ -101,9 +101,9 @@ export function SubjectWorkshopPanel({
 
   const openNewDraft = () => {
     setEditingDraftId(null);
-    setDraftTitle("");
+    setDraftTitle('');
     setDraftDeadlineInput(unixSecondsToLocalInput(subject.deadlineUnixSeconds));
-    setDraftFields([createDefaultField("TEXT")]);
+    setDraftFields([createDefaultField('TEXT')]);
     setComposerOpen(true);
   };
 
@@ -114,11 +114,11 @@ export function SubjectWorkshopPanel({
     setDraftFields(
       draft.fields.length > 0
         ? draft.fields.map((f) =>
-            f.kind === "TABLE"
+            f.kind === 'TABLE'
               ? { ...f, columns: [...f.columns], rows: f.rows.map((r) => [...r]) }
-              : { ...f }
+              : { ...f },
           )
-        : [createDefaultField("TEXT")]
+        : [createDefaultField('TEXT')],
     );
     setComposerOpen(true);
   };
@@ -130,11 +130,11 @@ export function SubjectWorkshopPanel({
     setDraftFields(
       draft.fields.length > 0
         ? draft.fields.map((f) =>
-            f.kind === "TABLE"
+            f.kind === 'TABLE'
               ? { ...f, columns: [...f.columns], rows: f.rows.map((r) => [...r]) }
-              : { ...f }
+              : { ...f },
           )
-        : [createDefaultField("TEXT")]
+        : [createDefaultField('TEXT')],
     );
     setComposerOpen(true);
   };
@@ -150,7 +150,7 @@ export function SubjectWorkshopPanel({
       body: trimmed,
     });
     if (sentId) {
-      setMessageInput("");
+      setMessageInput('');
     }
   };
 
@@ -169,7 +169,8 @@ export function SubjectWorkshopPanel({
           <div>
             <strong>Oficina do Assunto (.chat aberto e auditável)</strong>
             <p className="md-body-small">
-              Debatam aqui e lapidem rascunhos em grupo. Quando uma ideia estiver madura, subam para Propostas Oficiais (.stze).
+              Debatam aqui e lapidem rascunhos em grupo. Quando uma ideia estiver madura, subam para
+              Propostas Oficiais (.stze).
             </p>
           </div>
         </div>
@@ -199,7 +200,8 @@ export function SubjectWorkshopPanel({
             {messages.length === 0 ? (
               <div className="empty-box">
                 <p className="md-body-medium">
-                  Nenhuma mensagem ainda. Inicie a conversa para alinhar dúvidas ou montar um rascunho em grupo.
+                  Nenhuma mensagem ainda. Inicie a conversa para alinhar dúvidas ou montar um
+                  rascunho em grupo.
                 </p>
               </div>
             ) : (
@@ -214,13 +216,11 @@ export function SubjectWorkshopPanel({
                   <article
                     key={msg.docIdHex}
                     className={
-                      isMine
-                        ? "workshop-chat-msg workshop-chat-msg--mine"
-                        : "workshop-chat-msg"
+                      isMine ? 'workshop-chat-msg workshop-chat-msg--mine' : 'workshop-chat-msg'
                     }
                   >
                     <span className="author-avatar author-avatar--sm" aria-hidden="true">
-                      {getInitials(displayName, "M")}
+                      {getInitials(displayName, 'M')}
                     </span>
                     <div className="workshop-chat-msg__content">
                       <div className="workshop-chat-msg__meta">
@@ -257,7 +257,7 @@ export function SubjectWorkshopPanel({
               maxLength={4000}
               onChange={(e) => setMessageInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   void handleSendSubmit(e);
                 }
@@ -299,10 +299,11 @@ export function SubjectWorkshopPanel({
               <div className="composer-card__header">
                 <div>
                   <h3 className="md-title-medium">
-                    {editingDraftId ? "Editar meu rascunho" : "Novo rascunho na Oficina"}
+                    {editingDraftId ? 'Editar meu rascunho' : 'Novo rascunho na Oficina'}
                   </h3>
                   <p className="md-body-small">
-                    Ao salvar, este rascunho substitui sua versão anterior no .chat e pode ser descartado depois.
+                    Ao salvar, este rascunho substitui sua versão anterior no .chat e pode ser
+                    descartado depois.
                   </p>
                 </div>
                 <button
@@ -323,22 +324,20 @@ export function SubjectWorkshopPanel({
                   templateCategories={templateCategories}
                   templates={templates}
                   onApplyTemplate={(tpl, clearExamples) =>
-                    setDraftFields(
-                      instantiateTemplateFields(tpl.fields, clearExamples)
-                    )
+                    setDraftFields(instantiateTemplateFields(tpl.fields, clearExamples))
                   }
                 />
               )}
 
               <ProposalDocumentComposer
                 modeLabel="Rascunho (.chat)"
-                submitLabel={editingDraftId ? "atualizar rascunho" : "publicar rascunho"}
+                submitLabel={editingDraftId ? 'atualizar rascunho' : 'publicar rascunho'}
                 submitIcon="save"
                 deliberationMode={subject.deliberationMode}
                 quorumPct={subject.quorumPct}
                 subjectScope={subject.scope}
                 parentHashHex={null}
-                draftId={editingDraftId ?? "shared-draft"}
+                draftId={editingDraftId ?? 'shared-draft'}
                 existingDrafts={[]}
                 title={draftTitle}
                 deadlineInput={draftDeadlineInput}
@@ -380,7 +379,8 @@ export function SubjectWorkshopPanel({
           {activeDrafts.length === 0 ? (
             <div className="empty-box">
               <p className="md-body-medium">
-                Nenhum rascunho em construção. Clique em “Novo meu rascunho” para começar um esboço compartilhado no chat.
+                Nenhum rascunho em construção. Clique em “Novo meu rascunho” para começar um esboço
+                compartilhado no chat.
               </p>
             </div>
           ) : (
@@ -401,7 +401,7 @@ export function SubjectWorkshopPanel({
                       <div className="workshop-draft-card__title-wrap">
                         <strong className="md-title-medium">{draft.title}</strong>
                         <span className="md-label-medium gov-tabular">
-                          {isMine ? "Meu rascunho" : `Rascunho de ${authorName}`} · v{draft.seq} ·{" "}
+                          {isMine ? 'Meu rascunho' : `Rascunho de ${authorName}`} · v{draft.seq} ·{' '}
                           {formatDateMs(draft.timestampMs)}
                         </span>
                       </div>
@@ -410,15 +410,15 @@ export function SubjectWorkshopPanel({
                         className="btn btn--outlined btn--sm"
                         onClick={() => toggleExpandDraft(draftKey)}
                       >
-                        <MaterialIcon name={isExpanded ? "expand_less" : "expand_more"} />
-                        <span>{isExpanded ? "Recolher" : `Ver campos (${draft.fields.length})`}</span>
+                        <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
+                        <span>
+                          {isExpanded ? 'Recolher' : `Ver campos (${draft.fields.length})`}
+                        </span>
                       </button>
                     </div>
 
                     {draft.body && (
-                      <p className="md-body-medium workshop-draft-card__preview">
-                        {draft.body}
-                      </p>
+                      <p className="md-body-medium workshop-draft-card__preview">{draft.body}</p>
                     )}
 
                     {draft.convertedToProposalDocIdHex && (
@@ -426,11 +426,11 @@ export function SubjectWorkshopPanel({
                         <div className="workshop-conversion-banner__info">
                           <MaterialIcon name="published_with_changes" />
                           <span>
-                            Já convertido em Proposta Oficial por{" "}
-                            <strong>{draft.convertedByName ?? "Membro"}</strong>
+                            Já convertido em Proposta Oficial por{' '}
+                            <strong>{draft.convertedByName ?? 'Membro'}</strong>
                             {draft.convertedToProposalTitle
                               ? ` (“${draft.convertedToProposalTitle}”)`
-                              : ""}
+                              : ''}
                           </span>
                         </div>
                         <button
@@ -454,8 +454,8 @@ export function SubjectWorkshopPanel({
                       <div className="confirm-publish-box">
                         <p className="md-body-small">
                           {isMine
-                            ? "Publicar este rascunho como Proposta Oficial (.stze) e removê-lo da Oficina?"
-                            : "Publicar este rascunho em seu nome como Proposta Oficial (.stze)? O rascunho original receberá o aviso de que já foi convertido."}
+                            ? 'Publicar este rascunho como Proposta Oficial (.stze) e removê-lo da Oficina?'
+                            : 'Publicar este rascunho em seu nome como Proposta Oficial (.stze)? O rascunho original receberá o aviso de que já foi convertido.'}
                         </p>
                         <div className="btn-row">
                           <button
@@ -486,7 +486,7 @@ export function SubjectWorkshopPanel({
                         </div>
                       </div>
                     ) : (
-                      <div className="btn-row" style={{ flexWrap: "wrap" }}>
+                      <div className="btn-row" style={{ flexWrap: 'wrap' }}>
                         {isMine ? (
                           <>
                             <button

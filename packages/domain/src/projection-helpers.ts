@@ -12,8 +12,8 @@ import {
   readFieldValueBlock,
   readLawArticleBlock,
   Tag,
-} from "@sintetizing/wire";
-import type { InspectedDocument, ProposalFieldView } from "./types.js";
+} from '@sintetizing/wire';
+import type { InspectedDocument, ProposalFieldView } from './types.js';
 
 export const DAY_MS = 86_400_000;
 export const MAX_CLOCK_SKEW_MS = COMMUNITY_ADVANCED_DEFAULTS.maxClockSkewSec.defaultValue * 1000;
@@ -81,7 +81,7 @@ export function computeQuorumRequired(activeCount: number, quorumPct: number): n
 
 export function compareChronological(
   a: { timestampMs: number; seq?: number; docIdHex: string },
-  b: { timestampMs: number; seq?: number; docIdHex: string }
+  b: { timestampMs: number; seq?: number; docIdHex: string },
 ): number {
   if (a.timestampMs !== b.timestampMs) {
     return a.timestampMs - b.timestampMs;
@@ -101,7 +101,7 @@ export function compareChronological(
  */
 export function isNewerSeqOrTime(
   candidate: { seq: number; timestampMs: number; docIdHex: string },
-  current: { seq: number; timestampMs: number; docIdHex: string }
+  current: { seq: number; timestampMs: number; docIdHex: string },
 ): boolean {
   if (candidate.seq !== current.seq) {
     return candidate.seq > current.seq;
@@ -116,7 +116,7 @@ export function isNewerSeqOrTime(
 export function computeEpochIndex(
   timestampMs: number,
   genesisMs: number,
-  epochDays: number
+  epochDays: number,
 ): number {
   const epochMs = Math.max(1, epochDays) * DAY_MS;
   if (timestampMs <= genesisMs) {
@@ -151,7 +151,7 @@ export function getLastActivityAt(member: MutableMemberState, targetMs: number):
 export function getActiveMembersSetAt(
   membersMap: ReadonlyMap<string, MutableMemberState>,
   inactivityDays: number,
-  targetMs: number
+  targetMs: number,
 ): Set<string> {
   const active = new Set<string>();
   for (const member of membersMap.values()) {
@@ -168,7 +168,7 @@ export function getActiveMembersSetAt(
 
 export function getConfigEntryActiveAt(
   timeline: readonly ConfigTimelineEntry[],
-  targetMs: number
+  targetMs: number,
 ): ConfigTimelineEntry | null {
   for (let i = timeline.length - 1; i >= 0; i -= 1) {
     const entry = timeline[i]!;
@@ -186,38 +186,38 @@ export function extractProposalFields(doc: BinaryDocument, rawBody: string): Pro
   for (const block of doc.blocks) {
     switch (block.tag) {
       case Tag.FIELD_SUBTITLE:
-        fields.push({ kind: "SUBTITLE", ...readFieldSubtitleBlock(block) });
+        fields.push({ kind: 'SUBTITLE', ...readFieldSubtitleBlock(block) });
         break;
       case Tag.FIELD_TEXT:
-        fields.push({ kind: "TEXT", ...readFieldTextBlock(block) });
+        fields.push({ kind: 'TEXT', ...readFieldTextBlock(block) });
         break;
       case Tag.FIELD_VALUE:
-        fields.push({ kind: "VALUE", ...readFieldValueBlock(block) });
+        fields.push({ kind: 'VALUE', ...readFieldValueBlock(block) });
         break;
       case Tag.CURRENCY: {
         const c = readCurrencyBlock(block);
         fields.push({
-          kind: "VALUE",
+          kind: 'VALUE',
           fieldId: `currency-${idx}`,
           label: c.label,
           amountCents: c.cents,
-          unit: "BRL",
+          unit: 'BRL',
         });
         break;
       }
       case Tag.FIELD_LINK:
-        fields.push({ kind: "LINK", ...readFieldLinkBlock(block) });
+        fields.push({ kind: 'LINK', ...readFieldLinkBlock(block) });
         break;
       case Tag.FIELD_MEDIA:
-        fields.push({ kind: "MEDIA", ...readFieldMediaBlock(block) });
+        fields.push({ kind: 'MEDIA', ...readFieldMediaBlock(block) });
         break;
       case Tag.FIELD_TABLE:
-        fields.push({ kind: "TABLE", ...readFieldTableBlock(block) });
+        fields.push({ kind: 'TABLE', ...readFieldTableBlock(block) });
         break;
       case Tag.LAW_ARTICLE: {
         const a = readLawArticleBlock(block);
         fields.push({
-          kind: "ARTICLE",
+          kind: 'ARTICLE',
           fieldId: `article-${a.articleNum}-${idx}`,
           label: `Art. ${a.articleNum}`,
           articleNum: a.articleNum,
@@ -233,9 +233,9 @@ export function extractProposalFields(doc: BinaryDocument, rawBody: string): Pro
 
   if (fields.length === 0 && rawBody.length > 0) {
     fields.push({
-      kind: "TEXT",
-      fieldId: "body",
-      label: "Descrição",
+      kind: 'TEXT',
+      fieldId: 'body',
+      label: 'Descrição',
       text: rawBody,
     });
   }

@@ -2,90 +2,86 @@ import {
   type DeliberationModeKind,
   detectExternalVideoProvider,
   type ProposalFieldView,
-} from "@sintetizing/domain";
-import type { ProposalDraftRecord } from "@sintetizing/storage";
-import { useEffect, useState } from "react";
-import type { SaveDraftInput } from "../hooks/useExplorer.js";
-import {
-  formatDateMs,
-  formatDeadlineShort,
-  formatValueAmount,
-} from "../utils/format.js";
+} from '@sintetizing/domain';
+import type { ProposalDraftRecord } from '@sintetizing/storage';
+import { useEffect, useState } from 'react';
+import type { SaveDraftInput } from '../hooks/useExplorer.js';
+import { formatDateMs, formatDeadlineShort, formatValueAmount } from '../utils/format.js';
 import {
   ACCEPTED_MEDIA_FILE_INPUT,
   fetchVerifiedMediaBytes,
   getExtensionForMime,
-} from "../utils/media-client.js";
-import { useMediaRuntime } from "../utils/media-context.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+} from '../utils/media-client.js';
+import { useMediaRuntime } from '../utils/media-context.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
 function makeFieldId(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `${prefix}-${hex}`;
 }
 
-export function createDefaultField(kind: ProposalFieldView["kind"]): ProposalFieldView {
+export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFieldView {
   switch (kind) {
-    case "SUBTITLE":
-      return { kind: "SUBTITLE", fieldId: makeFieldId("sub"), label: "Nova Seção" };
-    case "TEXT":
+    case 'SUBTITLE':
+      return { kind: 'SUBTITLE', fieldId: makeFieldId('sub'), label: 'Nova Seção' };
+    case 'TEXT':
       return {
-        kind: "TEXT",
-        fieldId: makeFieldId("txt"),
-        label: "Descrição",
-        text: "",
+        kind: 'TEXT',
+        fieldId: makeFieldId('txt'),
+        label: 'Descrição',
+        text: '',
       };
-    case "VALUE":
+    case 'VALUE':
       return {
-        kind: "VALUE",
-        fieldId: makeFieldId("val"),
-        label: "Orçamento",
+        kind: 'VALUE',
+        fieldId: makeFieldId('val'),
+        label: 'Orçamento',
         amountCents: 0,
-        unit: "BRL",
+        unit: 'BRL',
       };
-    case "LINK":
+    case 'LINK':
       return {
-        kind: "LINK",
-        fieldId: makeFieldId("lnk"),
-        label: "Referência",
-        url: "https://",
+        kind: 'LINK',
+        fieldId: makeFieldId('lnk'),
+        label: 'Referência',
+        url: 'https://',
       };
-    case "MEDIA":
+    case 'MEDIA':
       return {
-        kind: "MEDIA",
-        fieldId: makeFieldId("med"),
-        label: "Arquivo anexo",
-        sha256: "",
-        mimeType: "image/webp",
+        kind: 'MEDIA',
+        fieldId: makeFieldId('med'),
+        label: 'Arquivo anexo',
+        sha256: '',
+        mimeType: 'image/webp',
         sizeBytes: 0,
       };
-    case "TABLE":
+    case 'TABLE':
       return {
-        kind: "TABLE",
-        fieldId: makeFieldId("tbl"),
-        label: "Tabela",
-        columns: ["Item", "Detalhe"],
-        rows: [["", ""]],
+        kind: 'TABLE',
+        fieldId: makeFieldId('tbl'),
+        label: 'Tabela',
+        columns: ['Item', 'Detalhe'],
+        rows: [['', '']],
       };
-    case "ARTICLE":
+    case 'ARTICLE':
       return {
-        kind: "ARTICLE",
-        fieldId: makeFieldId("art"),
-        label: "Art. 1",
+        kind: 'ARTICLE',
+        fieldId: makeFieldId('art'),
+        label: 'Art. 1',
         articleNum: 1,
-        text: "",
+        text: '',
       };
   }
 }
 
 export function summarizeValueTotals(
-  fields: readonly ProposalFieldView[]
+  fields: readonly ProposalFieldView[],
 ): Array<{ readonly unit: string; readonly totalCents: number }> {
   const totals = new Map<string, number>();
   for (const field of fields) {
-    if (field.kind === "VALUE") {
-      const unit = field.unit.trim().toUpperCase() || "BRL";
+    if (field.kind === 'VALUE') {
+      const unit = field.unit.trim().toUpperCase() || 'BRL';
       totals.set(unit, (totals.get(unit) ?? 0) + field.amountCents);
     }
   }
@@ -97,12 +93,12 @@ export function summarizeValueTotals(
 
 export function unixSecondsToLocalInput(unixSec: number | null): string {
   if (!unixSec) {
-    return "";
+    return '';
   }
   const d = new Date(unixSec * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
+  const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
+    d.getHours(),
   )}:${pad(d.getMinutes())}`;
 }
 
@@ -121,7 +117,7 @@ export function localInputToUnixSeconds(value: string): number | undefined {
 function ProposalMediaFieldView({
   field,
 }: {
-  readonly field: Extract<ProposalFieldView, { readonly kind: "MEDIA" }>;
+  readonly field: Extract<ProposalFieldView, { readonly kind: 'MEDIA' }>;
 }) {
   const { mediaServerUrl } = useMediaRuntime();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -134,7 +130,7 @@ function ProposalMediaFieldView({
     setPreviewUrl(null);
     setError(null);
 
-    if (field.mimeType !== "image/webp" || !mediaServerUrl) {
+    if (field.mimeType !== 'image/webp' || !mediaServerUrl) {
       return;
     }
 
@@ -149,7 +145,7 @@ function ProposalMediaFieldView({
       })
       .catch((err: unknown) => {
         if (active) {
-          setError(err instanceof Error ? err.message : "Imagem indisponível");
+          setError(err instanceof Error ? err.message : 'Imagem indisponível');
         }
       });
 
@@ -163,7 +159,7 @@ function ProposalMediaFieldView({
 
   const handleDownload = async () => {
     if (!mediaServerUrl) {
-      setError("Servidor de mídia não configurado.");
+      setError('Servidor de mídia não configurado.');
       return;
     }
     setBusy(true);
@@ -173,15 +169,15 @@ function ProposalMediaFieldView({
       const blob = new Blob([new Uint8Array(bytes).buffer], { type: field.mimeType });
       const url = URL.createObjectURL(blob);
       const ext = getExtensionForMime(field.mimeType);
-      const anchor = document.createElement("a");
+      const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `${(field.label || "arquivo").replace(/[^\w.-]+/g, "_")}.${ext}`;
+      anchor.download = `${(field.label || 'arquivo').replace(/[^\w.-]+/g, '_')}.${ext}`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Falha ao baixar arquivo.");
+      setError(err instanceof Error ? err.message : 'Falha ao baixar arquivo.');
     } finally {
       setBusy(false);
     }
@@ -190,13 +186,12 @@ function ProposalMediaFieldView({
   return (
     <div className="proposal-field-card stack-sm">
       <div className="proposal-field-link">
-        <MaterialIcon name={field.mimeType === "application/pdf" ? "picture_as_pdf" : "image"} />
+        <MaterialIcon name={field.mimeType === 'application/pdf' ? 'picture_as_pdf' : 'image'} />
         <div className="proposal-field-link__main">
-          <span className="proposal-field-link__label">
-            {field.label || "Arquivo"}
-          </span>
+          <span className="proposal-field-link__label">{field.label || 'Arquivo'}</span>
           <span className="proposal-field-link__url gov-tabular">
-            #{field.sha256.slice(0, 12)} · {field.mimeType} · {Math.max(1, Math.round(field.sizeBytes / 1024))} KB
+            #{field.sha256.slice(0, 12)} · {field.mimeType} ·{' '}
+            {Math.max(1, Math.round(field.sizeBytes / 1024))} KB
           </span>
         </div>
         {mediaServerUrl && (
@@ -208,7 +203,7 @@ function ProposalMediaFieldView({
             title="Baixar e conferir SHA-256"
           >
             <MaterialIcon name="download" />
-            <span>{busy ? "..." : "Baixar"}</span>
+            <span>{busy ? '...' : 'Baixar'}</span>
           </button>
         )}
       </div>
@@ -216,19 +211,19 @@ function ProposalMediaFieldView({
       {previewUrl && (
         <img
           src={previewUrl}
-          alt={field.label || "Imagem anexada"}
+          alt={field.label || 'Imagem anexada'}
           style={{
-            maxWidth: "100%",
+            maxWidth: '100%',
             maxHeight: 280,
             borderRadius: 8,
-            objectFit: "contain",
-            border: "1px solid var(--outline-variant)",
+            objectFit: 'contain',
+            border: '1px solid var(--outline-variant)',
           }}
         />
       )}
 
       {error && (
-        <span className="md-label-medium" style={{ color: "var(--error)" }}>
+        <span className="md-label-medium" style={{ color: 'var(--error)' }}>
           {error}
         </span>
       )}
@@ -240,8 +235,8 @@ function ProposalMediaFieldEditor({
   field,
   onChange,
 }: {
-  readonly field: Extract<ProposalFieldView, { readonly kind: "MEDIA" }>;
-  readonly onChange: (next: Extract<ProposalFieldView, { readonly kind: "MEDIA" }>) => void;
+  readonly field: Extract<ProposalFieldView, { readonly kind: 'MEDIA' }>;
+  readonly onChange: (next: Extract<ProposalFieldView, { readonly kind: 'MEDIA' }>) => void;
 }) {
   const { communityMediaFiles, mediaServerUrl, onUploadMedia } = useMediaRuntime();
   const [uploading, setUploading] = useState(false);
@@ -253,7 +248,7 @@ function ProposalMediaFieldEditor({
     let active = true;
     let objectUrl: string | null = null;
     setPreviewUrl(null);
-    if (field.mimeType !== "image/webp" || !field.sha256 || !mediaServerUrl) {
+    if (field.mimeType !== 'image/webp' || !field.sha256 || !mediaServerUrl) {
       return;
     }
     void fetchVerifiedMediaBytes(mediaServerUrl, field.sha256)
@@ -289,7 +284,10 @@ function ProposalMediaFieldEditor({
       const finalKb = Math.max(1, Math.round(result.sizeBytes / 1024));
       onChange({
         ...field,
-        label: field.label.trim() === "Arquivo anexo" || !field.label.trim() ? result.label : field.label,
+        label:
+          field.label.trim() === 'Arquivo anexo' || !field.label.trim()
+            ? result.label
+            : field.label,
         sha256: result.sha256,
         mimeType: result.mimeType,
         sizeBytes: result.sizeBytes,
@@ -297,10 +295,10 @@ function ProposalMediaFieldEditor({
       setUploadInfo(
         result.deduplicated
           ? `Deduplicado (${finalKb} KB) · #${result.sha256.slice(0, 10)}`
-          : `${origKb} KB → ${finalKb} KB (${result.mimeType}) · #${result.sha256.slice(0, 10)}`
+          : `${origKb} KB → ${finalKb} KB (${result.mimeType}) · #${result.sha256.slice(0, 10)}`,
       );
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : "Erro ao enviar mídia.");
+      setUploadError(err instanceof Error ? err.message : 'Erro ao enviar mídia.');
     } finally {
       setUploading(false);
     }
@@ -317,25 +315,25 @@ function ProposalMediaFieldEditor({
         />
         <label
           className="btn btn--primary btn--sm"
-          style={{ cursor: uploading ? "wait" : "pointer", justifyContent: "center" }}
+          style={{ cursor: uploading ? 'wait' : 'pointer', justifyContent: 'center' }}
         >
           <MaterialIcon name="upload_file" />
           <span>
             {uploading
-              ? "Comprimindo e enviando..."
+              ? 'Comprimindo e enviando...'
               : mediaServerUrl
-                ? "Selecionar imagem ou documento"
-                : "Servidor de mídia não configurado"}
+                ? 'Selecionar imagem ou documento'
+                : 'Servidor de mídia não configurado'}
           </span>
           <input
             type="file"
             accept={ACCEPTED_MEDIA_FILE_INPUT}
             disabled={uploading || !onUploadMedia}
-            style={{ display: "none" }}
+            style={{ display: 'none' }}
             onChange={(e) => {
               const file = e.target.files?.[0] ?? null;
               void handleFileChange(file);
-              e.target.value = "";
+              e.target.value = '';
             }}
           />
         </label>
@@ -344,13 +342,13 @@ function ProposalMediaFieldEditor({
       {previewUrl && (
         <img
           src={previewUrl}
-          alt={field.label || "Prévia da imagem"}
+          alt={field.label || 'Prévia da imagem'}
           style={{
-            maxWidth: "100%",
+            maxWidth: '100%',
             maxHeight: 180,
             borderRadius: 8,
-            objectFit: "contain",
-            border: "1px solid var(--outline-variant)",
+            objectFit: 'contain',
+            border: '1px solid var(--outline-variant)',
           }}
         />
       )}
@@ -358,7 +356,7 @@ function ProposalMediaFieldEditor({
       {communityMediaFiles.length > 0 && (
         <select
           className="select"
-          value={communityMediaFiles.some((f) => f.sha256 === field.sha256) ? field.sha256 : ""}
+          value={communityMediaFiles.some((f) => f.sha256 === field.sha256) ? field.sha256 : ''}
           onChange={(e) => {
             const picked = communityMediaFiles.find((f) => f.sha256 === e.target.value);
             if (!picked) {
@@ -378,7 +376,8 @@ function ProposalMediaFieldEditor({
           <option value="">Ou reutilize um arquivo já enviado na comunidade...</option>
           {communityMediaFiles.map((f) => (
             <option key={f.sha256} value={f.sha256}>
-              {f.latestLabel} (#{f.sha256.slice(0, 8)} · {Math.max(1, Math.round(f.sizeBytes / 1024))} KB · {f.mimeType})
+              {f.latestLabel} (#{f.sha256.slice(0, 8)} ·{' '}
+              {Math.max(1, Math.round(f.sizeBytes / 1024))} KB · {f.mimeType})
             </option>
           ))}
         </select>
@@ -386,16 +385,17 @@ function ProposalMediaFieldEditor({
 
       {field.sha256 && (
         <span className="md-label-medium gov-tabular">
-          SHA-256: {field.sha256} ({field.mimeType} · {Math.max(1, Math.round(field.sizeBytes / 1024))} KB)
+          SHA-256: {field.sha256} ({field.mimeType} ·{' '}
+          {Math.max(1, Math.round(field.sizeBytes / 1024))} KB)
         </span>
       )}
       {uploadInfo && (
-        <span className="md-label-medium" style={{ color: "var(--primary)" }}>
+        <span className="md-label-medium" style={{ color: 'var(--primary)' }}>
           {uploadInfo}
         </span>
       )}
       {uploadError && (
-        <span className="md-label-medium" style={{ color: "var(--error)" }}>
+        <span className="md-label-medium" style={{ color: 'var(--error)' }}>
           {uploadError}
         </span>
       )}
@@ -418,22 +418,20 @@ export function ProposalFieldsRenderer({
     <div className="proposal-fields-view">
       {fields.map((field) => {
         switch (field.kind) {
-          case "SUBTITLE":
+          case 'SUBTITLE':
             return (
               <h2 key={field.fieldId} className="proposal-field__subtitle">
                 {field.label}
               </h2>
             );
-          case "TEXT":
+          case 'TEXT':
             return (
               <section key={field.fieldId} className="proposal-field-card">
-                {field.label && (
-                  <h3 className="proposal-field-card__label">{field.label}</h3>
-                )}
+                {field.label && <h3 className="proposal-field-card__label">{field.label}</h3>}
                 <p className="proposal-field-card__text">{field.text}</p>
               </section>
             );
-          case "VALUE":
+          case 'VALUE':
             return (
               <div key={field.fieldId} className="proposal-field-value">
                 <span className="proposal-field-value__label">{field.label}</span>
@@ -442,15 +440,15 @@ export function ProposalFieldsRenderer({
                 </strong>
               </div>
             );
-          case "LINK": {
+          case 'LINK': {
             const videoProvider = detectExternalVideoProvider(field.url);
             return (
               <div key={field.fieldId} className="proposal-field-link">
-                <MaterialIcon name={videoProvider ? "smart_display" : "link"} />
+                <MaterialIcon name={videoProvider ? 'smart_display' : 'link'} />
                 <div className="proposal-field-link__main">
                   <span className="proposal-field-link__label">
-                    {field.label || (videoProvider ? `Vídeo (${videoProvider})` : "Link externo")}
-                    {videoProvider ? ` · Vídeo externo (${videoProvider})` : ""}
+                    {field.label || (videoProvider ? `Vídeo (${videoProvider})` : 'Link externo')}
+                    {videoProvider ? ` · Vídeo externo (${videoProvider})` : ''}
                   </span>
                   <a
                     href={field.url}
@@ -464,14 +462,12 @@ export function ProposalFieldsRenderer({
               </div>
             );
           }
-          case "MEDIA":
+          case 'MEDIA':
             return <ProposalMediaFieldView key={field.fieldId} field={field} />;
-          case "TABLE":
+          case 'TABLE':
             return (
               <section key={field.fieldId} className="proposal-field-card">
-                {field.label && (
-                  <h3 className="proposal-field-card__label">{field.label}</h3>
-                )}
+                {field.label && <h3 className="proposal-field-card__label">{field.label}</h3>}
                 <div className="proposal-field-table-wrap">
                   <table className="proposal-field-table">
                     <thead>
@@ -485,7 +481,7 @@ export function ProposalFieldsRenderer({
                       {field.rows.map((row, rowIdx) => (
                         <tr key={rowIdx}>
                           {field.columns.map((_, colIdx) => (
-                            <td key={colIdx}>{row[colIdx] ?? ""}</td>
+                            <td key={colIdx}>{row[colIdx] ?? ''}</td>
                           ))}
                         </tr>
                       ))}
@@ -494,12 +490,10 @@ export function ProposalFieldsRenderer({
                 </div>
               </section>
             );
-          case "ARTICLE":
+          case 'ARTICLE':
             return (
               <section key={field.fieldId} className="proposal-field-card">
-                <h3 className="proposal-field-card__label">
-                  Artigo {field.articleNum}
-                </h3>
+                <h3 className="proposal-field-card__label">Artigo {field.articleNum}</h3>
                 <p className="proposal-field-card__text">{field.text}</p>
               </section>
             );
@@ -523,7 +517,7 @@ export function ProposalFieldsRenderer({
 export interface ProposalDocumentComposerProps {
   readonly modeLabel: string;
   readonly submitLabel: string;
-  readonly submitIcon: "send" | "fork_right" | "save";
+  readonly submitIcon: 'send' | 'fork_right' | 'save';
   readonly deliberationMode: DeliberationModeKind;
   readonly quorumPct: number | null;
   readonly subjectScope: string;
@@ -571,8 +565,8 @@ export function ProposalDocumentComposer({
   skipConfirm = false,
   hideLocalDraftActions = false,
   hideDeadlineInput = false,
-  titleLabel = "Título da proposta (mín. 5 caracteres)",
-  titlePlaceholder = "Ex.: Instalar 12 luminárias LED",
+  titleLabel = 'Título da proposta (mín. 5 caracteres)',
+  titlePlaceholder = 'Ex.: Instalar 12 luminárias LED',
   onChangeTitle,
   onChangeDeadlineInput,
   onChangeFields,
@@ -609,40 +603,40 @@ export function ProposalDocumentComposer({
     onChangeFields(fields.filter((_, i) => i !== index));
   };
 
-  const addField = (kind: ProposalFieldView["kind"]) => {
+  const addField = (kind: ProposalFieldView['kind']) => {
     onChangeFields([...fields, createDefaultField(kind)]);
   };
 
   const validateForReview = (): string | null => {
     if (title.trim().length < 5) {
-      return "O título da proposta deve ter pelo menos 5 caracteres.";
+      return 'O título da proposta deve ter pelo menos 5 caracteres.';
     }
     if (fields.length === 0) {
-      return "Adicione pelo menos 1 campo ao documento da proposta.";
+      return 'Adicione pelo menos 1 campo ao documento da proposta.';
     }
     for (const f of fields) {
-      if (f.kind === "SUBTITLE" && !f.label.trim()) {
-        return "Todo subtítulo precisa ter um texto.";
+      if (f.kind === 'SUBTITLE' && !f.label.trim()) {
+        return 'Todo subtítulo precisa ter um texto.';
       }
-      if (f.kind === "TEXT" && !f.text.trim()) {
-        return `O bloco de texto "${f.label || "sem rótulo"}" não pode ficar vazio.`;
+      if (f.kind === 'TEXT' && !f.text.trim()) {
+        return `O bloco de texto "${f.label || 'sem rótulo'}" não pode ficar vazio.`;
       }
-      if (f.kind === "VALUE" && (!f.label.trim() || !f.unit.trim())) {
-        return "Campos de valor precisam de rótulo e moeda/unidade.";
+      if (f.kind === 'VALUE' && (!f.label.trim() || !f.unit.trim())) {
+        return 'Campos de valor precisam de rótulo e moeda/unidade.';
       }
-      if (f.kind === "LINK") {
+      if (f.kind === 'LINK') {
         const cleanUrl = f.url.trim();
-        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+        if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
           return `O link "${f.label || cleanUrl}" deve iniciar com http:// ou https://.`;
         }
       }
-      if (f.kind === "MEDIA") {
+      if (f.kind === 'MEDIA') {
         if (!/^[0-9a-f]{64}$/i.test(f.sha256.trim()) || f.sizeBytes < 1) {
-          return `O anexo "${f.label || "Mídia"}" precisa de um hash SHA-256 válido.`;
+          return `O anexo "${f.label || 'Mídia'}" precisa de um hash SHA-256 válido.`;
         }
       }
-      if (f.kind === "ARTICLE" && (!f.text.trim() || f.articleNum < 1)) {
-        return "Artigos precisam de número >= 1 e texto.";
+      if (f.kind === 'ARTICLE' && (!f.text.trim() || f.articleNum < 1)) {
+        return 'Artigos precisam de número >= 1 e texto.';
       }
     }
     return null;
@@ -665,9 +659,9 @@ export function ProposalDocumentComposer({
 
   const handleConfirmPublish = async () => {
     const deadlineUnixSeconds = localInputToUnixSeconds(deadlineInput);
-    const firstText = fields.find((f) => f.kind === "TEXT");
+    const firstText = fields.find((f) => f.kind === 'TEXT');
     const summaryBody =
-      firstText && firstText.kind === "TEXT" ? firstText.text.slice(0, 300) : title.trim();
+      firstText && firstText.kind === 'TEXT' ? firstText.text.slice(0, 300) : title.trim();
 
     const ok = await onSubmitPublish({
       title: title.trim(),
@@ -686,22 +680,19 @@ export function ProposalDocumentComposer({
 
   const handleSaveDraftClick = async (asNew = false) => {
     const deadlineUnixSeconds = localInputToUnixSeconds(deadlineInput) ?? null;
-    const firstText = fields.find((f) => f.kind === "TEXT");
-    const targetDraftId =
-      !asNew && activeDraftId ? activeDraftId : `${draftId}:${Date.now()}`;
+    const firstText = fields.find((f) => f.kind === 'TEXT');
+    const targetDraftId = !asNew && activeDraftId ? activeDraftId : `${draftId}:${Date.now()}`;
     await onSaveDraft({
       draftId: targetDraftId,
       subjectScope,
       parentHashHex,
       title,
-      body: firstText && firstText.kind === "TEXT" ? firstText.text : "",
+      body: firstText && firstText.kind === 'TEXT' ? firstText.text : '',
       deadlineUnixSeconds,
       fields,
     });
     setActiveDraftId(targetDraftId);
-    setDraftSavedMsg(
-      asNew ? "Novo rascunho salvo localmente." : "Rascunho salvo localmente.",
-    );
+    setDraftSavedMsg(asNew ? 'Novo rascunho salvo localmente.' : 'Rascunho salvo localmente.');
     setTimeout(() => setDraftSavedMsg(null), 2500);
   };
 
@@ -715,23 +706,22 @@ export function ProposalDocumentComposer({
           <div>
             <strong>Revisão antes de publicar na rede</strong>
             <p className="md-body-medium">
-              Este documento será assinado com sua chave Ed25519 e propagado aos relays. Após publicado, ele não pode ser apagado da rede (correções exigem um novo Fork).
+              Este documento será assinado com sua chave Ed25519 e propagado aos relays. Após
+              publicado, ele não pode ser apagado da rede (correções exigem um novo Fork).
             </p>
           </div>
         </div>
 
         <section className="proposal-preview-card">
-          <div className="btn-row" style={{ flexWrap: "wrap", gap: 6 }}>
+          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 6 }}>
             <span className="chip chip--stze">{modeLabel}</span>
             <span className="chip">
-              {deliberationMode === "OPEN"
-                ? "Assunto aberto (sem quórum)"
+              {deliberationMode === 'OPEN'
+                ? 'Assunto aberto (sem quórum)'
                 : `Quórum da comunidade: ${quorumPct ?? 51}%`}
             </span>
             {previewDeadlineSec !== null && (
-              <span className="chip">
-                Prazo: {formatDeadlineShort(previewDeadlineSec)}
-              </span>
+              <span className="chip">Prazo: {formatDeadlineShort(previewDeadlineSec)}</span>
             )}
           </div>
 
@@ -768,14 +758,14 @@ export function ProposalDocumentComposer({
   return (
     <form className="stack" onSubmit={handleEnterConfirm}>
       {!hideLocalDraftActions && existingDrafts.length > 0 && (
-        <div className="stack" style={{ gap: "8px" }}>
+        <div className="stack" style={{ gap: '8px' }}>
           {existingDrafts.map((draft) => (
             <div key={draft.draftId} className="draft-restore-banner">
               <div className="draft-restore-banner__info">
                 <MaterialIcon name="save" />
                 <span>
-                  {activeDraftId === draft.draftId ? "Editando: " : "Rascunho: "}
-                  {draft.title.trim() ? `“${draft.title.trim()}”` : "Sem título"} ·{" "}
+                  {activeDraftId === draft.draftId ? 'Editando: ' : 'Rascunho: '}
+                  {draft.title.trim() ? `“${draft.title.trim()}”` : 'Sem título'} ·{' '}
                   {formatDateMs(draft.updatedAtMs)}
                 </span>
               </div>
@@ -822,7 +812,7 @@ export function ProposalDocumentComposer({
         </div>
       )}
 
-      <div className={hideDeadlineInput ? "stack" : "row-2"}>
+      <div className={hideDeadlineInput ? 'stack' : 'row-2'}>
         <div className="field">
           <label htmlFor={`prop-title-${draftId}`}>{titleLabel}</label>
           <input
@@ -839,9 +829,7 @@ export function ProposalDocumentComposer({
 
         {!hideDeadlineInput && (
           <div className="field">
-            <label htmlFor={`prop-deadline-${draftId}`}>
-              Prazo limite da proposta (opcional)
-            </label>
+            <label htmlFor={`prop-deadline-${draftId}`}>Prazo limite da proposta (opcional)</label>
             <input
               id={`prop-deadline-${draftId}`}
               type="datetime-local"
@@ -854,35 +842,33 @@ export function ProposalDocumentComposer({
       </div>
 
       <div className="composer-blocks-header">
-        <span className="md-label-medium">
-          Campos do documento ({fields.length})
-        </span>
+        <span className="md-label-medium">Campos do documento ({fields.length})</span>
         <div className="composer-blocks-toolbar">
           <button
             type="button"
             className="btn btn--outlined btn--sm"
-            onClick={() => addField("SUBTITLE")}
+            onClick={() => addField('SUBTITLE')}
           >
             + Subtítulo
           </button>
           <button
             type="button"
             className="btn btn--outlined btn--sm"
-            onClick={() => addField("TEXT")}
+            onClick={() => addField('TEXT')}
           >
             + Texto
           </button>
           <button
             type="button"
             className="btn btn--outlined btn--sm"
-            onClick={() => addField("VALUE")}
+            onClick={() => addField('VALUE')}
           >
             + Valor
           </button>
           <button
             type="button"
             className="btn btn--outlined btn--sm"
-            onClick={() => addField("LINK")}
+            onClick={() => addField('LINK')}
           >
             <MaterialIcon name="smart_display" />
             <span>Link / Vídeo</span>
@@ -890,7 +876,7 @@ export function ProposalDocumentComposer({
           <button
             type="button"
             className="btn btn--outlined btn--sm"
-            onClick={() => addField("MEDIA")}
+            onClick={() => addField('MEDIA')}
           >
             <MaterialIcon name="image" />
             <span>Imagem / Doc</span>
@@ -898,14 +884,14 @@ export function ProposalDocumentComposer({
           <button
             type="button"
             className="btn btn--outlined btn--sm"
-            onClick={() => addField("TABLE")}
+            onClick={() => addField('TABLE')}
           >
             + Tabela
           </button>
           <button
             type="button"
             className="btn btn--outlined btn--sm"
-            onClick={() => addField("ARTICLE")}
+            onClick={() => addField('ARTICLE')}
           >
             + Artigo
           </button>
@@ -947,46 +933,38 @@ export function ProposalDocumentComposer({
               </div>
             </div>
 
-            {field.kind === "SUBTITLE" && (
+            {field.kind === 'SUBTITLE' && (
               <input
                 className="input"
                 value={field.label}
-                onChange={(e) =>
-                  updateFieldAt(idx, { ...field, label: e.target.value })
-                }
+                onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                 placeholder="Título da seção"
               />
             )}
 
-            {field.kind === "TEXT" && (
+            {field.kind === 'TEXT' && (
               <div className="stack-sm">
                 <input
                   className="input"
                   value={field.label}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, label: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Rótulo (ex.: Justificativa)"
                 />
                 <textarea
                   className="textarea"
                   value={field.text}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, text: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, text: e.target.value })}
                   placeholder="Texto da seção..."
                 />
               </div>
             )}
 
-            {field.kind === "VALUE" && (
+            {field.kind === 'VALUE' && (
               <div className="row-3">
                 <input
                   className="input"
                   value={field.label}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, label: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Descrição do valor"
                 />
                 <input
@@ -998,9 +976,7 @@ export function ProposalDocumentComposer({
                     const parsed = Number(e.target.value);
                     updateFieldAt(idx, {
                       ...field,
-                      amountCents: Number.isFinite(parsed)
-                        ? Math.round(parsed * 100)
-                        : 0,
+                      amountCents: Number.isFinite(parsed) ? Math.round(parsed * 100) : 0,
                     });
                   }}
                   placeholder="0.00"
@@ -1009,44 +985,38 @@ export function ProposalDocumentComposer({
                   className="input"
                   maxLength={12}
                   value={field.unit}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, unit: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, unit: e.target.value })}
                   placeholder="BRL"
                 />
               </div>
             )}
 
-            {field.kind === "LINK" && (
+            {field.kind === 'LINK' && (
               <div className="row-2">
                 <input
                   className="input"
                   value={field.label}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, label: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Rótulo do link"
                 />
                 <input
                   className="input"
                   type="url"
                   value={field.url}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, url: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, url: e.target.value })}
                   placeholder="https://..."
                 />
               </div>
             )}
 
-            {field.kind === "MEDIA" && (
+            {field.kind === 'MEDIA' && (
               <ProposalMediaFieldEditor
                 field={field}
                 onChange={(next) => updateFieldAt(idx, next)}
               />
             )}
 
-            {field.kind === "ARTICLE" && (
+            {field.kind === 'ARTICLE' && (
               <div className="stack-sm">
                 <div className="row-2">
                   <input
@@ -1068,22 +1038,18 @@ export function ProposalDocumentComposer({
                 <textarea
                   className="textarea"
                   value={field.text}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, text: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, text: e.target.value })}
                   placeholder="Texto do artigo ou regra..."
                 />
               </div>
             )}
 
-            {field.kind === "TABLE" && (
+            {field.kind === 'TABLE' && (
               <div className="stack-sm">
                 <input
                   className="input"
                   value={field.label}
-                  onChange={(e) =>
-                    updateFieldAt(idx, { ...field, label: e.target.value })
-                  }
+                  onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Título da tabela"
                 />
                 <div className="proposal-field-table-wrap">
@@ -1113,16 +1079,14 @@ export function ProposalDocumentComposer({
                             <td key={colIdx}>
                               <input
                                 className="input input--xs"
-                                value={row[colIdx] ?? ""}
+                                value={row[colIdx] ?? ''}
                                 onChange={(e) => {
                                   const nextRows = field.rows.map((r, rI) =>
                                     rI === rowIdx
                                       ? field.columns.map((__, cI) =>
-                                          cI === colIdx
-                                            ? e.target.value
-                                            : (r[cI] ?? "")
+                                          cI === colIdx ? e.target.value : (r[cI] ?? ''),
                                         )
-                                      : [...r]
+                                      : [...r],
                                   );
                                   updateFieldAt(idx, { ...field, rows: nextRows });
                                 }}
@@ -1141,7 +1105,7 @@ export function ProposalDocumentComposer({
                     onClick={() =>
                       updateFieldAt(idx, {
                         ...field,
-                        rows: [...field.rows, field.columns.map(() => "")],
+                        rows: [...field.rows, field.columns.map(() => '')],
                       })
                     }
                   >
@@ -1153,11 +1117,8 @@ export function ProposalDocumentComposer({
                     onClick={() =>
                       updateFieldAt(idx, {
                         ...field,
-                        columns: [
-                          ...field.columns,
-                          `Coluna ${field.columns.length + 1}`,
-                        ],
-                        rows: field.rows.map((r) => [...r, ""]),
+                        columns: [...field.columns, `Coluna ${field.columns.length + 1}`],
+                        rows: field.rows.map((r) => [...r, '']),
                       })
                     }
                   >
@@ -1170,9 +1131,9 @@ export function ProposalDocumentComposer({
         ))}
       </div>
 
-      <div className="btn-row" style={{ flexWrap: "wrap" }}>
+      <div className="btn-row" style={{ flexWrap: 'wrap' }}>
         <button type="submit" className="btn btn--primary" disabled={busy}>
-          <MaterialIcon name={skipConfirm ? submitIcon : "preview"} />
+          <MaterialIcon name={skipConfirm ? submitIcon : 'preview'} />
           <span>{skipConfirm ? submitLabel : `Revisar e ${submitLabel}`}</span>
         </button>
         {!hideLocalDraftActions && (
@@ -1184,7 +1145,7 @@ export function ProposalDocumentComposer({
               onClick={() => void handleSaveDraftClick(false)}
             >
               <MaterialIcon name="save" />
-              <span>{activeDraftId ? "Atualizar rascunho" : "Salvar rascunho local"}</span>
+              <span>{activeDraftId ? 'Atualizar rascunho' : 'Salvar rascunho local'}</span>
             </button>
             {activeDraftId && (
               <button
@@ -1199,11 +1160,7 @@ export function ProposalDocumentComposer({
             )}
           </>
         )}
-        <button
-          type="button"
-          className="btn btn--outlined"
-          onClick={onCancel}
-        >
+        <button type="button" className="btn btn--outlined" onClick={onCancel}>
           Cancelar
         </button>
       </div>

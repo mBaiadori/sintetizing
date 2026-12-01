@@ -1,9 +1,9 @@
-import type { CommunityMediaFileView } from "@sintetizing/domain";
-import { createContext, type ReactNode, useContext } from "react";
-import type { UploadedMediaResult } from "./media-client.js";
+import type { CommunityMediaFileView } from '@sintetizing/domain';
+import { createContext, type ReactNode, useContext } from 'react';
+import type { UploadedMediaResult } from './media-client.js';
 
 export type UploadCommunityMediaFn = (
-  file: File
+  file: File,
 ) => Promise<UploadedMediaResult & { readonly label: string; readonly originalSizeBytes: number }>;
 
 export interface MediaRuntimeValue {
@@ -14,7 +14,7 @@ export interface MediaRuntimeValue {
 }
 
 const DEFAULT_MEDIA_RUNTIME: MediaRuntimeValue = {
-  mediaServerUrl: "",
+  mediaServerUrl: '',
   communityMediaFiles: [],
   onUploadMedia: null,
   onNotifyStatus: null,
@@ -29,9 +29,7 @@ export function MediaRuntimeProvider({
   readonly value: MediaRuntimeValue;
   readonly children: ReactNode;
 }) {
-  return (
-    <MediaRuntimeContext.Provider value={value}>{children}</MediaRuntimeContext.Provider>
-  );
+  return <MediaRuntimeContext.Provider value={value}>{children}</MediaRuntimeContext.Provider>;
 }
 
 export function useMediaRuntime(): MediaRuntimeValue {

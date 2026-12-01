@@ -1,4 +1,4 @@
-import { type RelayInfraLimits } from "@sintetizing/wire";
+import { type RelayInfraLimits } from '@sintetizing/wire';
 export interface LocalNostrRelayOptions {
     readonly port?: number;
     readonly host?: string;

@@ -1,4 +1,4 @@
-import type { CommunityFilesIndexView, CommunityProjection, SubjectWorkshopView } from "./types.js";
+import type { CommunityFilesIndexView, CommunityProjection, SubjectWorkshopView } from './types.js';
 /**
  * Identifica se uma URL de FIELD_LINK aponta para uma plataforma de vídeo suportada.
  */

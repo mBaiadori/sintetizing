@@ -2,20 +2,20 @@ import type {
   CommunityProjection,
   ProposalSummaryView,
   SubjectSummaryView,
-} from "@sintetizing/domain";
-import { computeHeatInfo, GENERAL_CATEGORY_ID } from "./format.js";
+} from '@sintetizing/domain';
+import { computeHeatInfo, GENERAL_CATEGORY_ID } from './format.js';
 
 export type GraphFocus =
-  | { readonly kind: "community" }
-  | { readonly kind: "category"; readonly categoryId: string }
+  | { readonly kind: 'community' }
+  | { readonly kind: 'category'; readonly categoryId: string }
   | {
-      readonly kind: "subject";
+      readonly kind: 'subject';
       readonly categoryId: string;
       readonly subjectScope: string;
     };
 
-export type ArmSide = "left" | "right";
-export type ArmTone = "consensus" | "primary" | "warning" | "muted";
+export type ArmSide = 'left' | 'right';
+export type ArmTone = 'consensus' | 'primary' | 'warning' | 'muted';
 
 export interface CollapsedCategoryNode {
   readonly id: string;
@@ -78,7 +78,7 @@ export interface SpineSubjectNode {
 }
 
 export interface CategoryTreeScene {
-  readonly kind: "category-tree";
+  readonly kind: 'category-tree';
   readonly width: number;
   readonly height: number;
   readonly spineX: number;
@@ -94,7 +94,7 @@ export interface CategoryTreeScene {
 }
 
 export interface CommunityMapScene {
-  readonly kind: "community-map";
+  readonly kind: 'community-map';
   readonly width: number;
   readonly height: number;
   readonly categories: readonly CollapsedCategoryNode[];
@@ -144,20 +144,17 @@ const TREE_TOP_PAD = 72;
 const TREE_BOTTOM_PAD = 96;
 
 function formatShortDate(ms: number): string {
-  return new Date(ms).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
+  return new Date(ms).toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
   });
 }
 
-function matchesQuery(
-  query: string,
-  ...fields: Array<string | null | undefined>
-): boolean {
+function matchesQuery(query: string, ...fields: Array<string | null | undefined>): boolean {
   if (!query) {
     return true;
   }
-  const haystack = fields.filter(Boolean).join(" ").toLowerCase();
+  const haystack = fields.filter(Boolean).join(' ').toLowerCase();
   return haystack.includes(query);
 }
 
@@ -183,8 +180,8 @@ function resolveCategoryLookup(projection: CommunityProjection) {
     }
     return {
       id: GENERAL_CATEGORY_ID,
-      title: "Geral",
-      body: "Assuntos gerais da comunidade.",
+      title: 'Geral',
+      body: 'Assuntos gerais da comunidade.',
       timestampMs: null,
     };
   };
@@ -268,12 +265,8 @@ function buildProposalForest(
         }
       }
     }
-    const leafCount =
-      children.length === 0
-        ? 1
-        : children.reduce((sum, c) => sum + c.leafCount, 0);
-    const subtreePicks =
-      prop.pickCount + children.reduce((sum, c) => sum + c.subtreePicks, 0);
+    const leafCount = children.length === 0 ? 1 : children.reduce((sum, c) => sum + c.leafCount, 0);
+    const subtreePicks = prop.pickCount + children.reduce((sum, c) => sum + c.subtreePicks, 0);
     return { proposal: prop, children, leafCount, subtreePicks };
   };
 
@@ -299,9 +292,7 @@ export function getBranchCurvePath(node: ProposalBranchNode): string {
   return `M ${x1} ${y1} C ${cx1} ${y1}, ${cx2} ${y2}, ${x2} ${y2}`;
 }
 
-function buildCommunityMapScene(
-  options: BuildGraphSceneOptions,
-): CommunityMapScene {
+function buildCommunityMapScene(options: BuildGraphSceneOptions): CommunityMapScene {
   const { projection, searchQuery } = options;
   const query = searchQuery.trim().toLowerCase();
   const resolveCategory = resolveCategoryLookup(projection);
@@ -331,8 +322,8 @@ function buildCommunityMapScene(
   if (subjectsByCategory.has(GENERAL_CATEGORY_ID) || rawCategories.length === 0) {
     rawCategories.unshift({
       id: GENERAL_CATEGORY_ID,
-      title: "Geral",
-      body: "Assuntos gerais da comunidade.",
+      title: 'Geral',
+      body: 'Assuntos gerais da comunidade.',
     });
   }
 
@@ -369,7 +360,7 @@ function buildCommunityMapScene(
       totalForks += props.filter((p) => p.parentHashHex !== null).length;
       if (
         subj.quorumPct !== null &&
-        props.some((p) => p.status === "CONSENSUS" || p.status === "APPROVED")
+        props.some((p) => p.status === 'CONSENSUS' || p.status === 'APPROVED')
       ) {
         catConsensus += 1;
       }
@@ -388,11 +379,7 @@ function buildCommunityMapScene(
     const y = MAP_PAD + row * (MAP_CARD_H + MAP_GAP_Y) + staggerY + MAP_CARD_H / 2;
 
     const tone: ArmTone =
-      catConsensus > 0
-        ? "consensus"
-        : catSubjects.length > 0
-          ? "primary"
-          : "muted";
+      catConsensus > 0 ? 'consensus' : catSubjects.length > 0 ? 'primary' : 'muted';
 
     categories.push({
       id: `map-cat-${cat.id}`,
@@ -410,17 +397,14 @@ function buildCommunityMapScene(
   });
 
   const rows = Math.max(1, Math.ceil(filteredCategories.length / cols));
-  const width = Math.max(
-    520,
-    MAP_PAD * 2 + cols * MAP_CARD_W + Math.max(0, cols - 1) * MAP_GAP_X,
-  );
+  const width = Math.max(520, MAP_PAD * 2 + cols * MAP_CARD_W + Math.max(0, cols - 1) * MAP_GAP_X);
   const height = Math.max(
     340,
     MAP_PAD * 2 + rows * MAP_CARD_H + Math.max(0, rows - 1) * MAP_GAP_Y + 40,
   );
 
   return {
-    kind: "community-map",
+    kind: 'community-map',
     width,
     height,
     categories,
@@ -455,7 +439,7 @@ function buildCategoryTreeScene(
     categoryId === GENERAL_CATEGORY_ID
       ? null
       : (projection.categories.find((c) => c.docIdHex === categoryId) ?? null);
-  const categoryTitle = catObj ? catObj.title : "Geral";
+  const categoryTitle = catObj ? catObj.title : 'Geral';
 
   const rowStep = 40 + Math.max(6, Math.min(40, nodeSpacing));
   const collapsedGap = Math.max(54, rowStep + 14);
@@ -495,7 +479,7 @@ function buildCategoryTreeScene(
     const subjProps = byScope.get(subj.scope) ?? [];
     const forest = buildProposalForest(subjProps, expandedProposalIds);
     precomputedForests.set(subj.scope, forest);
-    const branchSide: ArmSide = idx % 2 === 0 ? "left" : "right";
+    const branchSide: ArmSide = idx % 2 === 0 ? 'left' : 'right';
     for (const root of forest) {
       measureMaxDepth(root, 1, branchSide);
     }
@@ -541,15 +525,15 @@ function buildCategoryTreeScene(
 
     // Label alternates Right / Left along the vertical trunk;
     // branches fan out to the opposite side so labels and curves never collide!
-    const labelSide: ArmSide = idx % 2 === 0 ? "right" : "left";
-    const branchSide: ArmSide = labelSide === "right" ? "left" : "right";
+    const labelSide: ArmSide = idx % 2 === 0 ? 'right' : 'left';
+    const branchSide: ArmSide = labelSide === 'right' ? 'left' : 'right';
     const isExpanded = expandedSubjectScopes.has(subj.scope);
     const forest = precomputedForests.get(subj.scope) ?? [];
     const subjTone: ArmTone = heat.quorumReached
-      ? "consensus"
+      ? 'consensus'
       : subjProps.length > 0
-        ? "primary"
-        : "muted";
+        ? 'primary'
+        : 'muted';
 
     if (!isExpanded || forest.length === 0) {
       const y = cursorY;
@@ -599,7 +583,7 @@ function buildCategoryTreeScene(
       ...subjProps.map((p) => p.pickCount),
       ...forest.map((f) => f.subtreePicks),
     );
-    const dir = branchSide === "right" ? 1 : -1;
+    const dir = branchSide === 'right' ? 1 : -1;
 
     let leafCursorY = bandTopY;
 
@@ -610,8 +594,7 @@ function buildCategoryTreeScene(
       parentX: number,
       parentY: number,
     ): { x: number; y: number } => {
-      const nodeX =
-        spineX + dir * (TREE_FIRST_COL_OFFSET + (depth - 1) * TREE_COL_STEP);
+      const nodeX = spineX + dir * (TREE_FIRST_COL_OFFSET + (depth - 1) * TREE_COL_STEP);
       const nodeId = `prop-${item.proposal.docIdHex}`;
 
       let nodeY: number;
@@ -629,8 +612,7 @@ function buildCategoryTreeScene(
           childCoords.push({ item: child, y: childMidY });
           childBandY += child.leafCount * rowStep;
         }
-        nodeY =
-          (childCoords[0]!.y + childCoords[childCoords.length - 1]!.y) / 2;
+        nodeY = (childCoords[0]!.y + childCoords[childCoords.length - 1]!.y) / 2;
       }
 
       const propReq = item.proposal.requiredVotes;
@@ -639,21 +621,20 @@ function buildCategoryTreeScene(
           ? { quorumProgressPct: 0, quorumReached: false }
           : computeHeatInfo(item.proposal.pickCount, propReq);
       const isReached =
-        item.proposal.status === "CONSENSUS" ||
-        (item.proposal.deliberationMode === "QUORUM" &&
-          item.proposal.status === "APPROVED");
+        item.proposal.status === 'CONSENSUS' ||
+        (item.proposal.deliberationMode === 'QUORUM' && item.proposal.status === 'APPROVED');
       const isLeader =
         leader !== null &&
         item.proposal.docIdHex === leader.docIdHex &&
         item.proposal.pickCount > 0;
       const isFork = item.proposal.parentHashHex !== null;
       const propTone: ArmTone = isReached
-        ? "consensus"
+        ? 'consensus'
         : isLeader
-          ? "primary"
+          ? 'primary'
           : item.proposal.pickCount > 0 || isFork
-            ? "warning"
-            : "muted";
+            ? 'warning'
+            : 'muted';
 
       const directChildren = childrenByParent.get(item.proposal.docIdHex) ?? [];
       const parentProposal = item.proposal.parentHashHex
@@ -713,13 +694,11 @@ function buildCategoryTreeScene(
   const spineBottomY = Math.max(spineTopY + 60, cursorY + 18);
 
   const oldestSubjectTs =
-    catSubjects.length > 0
-      ? catSubjects[catSubjects.length - 1]!.timestampMs
-      : null;
+    catSubjects.length > 0 ? catSubjects[catSubjects.length - 1]!.timestampMs : null;
   const creationTs = catObj?.timestampMs ?? oldestSubjectTs;
 
   return {
-    kind: "category-tree",
+    kind: 'category-tree',
     width,
     height: spineBottomY + TREE_BOTTOM_PAD,
     spineX,
@@ -728,7 +707,7 @@ function buildCategoryTreeScene(
     categoryId,
     categoryTitle,
     creationLabel: `criação ${categoryTitle}`,
-    creationDateLabel: creationTs ? formatShortDate(creationTs) : "início",
+    creationDateLabel: creationTs ? formatShortDate(creationTs) : 'início',
     subjects: spineSubjects,
     branches,
     stats: {
@@ -743,7 +722,7 @@ function buildCategoryTreeScene(
 }
 
 export function buildGraphScene(options: BuildGraphSceneOptions): GraphScene {
-  if (options.focus.kind === "community") {
+  if (options.focus.kind === 'community') {
     return buildCommunityMapScene(options);
   }
   return buildCategoryTreeScene(options, options.focus.categoryId);

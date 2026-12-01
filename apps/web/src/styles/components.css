@@ -59,7 +59,9 @@
   color: var(--md-sys-color-on-surface);
   font-family: inherit;
   font-size: 0.9375rem;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .input:focus,
@@ -218,7 +220,9 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
   flex-shrink: 0;
 }
 
@@ -655,7 +659,7 @@
 }
 
 .sidebar-resizer::after {
-  content: "";
+  content: '';
   position: absolute;
   top: 0;
   bottom: 0;
@@ -770,7 +774,9 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .sidebar-search:focus-within {
@@ -858,7 +864,9 @@
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 110ms ease, color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
 }
 
 .sidebar-filter-menu__item:hover {
@@ -1047,7 +1055,9 @@
   justify-content: center;
   flex-shrink: 0;
   color: var(--md-sys-color-outline);
-  transition: transform 150ms ease, color 120ms ease;
+  transition:
+    transform 150ms ease,
+    color 120ms ease;
 }
 
 .tree-category-toggle__chevron .material-symbols-rounded {
@@ -1115,7 +1125,9 @@
   gap: 6px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 110ms ease, color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
 }
 
 .tree-channel .material-symbols-rounded {
@@ -1202,7 +1214,9 @@
   justify-content: flex-start;
   gap: 4px;
   cursor: pointer;
-  transition: background-color 110ms ease, color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
 }
 
 .tree-more-btn .material-symbols-rounded {
@@ -1647,7 +1661,7 @@
 }
 
 .fork-tree__item::before {
-  content: "";
+  content: '';
   position: absolute;
   left: -12px;
   top: 0;
@@ -1664,7 +1678,7 @@
 }
 
 .fork-tree__item:not(:last-child)::after {
-  content: "";
+  content: '';
   position: absolute;
   left: -12px;
   top: 14px;
@@ -2065,7 +2079,9 @@
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color 130ms ease, color 130ms ease;
+  transition:
+    background-color 130ms ease,
+    color 130ms ease;
 }
 
 .segmented-tab .material-symbols-rounded {
@@ -2108,7 +2124,9 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color 130ms ease, color 130ms ease;
+  transition:
+    background-color 130ms ease,
+    color 130ms ease;
 }
 
 .discord-tab .material-symbols-rounded {
@@ -2330,7 +2348,9 @@
   gap: 8px;
   cursor: pointer;
   text-align: left;
-  transition: background-color 110ms ease, color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
 }
 
 .sidebar-feed-btn .material-symbols-rounded {
@@ -2457,7 +2477,10 @@
   align-items: center;
   gap: 5px;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 .feed-quick-btn:hover {
@@ -2497,7 +2520,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .feed-search:focus-within {
@@ -2772,7 +2797,6 @@
   }
 }
 
-
 /* ============================================================================
    Visualização em Grafo (Braços Alternados Estilo Sankey)
    ============================================================================ */
@@ -2799,7 +2823,9 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .graph-crumb .material-symbols-rounded {
@@ -3099,7 +3125,9 @@ button.graph-crumb:hover {
   box-shadow:
     0 6px 18px rgba(37, 99, 235, 0.34),
     0 0 0 4px rgba(37, 99, 235, 0.12);
-  transition: transform 140ms ease, box-shadow 140ms ease;
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .graph-head-pill:hover {
@@ -3223,7 +3251,9 @@ button.graph-crumb:hover {
   background: #ffffff;
   border: 2.5px solid #2563eb;
   flex-shrink: 0;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .graph-arm__dot--sub {
@@ -3527,7 +3557,6 @@ button.graph-crumb:hover {
   }
 }
 
-
 /* ============================================================================
    Grafo v2: Categorias Dispersas + Árvore da Categoria (Desenho do Usuário)
    ============================================================================ */
@@ -3547,7 +3576,10 @@ button.graph-crumb:hover {
   text-align: left;
   font-family: inherit;
   cursor: pointer;
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    transform 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .graph-cat-node:hover {
@@ -3643,7 +3675,10 @@ button.graph-crumb:hover {
   border: 3px solid #2563eb;
   background: #dbeafe;
   cursor: pointer;
-  transition: transform 130ms ease, box-shadow 130ms ease, background-color 130ms ease;
+  transition:
+    transform 130ms ease,
+    box-shadow 130ms ease,
+    background-color 130ms ease;
 }
 
 .graph-spine-subject:hover {
@@ -3685,7 +3720,9 @@ button.graph-crumb:hover {
   background: transparent;
   font-family: inherit;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .graph-spine-subj-label:hover {
@@ -3790,7 +3827,9 @@ button.graph-crumb:hover {
   background: transparent;
   font-family: inherit;
   cursor: pointer;
-  transition: opacity 140ms ease, background-color 120ms ease;
+  transition:
+    opacity 140ms ease,
+    background-color 120ms ease;
 }
 
 .graph-branch:hover {
@@ -3871,7 +3910,6 @@ button.graph-crumb:hover {
   color: #64748b;
 }
 
-
 /* ============================================================================
    Apoiadores Colapsáveis com Busca + Toggle de Ramificações no Grafo
    ============================================================================ */
@@ -3904,7 +3942,10 @@ button.graph-crumb:hover {
   font-weight: 700;
   flex-shrink: 0;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
 }
 
 .graph-branch__fork-toggle .material-symbols-rounded {
@@ -4038,7 +4079,6 @@ a.sidebar-user {
     overflow-y: visible;
   }
 }
-
 
 /* Structured Proposal Fields, Composer, Confirmation, and Diff */
 .subject-list-row__btn {

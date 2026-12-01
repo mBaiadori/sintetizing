@@ -1,12 +1,8 @@
-import * as ed25519 from "@noble/ed25519";
-import { sha256 } from "@noble/hashes/sha256";
-import { decodeTLVBlocks, encodeTLVBlocks } from "./tlv.js";
-import {
-  BinaryDocument,
-  UnsignedBinaryDocument,
-  WIRE_CONSTANTS,
-} from "./types.js";
-import { validateDocumentStructure } from "./validators.js";
+import * as ed25519 from '@noble/ed25519';
+import { sha256 } from '@noble/hashes/sha256';
+import { decodeTLVBlocks, encodeTLVBlocks } from './tlv.js';
+import { BinaryDocument, UnsignedBinaryDocument, WIRE_CONSTANTS } from './types.js';
+import { validateDocumentStructure } from './validators.js';
 
 /**
  * Concatena o pré-cabeçalho (bytes 0..37: version, docType, authorPub, seq)
@@ -17,7 +13,7 @@ function buildSignedPayload(
   docType: number,
   authorPub: Uint8Array,
   seq: number,
-  tlvBytes: Uint8Array
+  tlvBytes: Uint8Array,
 ): Uint8Array {
   const preHeaderLength = 1 + 1 + WIRE_CONSTANTS.AUTHOR_PUB_SIZE + WIRE_CONSTANTS.SEQ_SIZE; // 38 bytes
   const payload = new Uint8Array(preHeaderLength + tlvBytes.length);
@@ -37,17 +33,19 @@ function buildSignedPayload(
  */
 export async function packDocument(
   doc: UnsignedBinaryDocument,
-  privateKey: Uint8Array
+  privateKey: Uint8Array,
 ): Promise<Uint8Array> {
   const version = doc.version ?? WIRE_CONSTANTS.VERSION;
 
   if (version !== WIRE_CONSTANTS.VERSION) {
-    throw new Error(`Versão do protocolo não suportada: ${version}. Esperado: ${WIRE_CONSTANTS.VERSION}.`);
+    throw new Error(
+      `Versão do protocolo não suportada: ${version}. Esperado: ${WIRE_CONSTANTS.VERSION}.`,
+    );
   }
 
   if (doc.authorPub.length !== WIRE_CONSTANTS.AUTHOR_PUB_SIZE) {
     throw new Error(
-      `authorPub inválido: esperado ${WIRE_CONSTANTS.AUTHOR_PUB_SIZE} bytes, recebido ${doc.authorPub.length}.`
+      `authorPub inválido: esperado ${WIRE_CONSTANTS.AUTHOR_PUB_SIZE} bytes, recebido ${doc.authorPub.length}.`,
     );
   }
 
@@ -63,7 +61,7 @@ export async function packDocument(
   const totalSize = WIRE_CONSTANTS.HEADER_SIZE + tlvBytes.length;
   if (totalSize > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
     throw new Error(
-      `Pacote binário excede o limite máximo de ${WIRE_CONSTANTS.MAX_PACKET_SIZE} bytes (recebido ${totalSize} bytes).`
+      `Pacote binário excede o limite máximo de ${WIRE_CONSTANTS.MAX_PACKET_SIZE} bytes (recebido ${totalSize} bytes).`,
     );
   }
 
@@ -94,19 +92,21 @@ export async function packDocument(
 export async function unpackAndVerifyDocument(bytes: Uint8Array): Promise<BinaryDocument> {
   if (bytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
     throw new Error(
-      `Pacote binário excede o limite máximo de ${WIRE_CONSTANTS.MAX_PACKET_SIZE} bytes (recebido ${bytes.length} bytes).`
+      `Pacote binário excede o limite máximo de ${WIRE_CONSTANTS.MAX_PACKET_SIZE} bytes (recebido ${bytes.length} bytes).`,
     );
   }
 
   if (bytes.length < WIRE_CONSTANTS.HEADER_SIZE) {
     throw new Error(
-      `Pacote binário truncado: esperado no mínimo ${WIRE_CONSTANTS.HEADER_SIZE} bytes de cabeçalho, recebido ${bytes.length}.`
+      `Pacote binário truncado: esperado no mínimo ${WIRE_CONSTANTS.HEADER_SIZE} bytes de cabeçalho, recebido ${bytes.length}.`,
     );
   }
 
   const version = bytes[0]!;
   if (version !== WIRE_CONSTANTS.VERSION) {
-    throw new Error(`Versão desconhecida do protocolo: ${version}. Esperado: ${WIRE_CONSTANTS.VERSION}.`);
+    throw new Error(
+      `Versão desconhecida do protocolo: ${version}. Esperado: ${WIRE_CONSTANTS.VERSION}.`,
+    );
   }
 
   const docType = bytes[1]!;
@@ -123,7 +123,9 @@ export async function unpackAndVerifyDocument(bytes: Uint8Array): Promise<Binary
   // Validação estrita da assinatura Ed25519
   const isSignatureValid = await ed25519.verifyAsync(signature, signedPayload, authorPub);
   if (!isSignatureValid) {
-    throw new Error("Rejeitado na porta de entrada: assinatura Ed25519 inválida ou conteúdo adulterado.");
+    throw new Error(
+      'Rejeitado na porta de entrada: assinatura Ed25519 inválida ou conteúdo adulterado.',
+    );
   }
 
   // Decodifica a fita TLV

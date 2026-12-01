@@ -1,4 +1,4 @@
-import { bytesToHex } from "@noble/hashes/utils";
+import { bytesToHex } from '@noble/hashes/utils';
 import {
   BinaryDocument,
   calculateDocId,
@@ -34,13 +34,13 @@ import {
   unpackAndVerifyDocument,
   verifyInviteEndorsement,
   verifyInviteProof,
-} from "@sintetizing/wire";
-import { buildInspectedDocument } from "./inspector.js";
+} from '@sintetizing/wire';
+import { buildInspectedDocument } from './inspector.js';
 import {
   collectInvestmentPickRecords,
   type InvestmentPickRecord,
   projectInvestmentLedger,
-} from "./investment-engine.js";
+} from './investment-engine.js';
 import {
   compareChronological,
   computeEpochIndex,
@@ -54,13 +54,13 @@ import {
   type MutableMemberState,
   type ParsedCmntDraft,
   type VerifiedEnvelope,
-} from "./projection-helpers.js";
+} from './projection-helpers.js';
 import {
   BUILTIN_PROPOSAL_TEMPLATES,
   BUILTIN_TEMPLATE_CATEGORIES,
   getTemplatePickScope,
   parseTemplateCategoryFromScope,
-} from "./proposal-templates.js";
+} from './proposal-templates.js';
 import {
   CategorySummaryView,
   ChatMessageView,
@@ -68,7 +68,6 @@ import {
   CommunityProjection,
   ConfigVersionStatus,
   DeliberationModeKind,
-  InspectedDocument,
   InvitePolicyRulesView,
   MemberStatus,
   MemberView,
@@ -82,7 +81,7 @@ import {
   SubjectSummaryView,
   SubjectWorkshopView,
   TemplateCategorySummaryView,
-} from "./types.js";
+} from './types.js';
 
 export const INVITE_BOOTSTRAP_MAX_MEMBERS =
   COMMUNITY_ADVANCED_DEFAULTS.bootstrapMaxMembers.defaultValue;
@@ -95,12 +94,9 @@ export function computeInviteRotationWindow(
   activeMemberCount: number,
   invitePolicy: InvitePolicyValue,
   bootstrapMaxMembers: number = INVITE_BOOTSTRAP_MAX_MEMBERS,
-  maxRotationWindow: number = COMMUNITY_ADVANCED_DEFAULTS.inviteRotationWindow.defaultValue
+  maxRotationWindow: number = COMMUNITY_ADVANCED_DEFAULTS.inviteRotationWindow.defaultValue,
 ): number {
-  if (
-    invitePolicy === InvitePolicy.FOUNDER_ONLY ||
-    activeMemberCount <= bootstrapMaxMembers
-  ) {
+  if (invitePolicy === InvitePolicy.FOUNDER_ONLY || activeMemberCount <= bootstrapMaxMembers) {
     return 0;
   }
   return Math.max(1, Math.min(maxRotationWindow, Math.floor((activeMemberCount - 1) / 3)));
@@ -118,7 +114,7 @@ function getActiveMembersAtJoin(
   activityByPub: ReadonlyMap<string, readonly number[]>,
   leavesByPub: ReadonlyMap<string, readonly number[]>,
   inactivityDays: number,
-  targetMs: number
+  targetMs: number,
 ): Set<string> {
   const active = new Set<string>();
   const cutoffMs = inactivityDays * DAY_MS;
@@ -149,7 +145,7 @@ function getActiveMembersAtJoin(
 function computeCooldownInviters(
   acceptedJoins: readonly AcceptedJoinRecord[],
   activeMembersSet: ReadonlySet<string>,
-  windowSize: number
+  windowSize: number,
 ): string[] {
   if (windowSize <= 0) {
     return [];
@@ -183,7 +179,7 @@ function readQuorumPctUnsafe(blockValue: Uint8Array): number {
 }
 
 function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
-  if (env.doc.docType !== DocType.CONFIG || env.scope.includes("/")) {
+  if (env.doc.docType !== DocType.CONFIG || env.scope.includes('/')) {
     return null;
   }
   const kindBlock = env.doc.blocks.find((b) => b.tag === Tag.CONFIG_KIND);
@@ -219,11 +215,13 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
     parentHashHex: parentBlock ? bytesToHex(parentBlock.value) : null,
     authorPubHex: env.authorPubHex,
     scope: env.scope,
-    title: titleBlock ? readUtf8Block(titleBlock) : "Comunidade",
-    body: bodyBlock ? readUtf8Block(bodyBlock) : "",
+    title: titleBlock ? readUtf8Block(titleBlock) : 'Comunidade',
+    body: bodyBlock ? readUtf8Block(bodyBlock) : '',
     quorumPct: parsedQuorum >= 1 && parsedQuorum <= 100 ? parsedQuorum : 51,
     inactivityDays: inactivityBlock ? readInactivityDaysBlock(inactivityBlock) : 30,
-    invitePolicy: invitePolicyBlock ? readInvitePolicyBlock(invitePolicyBlock) : InvitePolicy.ANY_ACTIVE_MEMBER,
+    invitePolicy: invitePolicyBlock
+      ? readInvitePolicyBlock(invitePolicyBlock)
+      : InvitePolicy.ANY_ACTIVE_MEMBER,
     parentCommunityHashHex: parentCommBlock ? bytesToHex(parentCommBlock.value) : null,
     invtEnabled: invtEnabledBlock ? readInvtEnabledBlock(invtEnabledBlock) : false,
     invtQuorumPct: invtQuorumBlock ? readInvtQuorumPctBlock(invtQuorumBlock) : null,
@@ -235,7 +233,11 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
   };
 }
 
-function isMemberInactive(member: MutableMemberState, inactivityDays: number, nowMs: number): boolean {
+function isMemberInactive(
+  member: MutableMemberState,
+  inactivityDays: number,
+  nowMs: number,
+): boolean {
   if (member.lastActivityMs <= 0) {
     return false;
   }
@@ -244,7 +246,7 @@ function isMemberInactive(member: MutableMemberState, inactivityDays: number, no
 
 function getConfigActiveAt(
   timeline: readonly ConfigTimelineEntry[],
-  targetMs: number
+  targetMs: number,
 ): { readonly quorumPct: number; readonly inactivityDays: number } {
   for (let i = timeline.length - 1; i >= 0; i -= 1) {
     const entry = timeline[i]!;
@@ -286,7 +288,7 @@ function buildContentViews(
   membersMap: ReadonlyMap<string, MutableMemberState>,
   timeline: readonly ConfigTimelineEntry[],
   nowMs: number,
-  securityContext?: ContentSecurityContext
+  securityContext?: ContentSecurityContext,
 ): {
   readonly categories: CategorySummaryView[];
   readonly subjects: SubjectSummaryView[];
@@ -356,7 +358,7 @@ function buildContentViews(
     const authorEpochKey = `${env.authorPubHex}#${computeEpochIndex(
       env.timestampMs,
       genesisTimestampMs,
-      advancedParams.epochDays
+      advancedParams.epochDays,
     )}`;
     const authorEpochCount = subjectCountByAuthorEpoch.get(authorEpochKey) ?? 0;
     if (authorEpochCount >= advancedParams.maxSubjectsPerEpoch) {
@@ -373,14 +375,14 @@ function buildContentViews(
     if (categoryHashHex) {
       subjectCountByCategory.set(
         categoryHashHex,
-        (subjectCountByCategory.get(categoryHashHex) ?? 0) + 1
+        (subjectCountByCategory.get(categoryHashHex) ?? 0) + 1,
       );
     }
 
     const deliberationMode: DeliberationModeKind =
       modeBlock && readDeliberationModeBlock(modeBlock) === DeliberationMode.OPEN
-        ? "OPEN"
-        : "QUORUM";
+        ? 'OPEN'
+        : 'QUORUM';
     const deadlineUnixSeconds = deadlineBlock ? readDeadlineBlock(deadlineBlock) : null;
     const deadlineMs = deadlineUnixSeconds !== null ? deadlineUnixSeconds * 1000 : null;
     const isExpired = deadlineMs !== null && nowMs > deadlineMs;
@@ -390,7 +392,7 @@ function buildContentViews(
       timeline.length > 0
         ? getActiveMembersSetAt(membersMap, cmntAtEval.inactivityDays, evalMs)
         : new Set<string>();
-    const quorumPct = deliberationMode === "OPEN" ? null : cmntAtEval.quorumPct;
+    const quorumPct = deliberationMode === 'OPEN' ? null : cmntAtEval.quorumPct;
     const requiredVotes =
       quorumPct === null ? 0 : computeQuorumRequired(activeSetAtEval.size, quorumPct);
 
@@ -398,8 +400,8 @@ function buildContentViews(
       scope: env.scope,
       docIdHex: env.docIdHex,
       categoryHashHex,
-      title: titleBlock ? readUtf8Block(titleBlock) : "Assunto",
-      body: bodyBlock ? readUtf8Block(bodyBlock) : "",
+      title: titleBlock ? readUtf8Block(titleBlock) : 'Assunto',
+      body: bodyBlock ? readUtf8Block(bodyBlock) : '',
       deliberationMode,
       quorumPct,
       requiredVotes,
@@ -434,7 +436,7 @@ function buildContentViews(
     const propEpochKey = `${env.authorPubHex}#${computeEpochIndex(
       env.timestampMs,
       genesisTimestampMs,
-      advancedParams.epochDays
+      advancedParams.epochDays,
     )}`;
     const propEpochCount = proposalCountByAuthorEpoch.get(propEpochKey) ?? 0;
     if (propEpochCount >= advancedParams.maxProposalsPerEpoch) {
@@ -448,14 +450,13 @@ function buildContentViews(
     const parentBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_HASH);
     const deadlineBlock = env.doc.blocks.find((b) => b.tag === Tag.DEADLINE);
 
-    const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : "";
+    const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : '';
     const fields = extractProposalFields(env.doc, rawBody);
-    const firstText = fields.find((f) => f.kind === "TEXT");
-    const summaryBody =
-      rawBody || (firstText && firstText.kind === "TEXT" ? firstText.text : "");
+    const firstText = fields.find((f) => f.kind === 'TEXT');
+    const summaryBody = rawBody || (firstText && firstText.kind === 'TEXT' ? firstText.text : '');
 
     const subject = subjectByScope.get(env.scope) ?? null;
-    const deliberationMode: DeliberationModeKind = subject?.deliberationMode ?? "QUORUM";
+    const deliberationMode: DeliberationModeKind = subject?.deliberationMode ?? 'QUORUM';
     const propDeadlineSec = deadlineBlock ? readDeadlineBlock(deadlineBlock) : null;
     const deadlineUnixSeconds = propDeadlineSec ?? subject?.deadlineUnixSeconds ?? null;
     const deadlineMs = deadlineUnixSeconds !== null ? deadlineUnixSeconds * 1000 : null;
@@ -467,7 +468,7 @@ function buildContentViews(
       timeline.length > 0
         ? getActiveMembersSetAt(membersMap, cmntAtEval.inactivityDays, evalMs)
         : new Set<string>();
-    const quorumPct = deliberationMode === "OPEN" ? null : cmntAtEval.quorumPct;
+    const quorumPct = deliberationMode === 'OPEN' ? null : cmntAtEval.quorumPct;
     const requiredVotes =
       quorumPct === null ? 0 : computeQuorumRequired(activeSetAtEval.size, quorumPct);
 
@@ -482,7 +483,7 @@ function buildContentViews(
     const item: DraftProposalView = {
       docIdHex: env.docIdHex,
       scope: env.scope,
-      title: titleBlock ? readUtf8Block(titleBlock) : "Proposta",
+      title: titleBlock ? readUtf8Block(titleBlock) : 'Proposta',
       body: summaryBody,
       fields,
       authorPubHex: env.authorPubHex,
@@ -493,7 +494,7 @@ function buildContentViews(
       deliberationMode,
       quorumPct,
       requiredVotes,
-      status: "OPEN",
+      status: 'OPEN',
       isVotingOpen,
       supersededByDocIdHex: null,
       pickCount: supporterPubs.length,
@@ -513,16 +514,16 @@ function buildContentViews(
 
     if (expiredCandidates.length > 0) {
       const qualified = expiredCandidates.filter((p) =>
-        p.deliberationMode === "OPEN"
+        p.deliberationMode === 'OPEN'
           ? p.pickCount > 0
-          : p.requiredVotes > 0 && p.pickCount >= p.requiredVotes
+          : p.requiredVotes > 0 && p.pickCount >= p.requiredVotes,
       );
       if (qualified.length > 0) {
         qualified.sort(
           (a, b) =>
             b.pickCount - a.pickCount ||
             a.timestampMs - b.timestampMs ||
-            a.docIdHex.localeCompare(b.docIdHex)
+            a.docIdHex.localeCompare(b.docIdHex),
         );
         winningExpiredId = qualified[0]!.docIdHex;
       }
@@ -531,21 +532,20 @@ function buildContentViews(
     for (const prop of scopeProps) {
       if (prop.isVotingOpen) {
         prop.status =
-          prop.deliberationMode === "QUORUM" &&
+          prop.deliberationMode === 'QUORUM' &&
           prop.requiredVotes > 0 &&
           prop.pickCount >= prop.requiredVotes
-            ? "CONSENSUS"
-            : "OPEN";
+            ? 'CONSENSUS'
+            : 'OPEN';
       } else {
-        prop.status = prop.docIdHex === winningExpiredId ? "APPROVED" : "EXPIRED";
+        prop.status = prop.docIdHex === winningExpiredId ? 'APPROVED' : 'EXPIRED';
       }
 
       if (prop.pickCount === 0) {
         const newerAuthorForks = scopeProps
           .filter(
             (other) =>
-              other.parentHashHex === prop.docIdHex &&
-              other.authorPubHex === prop.authorPubHex
+              other.parentHashHex === prop.docIdHex && other.authorPubHex === prop.authorPubHex,
           )
           .sort((a, b) => b.timestampMs - a.timestampMs || b.docIdHex.localeCompare(a.docIdHex));
         if (newerAuthorForks.length > 0) {
@@ -574,8 +574,8 @@ function buildContentViews(
     categories.push({
       docIdHex: env.docIdHex,
       scope: env.scope,
-      title: titleBlock ? readUtf8Block(titleBlock) : "Categoria",
-      body: bodyBlock ? readUtf8Block(bodyBlock) : "",
+      title: titleBlock ? readUtf8Block(titleBlock) : 'Categoria',
+      body: bodyBlock ? readUtf8Block(bodyBlock) : '',
       authorPubHex: env.authorPubHex,
       timestampMs: env.timestampMs,
       subjectCount: subjectCountByCategory.get(env.docIdHex) ?? 0,
@@ -595,8 +595,8 @@ function buildContentViews(
       docIdHex: env.docIdHex,
       authorPubHex: env.authorPubHex,
       timestampMs: env.timestampMs,
-      cutoffHashHex: cutoffBlock ? bytesToHex(cutoffBlock.value) : "",
-      activeCmntHashHex: activeCmntBlock ? bytesToHex(activeCmntBlock.value) : "",
+      cutoffHashHex: cutoffBlock ? bytesToHex(cutoffBlock.value) : '',
+      activeCmntHashHex: activeCmntBlock ? bytesToHex(activeCmntBlock.value) : '',
       memberCount: tableBlock ? readActiveMembersTableBlock(tableBlock).length : 0,
       cosignatureCount: cosigBlock ? readCosignaturesBlock(cosigBlock).length : 0,
     });
@@ -617,8 +617,8 @@ function buildContentViews(
     networkTemplateCategories.push({
       docIdHex: env.docIdHex,
       scope: env.scope,
-      title: titleBlock ? readUtf8Block(titleBlock) : "Modelos",
-      body: bodyBlock ? readUtf8Block(bodyBlock) : "",
+      title: titleBlock ? readUtf8Block(titleBlock) : 'Modelos',
+      body: bodyBlock ? readUtf8Block(bodyBlock) : '',
       authorPubHex: env.authorPubHex,
       timestampMs: env.timestampMs,
       templateCount: 0,
@@ -668,11 +668,9 @@ function buildContentViews(
 
     const categoryHashHex = categoryBlock ? bytesToHex(categoryBlock.value) : null;
     const categoryId =
-      categoryHashHex ??
-      parseTemplateCategoryFromScope(communityId, env.scope) ??
-      defaultCatId;
+      categoryHashHex ?? parseTemplateCategoryFromScope(communityId, env.scope) ?? defaultCatId;
 
-    const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : "";
+    const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : '';
     const fields = extractProposalFields(env.doc, rawBody);
     const supporterPubs = computeTemplateSupporters(categoryId, env.docIdHex);
 
@@ -681,7 +679,7 @@ function buildContentViews(
       scope: getTemplatePickScope(communityId, categoryId),
       categoryId,
       categoryHashHex,
-      title: titleBlock ? readUtf8Block(titleBlock) : "Modelo de Proposta",
+      title: titleBlock ? readUtf8Block(titleBlock) : 'Modelo de Proposta',
       body: rawBody,
       fields,
       authorPubHex: env.authorPubHex,
@@ -700,7 +698,7 @@ function buildContentViews(
       b.pickCount - a.pickCount ||
       Number(a.isBuiltIn) - Number(b.isBuiltIn) ||
       b.timestampMs - a.timestampMs ||
-      a.docIdHex.localeCompare(b.docIdHex)
+      a.docIdHex.localeCompare(b.docIdHex),
   );
 
   const topDocByCategory = new Map<string, string>();
@@ -708,7 +706,7 @@ function buildContentViews(
   for (const tpl of rawTemplates) {
     templateCountByCategory.set(
       tpl.categoryId,
-      (templateCountByCategory.get(tpl.categoryId) ?? 0) + 1
+      (templateCountByCategory.get(tpl.categoryId) ?? 0) + 1,
     );
     if (tpl.pickCount > 0 && !topDocByCategory.has(tpl.categoryId)) {
       topDocByCategory.set(tpl.categoryId, tpl.docIdHex);
@@ -747,7 +745,7 @@ function buildPickHistory(
   proposals: readonly ProposalSummaryView[],
   templates: readonly ProposalTemplateSummaryView[],
   configVersions: readonly CommunityConfigVersion[],
-  investmentTitlesById: ReadonlyMap<string, string>
+  investmentTitlesById: ReadonlyMap<string, string>,
 ): PickHistoryEntry[] {
   const proposalTitles = new Map<string, string>();
   for (const prop of proposals) {
@@ -768,7 +766,7 @@ function buildPickHistory(
         p.scope.startsWith(`${communityId}/tpl/`) || templateTitles.has(p.targetHex);
       return {
         docIdHex: p.docIdHex,
-        kind: isTemplate ? ("TEMPLATE" as const) : ("PROPOSAL" as const),
+        kind: isTemplate ? ('TEMPLATE' as const) : ('PROPOSAL' as const),
         scope: p.scope,
         authorPubHex: p.authorPubHex,
         targetHashHex: p.targetHex,
@@ -781,7 +779,7 @@ function buildPickHistory(
     }),
     ...communityPicksRaw.map((p) => ({
       docIdHex: p.docIdHex,
-      kind: "COMMUNITY" as const,
+      kind: 'COMMUNITY' as const,
       scope: p.scope,
       authorPubHex: p.authorPubHex,
       targetHashHex: p.targetHex,
@@ -793,7 +791,7 @@ function buildPickHistory(
       .filter((p) => validInvestmentPickIds.has(p.docIdHex))
       .map((p) => ({
         docIdHex: p.docIdHex,
-        kind: "INVESTMENT" as const,
+        kind: 'INVESTMENT' as const,
         action: p.action,
         scope: p.scope,
         authorPubHex: p.authorPubHex,
@@ -806,9 +804,7 @@ function buildPickHistory(
 
   return entries.sort(
     (a, b) =>
-      b.timestampMs - a.timestampMs ||
-      b.seq - a.seq ||
-      b.docIdHex.localeCompare(a.docIdHex)
+      b.timestampMs - a.timestampMs || b.seq - a.seq || b.docIdHex.localeCompare(a.docIdHex),
   );
 }
 
@@ -817,12 +813,9 @@ function isPlausibleInvtActivity(
   communityId: string,
   cmntDrafts: readonly ParsedCmntDraft[],
   invtTimestampsById: ReadonlyMap<string, number>,
-  nowMs: number
+  nowMs: number,
 ): boolean {
-  if (
-    env.doc.docType !== DocType.INVESTMENT &&
-    env.doc.docType !== DocType.INVESTMENT_PICK
-  ) {
+  if (env.doc.docType !== DocType.INVESTMENT && env.doc.docType !== DocType.INVESTMENT_PICK) {
     return true;
   }
   if (
@@ -833,7 +826,7 @@ function isPlausibleInvtActivity(
     return false;
   }
   const hasEnabledConfigByTime = cmntDrafts.some(
-    (d) => d.invtEnabled && d.timestampMs <= env.timestampMs
+    (d) => d.invtEnabled && d.timestampMs <= env.timestampMs,
   );
   if (!hasEnabledConfigByTime) {
     return false;
@@ -860,7 +853,7 @@ function isPlausibleInvtActivity(
 export async function projectCommunityState(
   packets: readonly Uint8Array[],
   communityId: string,
-  nowMs: number
+  nowMs: number,
 ): Promise<CommunityProjection> {
   const seenIds = new Set<string>();
   const verified: VerifiedEnvelope[] = [];
@@ -875,7 +868,7 @@ export async function projectCommunityState(
 
     try {
       const doc = await unpackAndVerifyDocument(rawBytes);
-      if (getDocumentUniverse(doc) === "chat") {
+      if (getDocumentUniverse(doc) === 'chat') {
         continue;
       }
       const inspected = buildInspectedDocument(docIdHex, rawBytes.length, doc);
@@ -923,7 +916,7 @@ export async function projectCommunityState(
       [],
       new Map(),
       [],
-      nowMs
+      nowMs,
     );
     return {
       communityId,
@@ -1050,7 +1043,7 @@ export async function projectCommunityState(
       activityByPub,
       leavesByPub,
       genesis.inactivityDays,
-      joinTs
+      joinTs,
     );
     if (!activeAtJoin.has(inviterHex)) {
       continue;
@@ -1069,14 +1062,12 @@ export async function projectCommunityState(
     }
 
     let endorsedByPubHex: string | null = null;
-    const endorsementBlock = joinEnv.doc.blocks.find(
-      (b) => b.tag === Tag.INVITE_ENDORSEMENT
-    );
+    const endorsementBlock = joinEnv.doc.blocks.find((b) => b.tag === Tag.INVITE_ENDORSEMENT);
     if (endorsementBlock) {
       const verifiedEndorsement = await verifyInviteEndorsement(
         communityId,
         inviteBlock.value,
-        endorsementBlock.value
+        endorsementBlock.value,
       );
       if (verifiedEndorsement) {
         const endorserHex = bytesToHex(verifiedEndorsement.endorserPub);
@@ -1132,9 +1123,7 @@ export async function projectCommunityState(
       existing.joinSeq = joinEnv.doc.seq;
       existing.joinDocIdHex = joinEnv.docIdHex;
       usedInviteKeys.add(inviteKey);
-      const prevJoinIdx = acceptedJoins.findIndex(
-        (j) => j.memberPubHex === joinEnv.authorPubHex
-      );
+      const prevJoinIdx = acceptedJoins.findIndex((j) => j.memberPubHex === joinEnv.authorPubHex);
       if (prevJoinIdx >= 0) {
         acceptedJoins.splice(prevJoinIdx, 1);
       }
@@ -1219,13 +1208,13 @@ export async function projectCommunityState(
   const timeline: ConfigTimelineEntry[] = [{ draft: genesis, activatedAtMs: genesis.timestampMs }];
   const activatedAtMap = new Map<string, number>([[genesis.docIdHex, genesis.timestampMs]]);
   const versionIndexMap = new Map<string, number>([[genesis.docIdHex, 1]]);
-  const statusMap = new Map<string, ConfigVersionStatus>([[genesis.docIdHex, "ACTIVE"]]);
+  const statusMap = new Map<string, ConfigVersionStatus>([[genesis.docIdHex, 'ACTIVE']]);
   const resolvedAdvancedParamsById = new Map<string, CommunityAdvancedParams>([
     [
       genesis.docIdHex,
       resolveCommunityAdvancedParams(
         getDefaultCommunityAdvancedParams(),
-        genesis.advancedParamsPatch
+        genesis.advancedParamsPatch,
       ),
     ],
   ]);
@@ -1244,7 +1233,7 @@ export async function projectCommunityState(
 
   while (true) {
     const children = (childrenMap.get(currentActive.docIdHex) ?? []).filter(
-      (c) => !visitedConfigs.has(c.docIdHex)
+      (c) => !visitedConfigs.has(c.docIdHex),
     );
     if (children.length === 0) {
       break;
@@ -1268,12 +1257,9 @@ export async function projectCommunityState(
       const activeAtPick = getActiveMembersSetAt(
         membersMap,
         currentActive.inactivityDays,
-        pick.timestampMs
+        pick.timestampMs,
       );
-      const requiredAtPick = computeQuorumRequired(
-        activeAtPick.size,
-        currentActive.quorumPct
-      );
+      const requiredAtPick = computeQuorumRequired(activeAtPick.size, currentActive.quorumPct);
       if (activeAtPick.size === 0 || requiredAtPick <= 0) {
         continue;
       }
@@ -1311,11 +1297,7 @@ export async function projectCommunityState(
 
     // Fallback no instante nowMs caso inatividade recente de membros tenha reduzido o denominador
     if (!winner) {
-      const activeAtNow = getActiveMembersSetAt(
-        membersMap,
-        currentActive.inactivityDays,
-        nowMs
-      );
+      const activeAtNow = getActiveMembersSetAt(membersMap, currentActive.inactivityDays, nowMs);
       const requiredAtNow = computeQuorumRequired(activeAtNow.size, currentActive.quorumPct);
       if (activeAtNow.size > 0 && requiredAtNow > 0) {
         let bestCount = -1;
@@ -1345,16 +1327,15 @@ export async function projectCommunityState(
       break;
     }
 
-    statusMap.set(currentActive.docIdHex, "SUPERSEDED");
-    statusMap.set(winner.docIdHex, "ACTIVE");
+    statusMap.set(currentActive.docIdHex, 'SUPERSEDED');
+    statusMap.set(winner.docIdHex, 'ACTIVE');
     versionIndexMap.set(winner.docIdHex, nextVersionNum++);
     activatedAtMap.set(winner.docIdHex, winnerActivatedAtMs);
     const parentAdvanced =
-      resolvedAdvancedParamsById.get(currentActive.docIdHex) ??
-      getDefaultCommunityAdvancedParams();
+      resolvedAdvancedParamsById.get(currentActive.docIdHex) ?? getDefaultCommunityAdvancedParams();
     resolvedAdvancedParamsById.set(
       winner.docIdHex,
-      resolveCommunityAdvancedParams(parentAdvanced, winner.advancedParamsPatch)
+      resolveCommunityAdvancedParams(parentAdvanced, winner.advancedParamsPatch),
     );
     visitedConfigs.add(winner.docIdHex);
     timeline.push({ draft: winner, activatedAtMs: winnerActivatedAtMs });
@@ -1371,14 +1352,13 @@ export async function projectCommunityState(
   }
 
   const currentActiveAdvancedParams =
-    resolvedAdvancedParamsById.get(currentActive.docIdHex) ??
-    getDefaultCommunityAdvancedParams();
+    resolvedAdvancedParamsById.get(currentActive.docIdHex) ?? getDefaultCommunityAdvancedParams();
 
   const rotationWindowSize = computeInviteRotationWindow(
     activeMembersFinalSet.size,
     currentActive.invitePolicy,
     currentActiveAdvancedParams.bootstrapMaxMembers,
-    currentActiveAdvancedParams.inviteRotationWindow
+    currentActiveAdvancedParams.inviteRotationWindow,
   );
   const inviteRules: InvitePolicyRulesView = {
     bootstrapMaxMembers: currentActiveAdvancedParams.bootstrapMaxMembers,
@@ -1389,13 +1369,13 @@ export async function projectCommunityState(
     cooldownInviterPubs: computeCooldownInviters(
       acceptedJoins,
       activeMembersFinalSet,
-      rotationWindowSize
+      rotationWindowSize,
     ),
   };
 
   const requiredForNext = computeQuorumRequired(
     activeMembersFinalSet.size,
-    currentActive.quorumPct
+    currentActive.quorumPct,
   );
 
   // Consolida versões .cmnt para exibição
@@ -1406,13 +1386,13 @@ export async function projectCommunityState(
         supporterPubs.push(authorHex);
       }
     }
-    const status = statusMap.get(draft.docIdHex) ?? "PENDING";
+    const status = statusMap.get(draft.docIdHex) ?? 'PENDING';
     const resolvedAdvanced =
       resolvedAdvancedParamsById.get(draft.docIdHex) ??
       resolveCommunityAdvancedParams(
         (draft.parentHashHex ? resolvedAdvancedParamsById.get(draft.parentHashHex) : undefined) ??
           currentActiveAdvancedParams,
-        draft.advancedParamsPatch
+        draft.advancedParamsPatch,
       );
     return {
       docIdHex: draft.docIdHex,
@@ -1441,8 +1421,7 @@ export async function projectCommunityState(
     };
   });
 
-  const activeConfig =
-    configVersions.find((v) => v.docIdHex === currentActive.docIdHex) ?? null;
+  const activeConfig = configVersions.find((v) => v.docIdHex === currentActive.docIdHex) ?? null;
   const effectiveAdvancedParams =
     activeConfig?.advancedParams ?? getDefaultCommunityAdvancedParams();
 
@@ -1450,7 +1429,7 @@ export async function projectCommunityState(
     communityId,
     sortedVerified,
     membersMap,
-    nowMs
+    nowMs,
   );
   const investmentResult = projectInvestmentLedger({
     communityId,
@@ -1475,11 +1454,11 @@ export async function projectCommunityState(
     .map((m) => {
       let status: MemberStatus;
       if (m.leftAtMs !== null) {
-        status = "LEFT";
+        status = 'LEFT';
       } else if (isMemberInactive(m, currentActive.inactivityDays, nowMs)) {
-        status = "INACTIVE";
+        status = 'INACTIVE';
       } else {
-        status = "ACTIVE";
+        status = 'ACTIVE';
       }
       return {
         pubHex: m.pubHex,
@@ -1498,7 +1477,7 @@ export async function projectCommunityState(
 
   // Calcula selamento temporal da última época fechada por um .snap aprovado
   const docTimestampById = new Map<string, number>(
-    sortedVerified.map((v) => [v.docIdHex, v.timestampMs])
+    sortedVerified.map((v) => [v.docIdHex, v.timestampMs]),
   );
   let sealedEpochBoundary: {
     readonly sealedBeforeEpoch: number;
@@ -1510,7 +1489,7 @@ export async function projectCommunityState(
     }
     const cutoffBlock = env.doc.blocks.find((b) => b.tag === Tag.CUTOFF_HASH);
     const cosigBlock = env.doc.blocks.find((b) => b.tag === Tag.COSIGNATURES);
-    const cutoffHex = cutoffBlock ? bytesToHex(cutoffBlock.value) : "";
+    const cutoffHex = cutoffBlock ? bytesToHex(cutoffBlock.value) : '';
     const cutoffTs = cutoffHex ? docTimestampById.get(cutoffHex) : undefined;
     if (cutoffTs === undefined) {
       continue;
@@ -1530,7 +1509,7 @@ export async function projectCommunityState(
     const snapEpoch = computeEpochIndex(
       env.timestampMs,
       genesis.timestampMs,
-      effectiveAdvancedParams.epochDays
+      effectiveAdvancedParams.epochDays,
     );
     if (
       snapEpoch > 0 &&
@@ -1554,7 +1533,7 @@ export async function projectCommunityState(
       advancedParams: effectiveAdvancedParams,
       genesisTimestampMs: genesis.timestampMs,
       sealedEpochBoundary,
-    }
+    },
   );
   const pickHistory = buildPickHistory(
     communityId,
@@ -1565,7 +1544,7 @@ export async function projectCommunityState(
     content.proposals,
     content.templates,
     configVersions,
-    investmentResult.investmentTitlesById
+    investmentResult.investmentTitlesById,
   );
 
   return {
@@ -1644,7 +1623,7 @@ export async function projectSubjectWorkshop(params: {
     } catch {
       continue;
     }
-    if (getDocumentUniverse(doc) !== "chat") {
+    if (getDocumentUniverse(doc) !== 'chat') {
       continue;
     }
 
@@ -1657,7 +1636,7 @@ export async function projectSubjectWorkshop(params: {
     const authorPubHex = bytesToHex(doc.authorPub);
     if (memberStatusMap.size > 0) {
       const status = memberStatusMap.get(authorPubHex);
-      if (!status || status === "LEFT") {
+      if (!status || status === 'LEFT') {
         continue;
       }
     }
@@ -1710,11 +1689,10 @@ export async function projectSubjectWorkshop(params: {
       const parentBlock = doc.blocks.find((b) => b.tag === Tag.PARENT_HASH);
       const deadlineBlock = doc.blocks.find((b) => b.tag === Tag.DEADLINE);
 
-      const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : "";
+      const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : '';
       const fields = extractProposalFields(doc, rawBody);
-      const firstText = fields.find((f) => f.kind === "TEXT");
-      const summaryBody =
-        rawBody || (firstText && firstText.kind === "TEXT" ? firstText.text : "");
+      const firstText = fields.find((f) => f.kind === 'TEXT');
+      const summaryBody = rawBody || (firstText && firstText.kind === 'TEXT' ? firstText.text : '');
 
       const candidate: CandidateDraft = {
         docIdHex,
@@ -1723,7 +1701,7 @@ export async function projectSubjectWorkshop(params: {
         authorPubHex,
         authorName: resolvedAuthorName,
         status,
-        title: titleBlock ? readUtf8Block(titleBlock) : "",
+        title: titleBlock ? readUtf8Block(titleBlock) : '',
         body: summaryBody,
         fields,
         parentHashHex: parentBlock ? bytesToHex(parentBlock.value) : null,
@@ -1779,9 +1757,7 @@ export async function projectSubjectWorkshop(params: {
 
   activeDrafts.sort(
     (a, b) =>
-      b.timestampMs - a.timestampMs ||
-      b.seq - a.seq ||
-      a.docIdHex.localeCompare(b.docIdHex)
+      b.timestampMs - a.timestampMs || b.seq - a.seq || a.docIdHex.localeCompare(b.docIdHex),
   );
 
   return {

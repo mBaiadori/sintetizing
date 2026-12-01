@@ -1,9 +1,9 @@
-import type { CommunityProjection } from "@sintetizing/domain";
-import type { LocalIdentity } from "@sintetizing/storage";
-import { useState } from "react";
-import { SEED_SCALE_CONFIGS, SeedScale } from "../utils/seed-generator.js";
-import { formatDateMs, getInitials, shortHex } from "../utils/format.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+import type { CommunityProjection } from '@sintetizing/domain';
+import type { LocalIdentity } from '@sintetizing/storage';
+import { useState } from 'react';
+import { SEED_SCALE_CONFIGS, SeedScale } from '../utils/seed-generator.js';
+import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
 export interface ProfileViewProps {
   readonly identity: LocalIdentity;
@@ -26,12 +26,11 @@ export function ProfileView({
   onSeedDataset,
   onResetAllData,
 }: ProfileViewProps) {
-  const [seedScale, setSeedScale] = useState<SeedScale>("large");
+  const [seedScale, setSeedScale] = useState<SeedScale>('large');
   const [confirmReset, setConfirmReset] = useState(false);
   const myPubHex = identity.publicKeyHex;
   const myMember = projection?.members.find((m) => m.pubHex === myPubHex) ?? null;
-  const myPicks =
-    projection?.pickHistory.filter((p) => p.authorPubHex === myPubHex) ?? [];
+  const myPicks = projection?.pickHistory.filter((p) => p.authorPubHex === myPubHex) ?? [];
 
   const copyPub = () => {
     void navigator.clipboard?.writeText(myPubHex);
@@ -43,42 +42,36 @@ export function ProfileView({
       <section className="card profile-hero-card">
         <div className="profile-hero-top">
           <div className="profile-hero-identity">
-            <span className="profile-avatar-lg">
-              {getInitials(identity.displayName, "EU")}
-            </span>
+            <span className="profile-avatar-lg">{getInitials(identity.displayName, 'EU')}</span>
             <div>
               <div className="btn-row">
                 <h2 className="md-title-large">{identity.displayName}</h2>
                 {myMember && (
                   <span
                     className={
-                      myMember.status === "ACTIVE"
-                        ? "chip chip--memb"
-                        : myMember.status === "LEFT"
-                          ? "chip chip--left"
-                          : "chip chip--stze"
+                      myMember.status === 'ACTIVE'
+                        ? 'chip chip--memb'
+                        : myMember.status === 'LEFT'
+                          ? 'chip chip--left'
+                          : 'chip chip--stze'
                     }
                   >
-                    {myMember.status === "ACTIVE"
-                      ? "Membro Ativo"
-                      : myMember.status === "LEFT"
-                        ? "Saiu"
-                        : "Inativo"}
+                    {myMember.status === 'ACTIVE'
+                      ? 'Membro Ativo'
+                      : myMember.status === 'LEFT'
+                        ? 'Saiu'
+                        : 'Inativo'}
                   </span>
                 )}
               </div>
               <p className="md-body-medium mono" style={{ marginTop: 2 }}>
                 {shortHex(myPubHex)}
-                {selectedCommunityTitle ? ` · ${selectedCommunityTitle}` : ""}
+                {selectedCommunityTitle ? ` · ${selectedCommunityTitle}` : ''}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn--sm btn--outlined"
-            onClick={copyPub}
-          >
+          <button type="button" className="btn btn--sm btn--outlined" onClick={copyPub}>
             <MaterialIcon name="content_copy" />
             <span>Copiar chave pública</span>
           </button>
@@ -87,20 +80,18 @@ export function ProfileView({
         <div className="kv-grid" style={{ marginTop: 16, marginBottom: 0 }}>
           <div className="kv-box">
             <span className="md-label-medium">Identidade criada</span>
-            <strong className="md-title-medium">
-              {formatDateMs(identity.createdAtMs)}
-            </strong>
+            <strong className="md-title-medium">{formatDateMs(identity.createdAtMs)}</strong>
           </div>
           <div className="kv-box">
             <span className="md-label-medium">Entrada na comunidade</span>
             <strong className="md-title-medium">
-              {myMember ? formatDateMs(myMember.joinedAtMs) : "—"}
+              {myMember ? formatDateMs(myMember.joinedAtMs) : '—'}
             </strong>
           </div>
           <div className="kv-box">
             <span className="md-label-medium">Última atividade</span>
             <strong className="md-title-medium">
-              {myMember ? formatDateMs(myMember.lastActivityMs) : "—"}
+              {myMember ? formatDateMs(myMember.lastActivityMs) : '—'}
             </strong>
           </div>
           <div className="kv-box">
@@ -123,9 +114,7 @@ export function ProfileView({
           <div className="card__header">
             <div className="btn-row">
               <MaterialIcon name="history" />
-              <h2 className="md-title-medium">
-                Histórico de Apoios ({myPicks.length})
-              </h2>
+              <h2 className="md-title-medium">Histórico de Apoios ({myPicks.length})</h2>
             </div>
           </div>
 
@@ -142,41 +131,39 @@ export function ProfileView({
                   <div className="member-row__left">
                     <span
                       className={
-                        pick.kind === "PROPOSAL"
-                          ? "chip chip--stze"
-                          : pick.kind === "TEMPLATE"
-                            ? "chip chip--memb"
-                            : pick.kind === "INVESTMENT"
-                              ? "chip chip--memb"
-                              : "chip chip--cmnt"
+                        pick.kind === 'PROPOSAL'
+                          ? 'chip chip--stze'
+                          : pick.kind === 'TEMPLATE'
+                            ? 'chip chip--memb'
+                            : pick.kind === 'INVESTMENT'
+                              ? 'chip chip--memb'
+                              : 'chip chip--cmnt'
                       }
                     >
-                      {pick.kind === "PROPOSAL"
-                        ? "Proposta"
-                        : pick.kind === "TEMPLATE"
-                          ? "Modelo"
-                          : pick.kind === "INVESTMENT"
-                            ? pick.action === "WITHDRAW"
-                              ? "Retirada (.invt)"
-                              : "Investimento"
-                            : "Regras"}
+                      {pick.kind === 'PROPOSAL'
+                        ? 'Proposta'
+                        : pick.kind === 'TEMPLATE'
+                          ? 'Modelo'
+                          : pick.kind === 'INVESTMENT'
+                            ? pick.action === 'WITHDRAW'
+                              ? 'Retirada (.invt)'
+                              : 'Investimento'
+                            : 'Regras'}
                     </span>
                     <div className="member-row__text">
                       <strong className="md-title-medium">
                         {pick.targetTitle ??
-                          (pick.kind === "TEMPLATE"
-                            ? "Modelo de proposta"
-                            : pick.kind === "INVESTMENT"
-                              ? "Registro de investimento"
-                              : "Alteração de regras")}
+                          (pick.kind === 'TEMPLATE'
+                            ? 'Modelo de proposta'
+                            : pick.kind === 'INVESTMENT'
+                              ? 'Registro de investimento'
+                              : 'Alteração de regras')}
                       </strong>
-                      <span className="md-label-medium">
-                        {formatDateMs(pick.timestampMs)}
-                      </span>
+                      <span className="md-label-medium">{formatDateMs(pick.timestampMs)}</span>
                     </div>
                   </div>
 
-                  {pick.kind === "PROPOSAL" && (
+                  {pick.kind === 'PROPOSAL' && (
                     <button
                       type="button"
                       className="btn btn--sm btn--tonal"
@@ -201,8 +188,8 @@ export function ProfileView({
               <h2 className="md-title-medium">Ambiente de Teste (Seed e Reset)</h2>
             </div>
             <p className="md-body-medium" style={{ marginTop: 4 }}>
-              Gere comunidades, membros com chaves Ed25519 próprias, categorias,
-              assuntos, propostas e apoios locais para testar performance e UX.
+              Gere comunidades, membros com chaves Ed25519 próprias, categorias, assuntos, propostas
+              e apoios locais para testar performance e UX.
             </p>
           </div>
         </div>
@@ -230,7 +217,7 @@ export function ProfileView({
           </p>
         )}
 
-        <div className="btn-row" style={{ flexWrap: "wrap", gap: 10 }}>
+        <div className="btn-row" style={{ flexWrap: 'wrap', gap: 10 }}>
           <button
             type="button"
             className="btn btn--tonal"
@@ -240,7 +227,7 @@ export function ProfileView({
             <MaterialIcon name="dataset" />
             <span>
               {busy && seedProgress
-                ? "Gerando seed..."
+                ? 'Gerando seed...'
                 : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
             </span>
           </button>

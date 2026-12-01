@@ -1,8 +1,4 @@
-import type {
-  CommunityProjection,
-  MemberView,
-  ProposalSummaryView,
-} from "@sintetizing/domain";
+import type { CommunityProjection, MemberView, ProposalSummaryView } from '@sintetizing/domain';
 import {
   PointerEvent as ReactPointerEvent,
   useCallback,
@@ -11,8 +7,8 @@ import {
   useRef,
   useState,
   WheelEvent as ReactWheelEvent,
-} from "react";
-import { formatDateMs, GENERAL_CATEGORY_ID, shortHex } from "../utils/format.js";
+} from 'react';
+import { formatDateMs, GENERAL_CATEGORY_ID, shortHex } from '../utils/format.js';
 import {
   ArmTone,
   buildGraphScene,
@@ -21,9 +17,9 @@ import {
   GraphFocus,
   ProposalBranchNode,
   SpineSubjectNode,
-} from "../utils/sankey-graph.js";
-import { MaterialIcon } from "./MaterialIcon.js";
-import { SupportersCollapsible } from "./SupportersCollapsible.js";
+} from '../utils/sankey-graph.js';
+import { MaterialIcon } from './MaterialIcon.js';
+import { SupportersCollapsible } from './SupportersCollapsible.js';
 
 export interface CommunityGraphViewProps {
   readonly myPubHex: string;
@@ -46,10 +42,10 @@ export interface CommunityGraphViewProps {
 }
 
 const TONE_COLOR: Readonly<Record<ArmTone, string>> = {
-  consensus: "#15803d",
-  primary: "#2563eb",
-  warning: "#d97706",
-  muted: "#94a3b8",
+  consensus: '#15803d',
+  primary: '#2563eb',
+  warning: '#d97706',
+  muted: '#94a3b8',
 };
 
 const MIN_ZOOM = 0.35;
@@ -104,7 +100,7 @@ function resolveMemberLabel(
 ): string {
   const member = members.find((m) => m.pubHex === pubHex);
   if (pubHex === myPubHex) {
-    return member?.displayName ? `${member.displayName} (você)` : "Você";
+    return member?.displayName ? `${member.displayName} (você)` : 'Você';
   }
   return member?.displayName ?? shortHex(pubHex);
 }
@@ -124,15 +120,13 @@ export function CommunityGraphView({
   onPickProposal,
   onShareProposal,
 }: CommunityGraphViewProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [expandedSubjectScopes, setExpandedSubjectScopes] = useState<
-    ReadonlySet<string>
-  >(() =>
-    focus.kind === "subject" ? new Set([focus.subjectScope]) : new Set(),
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedSubjectScopes, setExpandedSubjectScopes] = useState<ReadonlySet<string>>(() =>
+    focus.kind === 'subject' ? new Set([focus.subjectScope]) : new Set(),
   );
-  const [expandedProposalIds, setExpandedProposalIds] = useState<
-    ReadonlySet<string>
-  >(() => new Set());
+  const [expandedProposalIds, setExpandedProposalIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [nodeSpacing, setNodeSpacing] = useState<number>(16);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ readonly x: number; readonly y: number }>({
@@ -142,9 +136,7 @@ export function CommunityGraphView({
   const [isDragging, setIsDragging] = useState(false);
 
   const [hoveredBranchId, setHoveredBranchId] = useState<string | null>(null);
-  const [selectedProposalId, setSelectedProposalId] = useState<string | null>(
-    null,
-  );
+  const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
@@ -160,7 +152,7 @@ export function CommunityGraphView({
   useEffect(() => {
     setSelectedProposalId(null);
     setHoveredBranchId(null);
-    if (focus.kind === "subject") {
+    if (focus.kind === 'subject') {
       setExpandedSubjectScopes(new Set([focus.subjectScope]));
       const subjectForkParents = (projection?.proposals ?? [])
         .filter((p) => p.scope === focus.subjectScope && p.parentHashHex)
@@ -174,7 +166,7 @@ export function CommunityGraphView({
 
   useEffect(() => {
     if (projection) {
-      setSearchQuery("");
+      setSearchQuery('');
     }
   }, [projection?.communityId]);
 
@@ -213,21 +205,17 @@ export function CommunityGraphView({
     }
     const padX = 48;
     const padY = 92;
-    const fitScale = clampZoom(
-      Math.min(1, (vw - padX) / scene.width, (vh - padY) / scene.height),
-    );
+    const fitScale = clampZoom(Math.min(1, (vw - padX) / scene.width, (vh - padY) / scene.height));
     const nextX = Math.round((vw - scene.width * fitScale) / 2);
-    const nextY = Math.round(
-      Math.max(20, (vh - scene.height * fitScale - 36) / 2),
-    );
+    const nextY = Math.round(Math.max(20, (vh - scene.height * fitScale - 36) / 2));
     setZoom(fitScale);
     setPan({ x: nextX, y: nextY });
   }, [scene]);
 
   const focusKey =
-    focus.kind === "community"
-      ? "community"
-      : focus.kind === "category"
+    focus.kind === 'community'
+      ? 'community'
+      : focus.kind === 'category'
         ? `cat:${focus.categoryId}`
         : `subj:${focus.categoryId}:${focus.subjectScope}`;
 
@@ -276,7 +264,7 @@ export function CommunityGraphView({
       return;
     }
     const target = e.target as HTMLElement | null;
-    if (target?.closest("button, input, select, a, .graph-controls-pill")) {
+    if (target?.closest('button, input, select, a, .graph-controls-pill')) {
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -315,7 +303,7 @@ export function CommunityGraphView({
     }
     if (!drag.moved) {
       const target = e.target as HTMLElement | null;
-      if (!target?.closest("button, input, select, a")) {
+      if (!target?.closest('button, input, select, a')) {
         setSelectedProposalId(null);
       }
     }
@@ -346,38 +334,34 @@ export function CommunityGraphView({
     if (counts.has(GENERAL_CATEGORY_ID) || list.length === 0) {
       list.unshift({
         id: GENERAL_CATEGORY_ID,
-        title: "Geral",
+        title: 'Geral',
         subjectCount: counts.get(GENERAL_CATEGORY_ID) ?? 0,
       });
     }
     return list;
   }, [projection]);
 
-  const activeCategoryId =
-    focus.kind === "community" ? null : focus.categoryId;
+  const activeCategoryId = focus.kind === 'community' ? null : focus.categoryId;
   const activeCategoryTitle =
     activeCategoryId !== null
-      ? (categoryOptions.find((c) => c.id === activeCategoryId)?.title ?? "Geral")
+      ? (categoryOptions.find((c) => c.id === activeCategoryId)?.title ?? 'Geral')
       : null;
 
   const activeHighlightBranchId =
     hoveredBranchId ?? (selectedProposalId ? `prop-${selectedProposalId}` : null);
 
   const highlightedBranchIds = useMemo(() => {
-    if (!scene || scene.kind !== "category-tree") {
+    if (!scene || scene.kind !== 'category-tree') {
       return new Set<string>();
     }
     return collectBranchLineage(activeHighlightBranchId, scene.branches);
   }, [scene, activeHighlightBranchId]);
 
   const selectedBranch: ProposalBranchNode | null = useMemo(() => {
-    if (!scene || scene.kind !== "category-tree" || !selectedProposalId) {
+    if (!scene || scene.kind !== 'category-tree' || !selectedProposalId) {
       return null;
     }
-    return (
-      scene.branches.find((b) => b.proposal.docIdHex === selectedProposalId) ??
-      null
-    );
+    return scene.branches.find((b) => b.proposal.docIdHex === selectedProposalId) ?? null;
   }, [scene, selectedProposalId]);
 
   const toggleSubjectExpand = (scope: string) => {
@@ -405,12 +389,12 @@ export function CommunityGraphView({
   };
 
   const allSubjectsExpanded =
-    scene?.kind === "category-tree" &&
+    scene?.kind === 'category-tree' &&
     scene.subjects.length > 0 &&
     scene.subjects.every((s) => expandedSubjectScopes.has(s.subject.scope));
 
   const toggleAllSubjects = () => {
-    if (scene?.kind !== "category-tree") {
+    if (scene?.kind !== 'category-tree') {
       return;
     }
     if (allSubjectsExpanded) {
@@ -430,12 +414,8 @@ export function CommunityGraphView({
     <nav className="graph-breadcrumb" aria-label="Navegação do grafo">
       <button
         type="button"
-        className={
-          focus.kind === "community"
-            ? "graph-crumb graph-crumb--active"
-            : "graph-crumb"
-        }
-        onClick={() => onChangeFocus({ kind: "community" })}
+        className={focus.kind === 'community' ? 'graph-crumb graph-crumb--active' : 'graph-crumb'}
+        onClick={() => onChangeFocus({ kind: 'community' })}
       >
         <MaterialIcon name="hub" />
         <span>{communityTitle}</span>
@@ -472,11 +452,7 @@ export function CommunityGraphView({
       childForks,
     } = selectedBranch;
 
-    const authorLabel = resolveMemberLabel(
-      proposal.authorPubHex,
-      myPubHex,
-      projection.members,
-    );
+    const authorLabel = resolveMemberLabel(proposal.authorPubHex, myPubHex, projection.members);
 
     return (
       <>
@@ -489,7 +465,7 @@ export function CommunityGraphView({
           <div className="graph-inspector__header">
             <div className="graph-inspector__type">
               <span className="chip chip--stze">
-                {proposal.parentHashHex ? "Ramificação / Síntese" : "Proposta"}
+                {proposal.parentHashHex ? 'Ramificação / Síntese' : 'Proposta'}
               </span>
               {quorumReached && <span className="chip chip--memb">Consenso</span>}
             </div>
@@ -524,9 +500,7 @@ export function CommunityGraphView({
               <div className="progress-track" aria-hidden="true">
                 <div
                   className={
-                    quorumReached
-                      ? "progress-fill progress-fill--consensus"
-                      : "progress-fill"
+                    quorumReached ? 'progress-fill progress-fill--consensus' : 'progress-fill'
                   }
                   style={{ width: `${quorumProgressPct}%` }}
                 />
@@ -536,7 +510,7 @@ export function CommunityGraphView({
               <p className="md-label-medium" style={{ marginTop: 6 }}>
                 {proposal.isVotingOpen
                   ? `Prazo até ${formatDateMs(proposal.deadlineUnixSeconds * 1000)}`
-                  : `Prazo encerrado em ${formatDateMs(proposal.deadlineUnixSeconds * 1000)} (${proposal.status === "APPROVED" ? "Aprovada" : "Expirada"})`}
+                  : `Prazo encerrado em ${formatDateMs(proposal.deadlineUnixSeconds * 1000)} (${proposal.status === 'APPROVED' ? 'Aprovada' : 'Expirada'})`}
               </p>
             )}
           </div>
@@ -567,9 +541,7 @@ export function CommunityGraphView({
 
           {childForks.length > 0 && (
             <div className="graph-inspector__forks">
-              <span className="md-label-medium">
-                Ramificações derivadas ({childForks.length})
-              </span>
+              <span className="md-label-medium">Ramificações derivadas ({childForks.length})</span>
               <div className="graph-inspector__fork-list">
                 {childForks.map((child) => (
                   <button
@@ -578,9 +550,7 @@ export function CommunityGraphView({
                     className="graph-inspector__fork-chip"
                     onClick={() => setSelectedProposalId(child.docIdHex)}
                   >
-                    <span className="graph-inspector__fork-title">
-                      {child.title}
-                    </span>
+                    <span className="graph-inspector__fork-title">{child.title}</span>
                     <span className="gov-tabular">{child.pickCount}</span>
                   </button>
                 ))}
@@ -590,33 +560,23 @@ export function CommunityGraphView({
 
           <div className="graph-inspector__actions">
             {isMyPick ? (
-              <button
-                type="button"
-                className="vote-pill vote-pill--active"
-                disabled
-              >
+              <button type="button" className="vote-pill vote-pill--active" disabled>
                 <MaterialIcon name="check_circle" filled />
-                <span className="gov-tabular">
-                  Apoiado · {proposal.pickCount}
-                </span>
+                <span className="gov-tabular">Apoiado · {proposal.pickCount}</span>
               </button>
             ) : (
               <button
                 type="button"
                 className="vote-pill"
                 disabled={busy || !proposal.isVotingOpen}
-                onClick={() =>
-                  void onPickProposal(proposal.scope, proposal.docIdHex)
-                }
+                onClick={() => void onPickProposal(proposal.scope, proposal.docIdHex)}
                 title={
-                  proposal.isVotingOpen
-                    ? "Apoiar esta proposta"
-                    : "Prazo de votação encerrado"
+                  proposal.isVotingOpen ? 'Apoiar esta proposta' : 'Prazo de votação encerrado'
                 }
               >
                 <MaterialIcon name="how_to_vote" />
                 <span className="gov-tabular">
-                  {proposal.isVotingOpen ? "Apoiar" : "Encerrada"} · {proposal.pickCount}
+                  {proposal.isVotingOpen ? 'Apoiar' : 'Encerrada'} · {proposal.pickCount}
                 </span>
               </button>
             )}
@@ -625,11 +585,7 @@ export function CommunityGraphView({
               type="button"
               className="btn btn--primary btn--sm"
               onClick={() =>
-                onOpenProposalInWorkspace(
-                  categoryId,
-                  proposal.scope,
-                  proposal.docIdHex,
-                )
+                onOpenProposalInWorkspace(categoryId, proposal.scope, proposal.docIdHex)
               }
             >
               <MaterialIcon name="open_in_new" />
@@ -656,9 +612,7 @@ export function CommunityGraphView({
       type="button"
       className={`graph-cat-node graph-cat-node--${cat.tone}`}
       style={{ left: cat.x, top: cat.y }}
-      onClick={() =>
-        onChangeFocus({ kind: "category", categoryId: cat.categoryId })
-      }
+      onClick={() => onChangeFocus({ kind: 'category', categoryId: cat.categoryId })}
       title={`Abrir grafo da categoria ${cat.title}`}
     >
       <div className="graph-cat-node__top">
@@ -667,20 +621,15 @@ export function CommunityGraphView({
           aria-hidden="true"
         />
         <span className="graph-cat-node__title">{cat.title}</span>
-        <span className="graph-cat-node__count gov-tabular">
-          {cat.subjectCount}
-        </span>
+        <span className="graph-cat-node__count gov-tabular">{cat.subjectCount}</span>
       </div>
       <div className="graph-cat-node__meta gov-tabular">
         <span>
-          {cat.subjectCount}{" "}
-          {cat.subjectCount === 1 ? "assunto" : "assuntos"}
+          {cat.subjectCount} {cat.subjectCount === 1 ? 'assunto' : 'assuntos'}
         </span>
         {cat.proposalCount > 0 && <span>· {cat.proposalCount} prop.</span>}
         {cat.consensusCount > 0 && (
-          <span className="graph-cat-node__consensus">
-            · {cat.consensusCount} ✓
-          </span>
+          <span className="graph-cat-node__consensus">· {cat.consensusCount} ✓</span>
         )}
       </div>
     </button>
@@ -688,16 +637,13 @@ export function CommunityGraphView({
 
   const renderSpineSubject = (subjNode: SpineSubjectNode) => {
     const labelStyle =
-      subjNode.labelSide === "left"
+      subjNode.labelSide === 'left'
         ? {
-            right:
-              (scene?.kind === "category-tree" ? scene.width - scene.spineX : 0) +
-              16,
+            right: (scene?.kind === 'category-tree' ? scene.width - scene.spineX : 0) + 16,
             top: subjNode.y,
           }
         : {
-            left:
-              (scene?.kind === "category-tree" ? scene.spineX : 0) + 16,
+            left: (scene?.kind === 'category-tree' ? scene.spineX : 0) + 16,
             top: subjNode.y,
           };
 
@@ -706,21 +652,21 @@ export function CommunityGraphView({
         <button
           type="button"
           className={[
-            "graph-spine-subject",
+            'graph-spine-subject',
             `graph-spine-subject--${subjNode.tone}`,
-            subjNode.expanded ? "graph-spine-subject--expanded" : "",
+            subjNode.expanded ? 'graph-spine-subject--expanded' : '',
           ]
             .filter(Boolean)
-            .join(" ")}
+            .join(' ')}
           style={{
-            left: scene?.kind === "category-tree" ? scene.spineX : 0,
+            left: scene?.kind === 'category-tree' ? scene.spineX : 0,
             top: subjNode.y,
           }}
           onClick={() => toggleSubjectExpand(subjNode.subject.scope)}
           title={
             subjNode.expanded
-              ? "Clique para recolher propostas"
-              : "Clique para abrir ramificação de propostas"
+              ? 'Clique para recolher propostas'
+              : 'Clique para abrir ramificação de propostas'
           }
           aria-expanded={subjNode.expanded}
           aria-label={`${subjNode.subject.title} (${subjNode.proposalCount} propostas)`}
@@ -729,30 +675,25 @@ export function CommunityGraphView({
         <button
           type="button"
           className={[
-            "graph-spine-subj-label",
+            'graph-spine-subj-label',
             `graph-spine-subj-label--${subjNode.labelSide}`,
-            subjNode.expanded ? "graph-spine-subj-label--expanded" : "",
+            subjNode.expanded ? 'graph-spine-subj-label--expanded' : '',
           ]
             .filter(Boolean)
-            .join(" ")}
+            .join(' ')}
           style={labelStyle}
           onClick={() => toggleSubjectExpand(subjNode.subject.scope)}
           onDoubleClick={() =>
-            onOpenSubjectInWorkspace(
-              subjNode.categoryId,
-              subjNode.subject.scope,
-            )
+            onOpenSubjectInWorkspace(subjNode.categoryId, subjNode.subject.scope)
           }
           title={
             subjNode.proposalCount > 0
-              ? `${subjNode.subject.title} — clique para ${subjNode.expanded ? "recolher" : "abrir"} propostas`
+              ? `${subjNode.subject.title} — clique para ${subjNode.expanded ? 'recolher' : 'abrir'} propostas`
               : `${subjNode.subject.title} — sem propostas ainda`
           }
         >
           <span className="graph-spine-subj-label__line">
-            <span className="graph-spine-subj-label__title">
-              {subjNode.subject.title}
-            </span>
+            <span className="graph-spine-subj-label__title">{subjNode.subject.title}</span>
             <span className="graph-spine-subj-label__count gov-tabular">
               ({subjNode.proposalCount})
             </span>
@@ -762,46 +703,40 @@ export function CommunityGraphView({
               </span>
             )}
           </span>
-          <span className="graph-spine-subj-label__date gov-tabular">
-            {subjNode.dateLabel}
-          </span>
+          <span className="graph-spine-subj-label__date gov-tabular">{subjNode.dateLabel}</span>
         </button>
       </div>
     );
   };
 
   const renderBranchNode = (branch: ProposalBranchNode) => {
-    const isHighlighted =
-      highlightedBranchIds.size === 0 || highlightedBranchIds.has(branch.id);
+    const isHighlighted = highlightedBranchIds.size === 0 || highlightedBranchIds.has(branch.id);
     const isSelected = selectedProposalId === branch.proposal.docIdHex;
 
     const positionStyle =
-      branch.side === "right"
+      branch.side === 'right'
         ? { left: branch.x - 7, top: branch.y }
         : {
-            right:
-              (scene?.kind === "category-tree" ? scene.width - branch.x : 0) - 7,
+            right: (scene?.kind === 'category-tree' ? scene.width - branch.x : 0) - 7,
             top: branch.y,
           };
 
     const dotElement = (
       <span
         className={[
-          "graph-arm__dot",
+          'graph-arm__dot',
           `graph-arm__dot--${branch.tone}`,
-          branch.isMyPick ? "graph-arm__dot--mypick" : "",
-          isSelected ? "graph-arm__dot--selected" : "",
+          branch.isMyPick ? 'graph-arm__dot--mypick' : '',
+          isSelected ? 'graph-arm__dot--selected' : '',
         ]
           .filter(Boolean)
-          .join(" ")}
+          .join(' ')}
         aria-hidden="true"
       />
     );
 
     const textBlock = (
-      <span
-        className={`graph-branch__text graph-branch__text--${branch.side}`}
-      >
+      <span className={`graph-branch__text graph-branch__text--${branch.side}`}>
         <span className="graph-branch__title-row">
           <span className="graph-branch__title">{branch.title}</span>
           {branch.quorumReached && (
@@ -811,8 +746,8 @@ export function CommunityGraphView({
           )}
         </span>
         <span className="graph-branch__supports gov-tabular">
-          {branch.pickCount} {branch.pickCount === 1 ? "apoio" : "apoios"}
-          {branch.isMyPick ? " · Você" : ""}
+          {branch.pickCount} {branch.pickCount === 1 ? 'apoio' : 'apoios'}
+          {branch.isMyPick ? ' · Você' : ''}
         </span>
       </span>
     );
@@ -824,15 +759,15 @@ export function CommunityGraphView({
           tabIndex={0}
           className={
             branch.expanded
-              ? "graph-branch__fork-toggle graph-branch__fork-toggle--open gov-tabular"
-              : "graph-branch__fork-toggle gov-tabular"
+              ? 'graph-branch__fork-toggle graph-branch__fork-toggle--open gov-tabular'
+              : 'graph-branch__fork-toggle gov-tabular'
           }
           onClick={(e) => {
             e.stopPropagation();
             toggleProposalExpand(branch.proposal.docIdHex);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
+            if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               e.stopPropagation();
               toggleProposalExpand(branch.proposal.docIdHex);
@@ -840,7 +775,7 @@ export function CommunityGraphView({
           }}
           title={
             branch.expanded
-              ? "Esconder ramificações"
+              ? 'Esconder ramificações'
               : `Abrir ${branch.childCount} ramificação(ões)`
           }
           aria-expanded={branch.expanded}
@@ -854,15 +789,15 @@ export function CommunityGraphView({
         key={branch.id}
         type="button"
         className={[
-          "graph-branch",
+          'graph-branch',
           `graph-branch--${branch.side}`,
           `graph-branch--${branch.tone}`,
-          branch.childCount > 0 ? "graph-branch--has-children" : "",
-          isSelected ? "graph-branch--selected" : "",
-          !isHighlighted ? "graph-arm--dimmed" : "",
+          branch.childCount > 0 ? 'graph-branch--has-children' : '',
+          isSelected ? 'graph-branch--selected' : '',
+          !isHighlighted ? 'graph-arm--dimmed' : '',
         ]
           .filter(Boolean)
-          .join(" ")}
+          .join(' ')}
         style={positionStyle}
         onMouseEnter={() => setHoveredBranchId(branch.id)}
         onMouseLeave={() => setHoveredBranchId(null)}
@@ -873,7 +808,7 @@ export function CommunityGraphView({
         }
         title={`${branch.title} — clique para abrir detalhes`}
       >
-        {branch.side === "right" ? (
+        {branch.side === 'right' ? (
           <>
             <span className="graph-branch__main">
               {dotElement}
@@ -900,11 +835,7 @@ export function CommunityGraphView({
         <div className="channel-topbar__left">
           <button
             type="button"
-            className={
-              sidebarCollapsed
-                ? "icon-btn"
-                : "icon-btn channel-topbar__menu-mobile"
-            }
+            className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
             onClick={onToggleSidebar}
             title="Mostrar barra lateral"
             aria-label="Mostrar barra lateral"
@@ -939,9 +870,7 @@ export function CommunityGraphView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={
-                focus.kind === "community"
-                  ? "Buscar categoria..."
-                  : "Buscar assunto ou proposta..."
+                focus.kind === 'community' ? 'Buscar categoria...' : 'Buscar assunto ou proposta...'
               }
               aria-label="Filtrar no grafo"
             />
@@ -949,7 +878,7 @@ export function CommunityGraphView({
               <button
                 type="button"
                 className="icon-btn icon-btn--xs"
-                onClick={() => setSearchQuery("")}
+                onClick={() => setSearchQuery('')}
                 aria-label="Limpar busca"
               >
                 <MaterialIcon name="close" />
@@ -962,13 +891,13 @@ export function CommunityGraphView({
               <MaterialIcon name="category" />
               <select
                 className="feed-select"
-                value={activeCategoryId ?? ""}
+                value={activeCategoryId ?? ''}
                 onChange={(e) => {
                   const catId = e.target.value;
                   if (!catId) {
-                    onChangeFocus({ kind: "community" });
+                    onChangeFocus({ kind: 'community' });
                   } else {
-                    onChangeFocus({ kind: "category", categoryId: catId });
+                    onChangeFocus({ kind: 'category', categoryId: catId });
                   }
                 }}
                 aria-label="Escolher categoria do grafo"
@@ -983,11 +912,11 @@ export function CommunityGraphView({
             </label>
           )}
 
-          {focus.kind !== "community" && (
+          {focus.kind !== 'community' && (
             <button
               type="button"
               className="btn btn--outlined btn--sm"
-              onClick={() => onChangeFocus({ kind: "community" })}
+              onClick={() => onChangeFocus({ kind: 'community' })}
             >
               <MaterialIcon name="arrow_back" />
               <span>Ver categorias</span>
@@ -998,7 +927,7 @@ export function CommunityGraphView({
         {scene && (
           <div className="graph-toolbar__meta">
             <div className="graph-stats gov-tabular">
-              {scene.kind === "community-map" ? (
+              {scene.kind === 'community-map' ? (
                 <>
                   <span>{scene.stats.categoriesCount} categoria(s)</span>
                   <span>· {scene.stats.subjectsCount} assunto(s)</span>
@@ -1035,11 +964,7 @@ export function CommunityGraphView({
       <div className="graph-workspace">
         <div
           ref={viewportRef}
-          className={
-            isDragging
-              ? "graph-viewport graph-viewport--dragging"
-              : "graph-viewport"
-          }
+          className={isDragging ? 'graph-viewport graph-viewport--dragging' : 'graph-viewport'}
           onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -1061,7 +986,7 @@ export function CommunityGraphView({
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 }}
               >
-                {scene.kind === "community-map" ? (
+                {scene.kind === 'community-map' ? (
                   <>
                     {scene.categories.map(renderCollapsedCategoryNode)}
                     {scene.categories.length === 0 && (
@@ -1115,8 +1040,7 @@ export function CommunityGraphView({
                         const pathD = getBranchCurvePath(branch);
                         const strokeColor = TONE_COLOR[branch.tone];
                         const isHighlighted =
-                          highlightedBranchIds.size === 0 ||
-                          highlightedBranchIds.has(branch.id);
+                          highlightedBranchIds.size === 0 || highlightedBranchIds.has(branch.id);
                         const isFocused = highlightedBranchIds.has(branch.id);
                         const opacity = isHighlighted ? 1 : 0.24;
 
@@ -1125,16 +1049,14 @@ export function CommunityGraphView({
                             key={branch.id}
                             style={{
                               opacity,
-                              transition: "opacity 140ms ease",
+                              transition: 'opacity 140ms ease',
                             }}
                           >
                             <path
                               d={pathD}
                               fill="none"
                               stroke={strokeColor}
-                              strokeWidth={
-                                branch.strokeWidth + (isFocused ? 8 : 5)
-                              }
+                              strokeWidth={branch.strokeWidth + (isFocused ? 8 : 5)}
                               strokeOpacity={isFocused ? 0.18 : 0.07}
                               strokeLinecap="round"
                             />
@@ -1161,14 +1083,9 @@ export function CommunityGraphView({
                         top: scene.spineBottomY,
                       }}
                     >
-                      <span
-                        className="graph-spine-creation__dot"
-                        aria-hidden="true"
-                      />
+                      <span className="graph-spine-creation__dot" aria-hidden="true" />
                       <div className="graph-spine-creation__text">
-                        <span className="graph-spine-creation__title">
-                          {scene.creationLabel}
-                        </span>
+                        <span className="graph-spine-creation__title">{scene.creationLabel}</span>
                         <span className="graph-spine-creation__date gov-tabular">
                           {scene.creationDateLabel}
                         </span>
@@ -1179,14 +1096,11 @@ export function CommunityGraphView({
                     {scene.branches.map(renderBranchNode)}
 
                     {scene.subjects.length === 0 && (
-                      <div
-                        className="graph-empty-overlay"
-                        style={{ top: scene.spineTopY + 12 }}
-                      >
+                      <div className="graph-empty-overlay" style={{ top: scene.spineTopY + 12 }}>
                         <p className="md-body-medium">
                           {searchQuery
-                            ? "Nenhum assunto corresponde à busca."
-                            : "Nenhum assunto criado nesta categoria ainda."}
+                            ? 'Nenhum assunto corresponde à busca.'
+                            : 'Nenhum assunto criado nesta categoria ainda.'}
                         </p>
                       </div>
                     )}
@@ -1229,12 +1143,9 @@ export function CommunityGraphView({
                   </button>
                 </div>
 
-                {scene.kind === "category-tree" && (
+                {scene.kind === 'category-tree' && (
                   <>
-                    <span
-                      className="graph-controls-pill__sep"
-                      aria-hidden="true"
-                    />
+                    <span className="graph-controls-pill__sep" aria-hidden="true" />
                     <label
                       className="graph-controls-pill__spacing"
                       title="Ajustar distância vertical entre os nós"
@@ -1250,30 +1161,17 @@ export function CommunityGraphView({
                         onChange={(e) => setNodeSpacing(Number(e.target.value))}
                         aria-label="Distância entre nós"
                       />
-                      <span className="graph-ctrl-spacing-val gov-tabular">
-                        {nodeSpacing}px
-                      </span>
+                      <span className="graph-ctrl-spacing-val gov-tabular">{nodeSpacing}px</span>
                     </label>
 
-                    <span
-                      className="graph-controls-pill__sep"
-                      aria-hidden="true"
-                    />
+                    <span className="graph-controls-pill__sep" aria-hidden="true" />
                     <button
                       type="button"
                       className="graph-ctrl-action graph-ctrl-action--primary"
                       onClick={toggleAllSubjects}
                     >
-                      <MaterialIcon
-                        name={
-                          allSubjectsExpanded ? "unfold_less" : "unfold_more"
-                        }
-                      />
-                      <span>
-                        {allSubjectsExpanded
-                          ? "Esconder todos"
-                          : "Mostrar todos"}
-                      </span>
+                      <MaterialIcon name={allSubjectsExpanded ? 'unfold_less' : 'unfold_more'} />
+                      <span>{allSubjectsExpanded ? 'Esconder todos' : 'Mostrar todos'}</span>
                     </button>
                   </>
                 )}

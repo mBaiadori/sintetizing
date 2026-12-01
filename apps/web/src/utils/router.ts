@@ -1,19 +1,19 @@
-import { GENERAL_CATEGORY_ID } from "./format.js";
-import type { GraphFocus } from "./sankey-graph.js";
+import { GENERAL_CATEGORY_ID } from './format.js';
+import type { GraphFocus } from './sankey-graph.js';
 
-export type CommunitySettingsTab = "overview" | "members" | "relays";
+export type CommunitySettingsTab = 'overview' | 'members' | 'relays';
 
 export type AppRoute =
-  | { readonly kind: "root" }
-  | { readonly kind: "feed"; readonly communityId: string }
+  | { readonly kind: 'root' }
+  | { readonly kind: 'feed'; readonly communityId: string }
   | {
-      readonly kind: "graph";
+      readonly kind: 'graph';
       readonly communityId: string;
       readonly categoryId: string | null;
       readonly subjectScope: string | null;
     }
   | {
-      readonly kind: "workspace";
+      readonly kind: 'workspace';
       readonly communityId: string;
       readonly categoryId: string;
       readonly subjectScope: string | null;
@@ -21,27 +21,27 @@ export type AppRoute =
       readonly newSubject: boolean;
     }
   | {
-      readonly kind: "templates";
+      readonly kind: 'templates';
       readonly communityId: string;
       readonly categoryId: string | null;
       readonly templateId: string | null;
     }
   | {
-      readonly kind: "investments";
+      readonly kind: 'investments';
       readonly communityId: string;
     }
   | {
-      readonly kind: "files";
+      readonly kind: 'files';
       readonly communityId: string;
     }
   | {
-      readonly kind: "community-settings";
+      readonly kind: 'community-settings';
       readonly communityId: string;
       readonly tab?: CommunitySettingsTab;
     }
-  | { readonly kind: "add-community" }
-  | { readonly kind: "profile" }
-  | { readonly kind: "storage" };
+  | { readonly kind: 'add-community' }
+  | { readonly kind: 'profile' }
+  | { readonly kind: 'storage' };
 
 function safeDecode(segment: string): string {
   try {
@@ -53,40 +53,40 @@ function safeDecode(segment: string): string {
 
 export function buildRouteHref(route: AppRoute): string {
   switch (route.kind) {
-    case "root":
-      return "/";
-    case "add-community":
-      return "/communities/add";
-    case "profile":
-      return "/profile";
-    case "storage":
-      return "/storage";
-    case "feed":
+    case 'root':
+      return '/';
+    case 'add-community':
+      return '/communities/add';
+    case 'profile':
+      return '/profile';
+    case 'storage':
+      return '/storage';
+    case 'feed':
       return `/c/${encodeURIComponent(route.communityId)}/feed`;
-    case "investments":
+    case 'investments':
       return `/c/${encodeURIComponent(route.communityId)}/investments`;
-    case "files":
+    case 'files':
       return `/c/${encodeURIComponent(route.communityId)}/files`;
-    case "community-settings": {
+    case 'community-settings': {
       const base = `/c/${encodeURIComponent(route.communityId)}/settings`;
-      if (route.tab && route.tab !== "overview") {
+      if (route.tab && route.tab !== 'overview') {
         return `${base}/${route.tab}`;
       }
       return base;
     }
-    case "graph": {
+    case 'graph': {
       const base = `/c/${encodeURIComponent(route.communityId)}/graph`;
       const params = new URLSearchParams();
       if (route.categoryId) {
-        params.set("cat", route.categoryId);
+        params.set('cat', route.categoryId);
       }
       if (route.subjectScope) {
-        params.set("s", route.subjectScope);
+        params.set('s', route.subjectScope);
       }
       const qs = params.toString();
       return qs ? `${base}?${qs}` : base;
     }
-    case "workspace": {
+    case 'workspace': {
       const c = encodeURIComponent(route.communityId);
       const cat = encodeURIComponent(route.categoryId || GENERAL_CATEGORY_ID);
       if (route.newSubject) {
@@ -104,14 +104,14 @@ export function buildRouteHref(route: AppRoute): string {
       }
       return `/c/${c}/workspace`;
     }
-    case "templates": {
+    case 'templates': {
       const base = `/c/${encodeURIComponent(route.communityId)}/templates`;
       const params = new URLSearchParams();
       if (route.categoryId) {
-        params.set("cat", route.categoryId);
+        params.set('cat', route.categoryId);
       }
       if (route.templateId) {
-        params.set("t", route.templateId);
+        params.set('t', route.templateId);
       }
       const qs = params.toString();
       return qs ? `${base}?${qs}` : base;
@@ -123,14 +123,14 @@ export function parseRoute(pathname: string, search: string): AppRoute {
   const params = new URLSearchParams(search);
 
   // Compatibilidade com links antigos no formato /?c=...&cat=...&s=...&p=...
-  const legacyCommunityId = params.get("c");
-  if ((pathname === "/" || pathname === "/index.html") && legacyCommunityId) {
-    const legacySubject = params.get("s");
-    const legacyProposal = params.get("p");
-    const legacyCategory = params.get("cat") ?? GENERAL_CATEGORY_ID;
-    if (legacySubject || legacyProposal || params.has("cat")) {
+  const legacyCommunityId = params.get('c');
+  if ((pathname === '/' || pathname === '/index.html') && legacyCommunityId) {
+    const legacySubject = params.get('s');
+    const legacyProposal = params.get('p');
+    const legacyCategory = params.get('cat') ?? GENERAL_CATEGORY_ID;
+    if (legacySubject || legacyProposal || params.has('cat')) {
       return {
-        kind: "workspace",
+        kind: 'workspace',
         communityId: legacyCommunityId,
         categoryId: legacyCategory,
         subjectScope: legacySubject,
@@ -138,80 +138,80 @@ export function parseRoute(pathname: string, search: string): AppRoute {
         newSubject: false,
       };
     }
-    return { kind: "feed", communityId: legacyCommunityId };
+    return { kind: 'feed', communityId: legacyCommunityId };
   }
 
   const segments = pathname
-    .split("/")
+    .split('/')
     .filter((seg) => seg.length > 0)
     .map(safeDecode);
 
-  if (segments.length === 0 || (segments.length === 1 && segments[0] === "index.html")) {
-    return { kind: "root" };
+  if (segments.length === 0 || (segments.length === 1 && segments[0] === 'index.html')) {
+    return { kind: 'root' };
   }
 
-  if (segments[0] === "profile") {
-    return { kind: "profile" };
+  if (segments[0] === 'profile') {
+    return { kind: 'profile' };
   }
 
-  if (segments[0] === "storage") {
-    return { kind: "storage" };
+  if (segments[0] === 'storage') {
+    return { kind: 'storage' };
   }
 
-  if (segments[0] === "communities" && segments[1] === "add") {
-    return { kind: "add-community" };
+  if (segments[0] === 'communities' && segments[1] === 'add') {
+    return { kind: 'add-community' };
   }
 
-  if (segments[0] === "c" && segments[1]) {
+  if (segments[0] === 'c' && segments[1]) {
     const communityId = segments[1];
-    const section = segments[2] ?? "feed";
+    const section = segments[2] ?? 'feed';
 
-    if (section === "feed") {
-      return { kind: "feed", communityId };
+    if (section === 'feed') {
+      return { kind: 'feed', communityId };
     }
 
-    if (section === "investments") {
-      return { kind: "investments", communityId };
+    if (section === 'investments') {
+      return { kind: 'investments', communityId };
     }
 
-    if (section === "files") {
-      return { kind: "files", communityId };
+    if (section === 'files') {
+      return { kind: 'files', communityId };
     }
 
-    if (section === "settings") {
+    if (section === 'settings') {
       const rawTab = segments[3];
       const tab: CommunitySettingsTab =
-        rawTab === "members" || rawTab === "relays" ? rawTab : "overview";
-      return { kind: "community-settings", communityId, tab };
+        rawTab === 'members' || rawTab === 'relays' ? rawTab : 'overview';
+      return { kind: 'community-settings', communityId, tab };
     }
 
-    if (section === "graph") {
-      const subjectScope = params.get("s");
-      const categoryId = params.get("cat");
+    if (section === 'graph') {
+      const subjectScope = params.get('s');
+      const categoryId = params.get('cat');
       return {
-        kind: "graph",
+        kind: 'graph',
         communityId,
         categoryId,
         subjectScope,
       };
     }
 
-    if (section === "templates") {
-      const categoryId = params.get("cat");
-      const templateId = params.get("t");
+    if (section === 'templates') {
+      const categoryId = params.get('cat');
+      const templateId = params.get('t');
       return {
-        kind: "templates",
+        kind: 'templates',
         communityId,
         categoryId,
         templateId,
       };
     }
 
-    if (section === "workspace") {
+    if (section === 'workspace') {
       const categoryId = segments[3] || GENERAL_CATEGORY_ID;
-      if (segments[4] === "new-subject") {
+      if (segments[4] === 'new-subject') {
         return {
-          kind: "workspace",
+          kind: 'workspace',
           communityId,
           categoryId,
           subjectScope: null,
@@ -219,11 +219,11 @@ export function parseRoute(pathname: string, search: string): AppRoute {
           newSubject: true,
         };
       }
-      if (segments[4] === "s" && segments[5]) {
+      if (segments[4] === 's' && segments[5]) {
         const subjectScope = segments[5];
-        const proposalId = segments[6] === "p" && segments[7] ? segments[7] : null;
+        const proposalId = segments[6] === 'p' && segments[7] ? segments[7] : null;
         return {
-          kind: "workspace",
+          kind: 'workspace',
           communityId,
           categoryId,
           subjectScope,
@@ -232,7 +232,7 @@ export function parseRoute(pathname: string, search: string): AppRoute {
         };
       }
       return {
-        kind: "workspace",
+        kind: 'workspace',
         communityId,
         categoryId,
         subjectScope: null,
@@ -241,26 +241,26 @@ export function parseRoute(pathname: string, search: string): AppRoute {
       };
     }
 
-    return { kind: "feed", communityId };
+    return { kind: 'feed', communityId };
   }
 
-  return { kind: "root" };
+  return { kind: 'root' };
 }
 
 export function graphFocusToRoute(communityId: string, focus: GraphFocus): AppRoute {
   switch (focus.kind) {
-    case "community":
-      return { kind: "graph", communityId, categoryId: null, subjectScope: null };
-    case "category":
+    case 'community':
+      return { kind: 'graph', communityId, categoryId: null, subjectScope: null };
+    case 'category':
       return {
-        kind: "graph",
+        kind: 'graph',
         communityId,
         categoryId: focus.categoryId,
         subjectScope: null,
       };
-    case "subject":
+    case 'subject':
       return {
-        kind: "graph",
+        kind: 'graph',
         communityId,
         categoryId: focus.categoryId,
         subjectScope: focus.subjectScope,
@@ -268,16 +268,16 @@ export function graphFocusToRoute(communityId: string, focus: GraphFocus): AppRo
   }
 }
 
-export function routeToGraphFocus(route: Extract<AppRoute, { kind: "graph" }>): GraphFocus {
+export function routeToGraphFocus(route: Extract<AppRoute, { kind: 'graph' }>): GraphFocus {
   if (route.subjectScope) {
     return {
-      kind: "subject",
+      kind: 'subject',
       categoryId: route.categoryId ?? GENERAL_CATEGORY_ID,
       subjectScope: route.subjectScope,
     };
   }
   if (route.categoryId) {
-    return { kind: "category", categoryId: route.categoryId };
+    return { kind: 'category', categoryId: route.categoryId };
   }
-  return { kind: "community" };
+  return { kind: 'community' };
 }

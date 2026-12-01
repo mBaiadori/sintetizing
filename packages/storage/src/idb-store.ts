@@ -1,5 +1,5 @@
-import * as ed25519 from "@noble/ed25519";
-import { bytesToHex } from "@noble/hashes/utils";
+import * as ed25519 from '@noble/ed25519';
+import { bytesToHex } from '@noble/hashes/utils';
 import {
   calculateDocId,
   compactChatPackets,
@@ -10,7 +10,7 @@ import {
   readUtf8Block,
   Tag,
   unpackAndVerifyDocument,
-} from "@sintetizing/wire";
+} from '@sintetizing/wire';
 import {
   CommunityRecord,
   HiddenDocRecord,
@@ -20,31 +20,28 @@ import {
   SavePacketResult,
   StoredChatFileRecord,
   StoredPacketRecord,
-} from "./types.js";
+} from './types.js';
 
 const DB_VERSION = 3;
-const STORE_IDENTITY = "identity";
-const STORE_COMMUNITIES = "communities";
-const STORE_PACKETS = "packets";
-const STORE_DRAFTS = "drafts";
-const STORE_HIDDEN_DOCS = "hidden_docs";
-const STORE_CHAT_FILES = "chat_files";
+const STORE_IDENTITY = 'identity';
+const STORE_COMMUNITIES = 'communities';
+const STORE_PACKETS = 'packets';
+const STORE_DRAFTS = 'drafts';
+const STORE_HIDDEN_DOCS = 'hidden_docs';
+const STORE_CHAT_FILES = 'chat_files';
 
 function awaitRequest<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
-      reject(request.error ?? new Error("Falha em operação IndexedDB."));
+    request.onerror = () => reject(request.error ?? new Error('Falha em operação IndexedDB.'));
   });
 }
 
 function awaitTransaction(tx: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () =>
-      reject(tx.error ?? new Error("Transação IndexedDB falhou."));
-    tx.onabort = () =>
-      reject(tx.error ?? new Error("Transação IndexedDB abortada."));
+    tx.onerror = () => reject(tx.error ?? new Error('Transação IndexedDB falhou.'));
+    tx.onabort = () => reject(tx.error ?? new Error('Transação IndexedDB abortada.'));
   });
 }
 
@@ -81,7 +78,7 @@ export class SintetizeLocalStore {
   private openingPromise: Promise<IDBDatabase> | null = null;
 
   constructor(options?: LocalStoreOptions) {
-    this.dbName = options?.dbName ?? "sintetize-nostr-v3";
+    this.dbName = options?.dbName ?? 'sintetize-nostr-v3';
     this.idbFactory = options?.indexedDB ?? globalThis.indexedDB;
   }
 
@@ -94,7 +91,7 @@ export class SintetizeLocalStore {
     }
     const factory = this.idbFactory;
     if (!factory) {
-      throw new Error("IndexedDB não disponível neste ambiente.");
+      throw new Error('IndexedDB não disponível neste ambiente.');
     }
 
     this.openingPromise = new Promise<IDBDatabase>((resolve, reject) => {
@@ -103,43 +100,43 @@ export class SintetizeLocalStore {
         this.openingPromise = null;
         reject(
           new Error(
-            "Tempo esgotado ao abrir o IndexedDB. Feche outras abas ou limpe os dados do site."
-          )
+            'Tempo esgotado ao abrir o IndexedDB. Feche outras abas ou limpe os dados do site.',
+          ),
         );
       }, 4000);
 
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STORE_IDENTITY)) {
-          db.createObjectStore(STORE_IDENTITY, { keyPath: "id" });
+          db.createObjectStore(STORE_IDENTITY, { keyPath: 'id' });
         }
         if (!db.objectStoreNames.contains(STORE_COMMUNITIES)) {
-          db.createObjectStore(STORE_COMMUNITIES, { keyPath: "communityId" });
+          db.createObjectStore(STORE_COMMUNITIES, { keyPath: 'communityId' });
         }
         if (!db.objectStoreNames.contains(STORE_PACKETS)) {
           const packetStore = db.createObjectStore(STORE_PACKETS, {
-            keyPath: "docIdHex",
+            keyPath: 'docIdHex',
           });
-          packetStore.createIndex("by_community", "communityId", { unique: false });
-          packetStore.createIndex("by_universe", "universe", { unique: false });
+          packetStore.createIndex('by_community', 'communityId', { unique: false });
+          packetStore.createIndex('by_universe', 'universe', { unique: false });
         }
         if (!db.objectStoreNames.contains(STORE_DRAFTS)) {
           const draftStore = db.createObjectStore(STORE_DRAFTS, {
-            keyPath: "draftId",
+            keyPath: 'draftId',
           });
-          draftStore.createIndex("by_community", "communityId", { unique: false });
+          draftStore.createIndex('by_community', 'communityId', { unique: false });
         }
         if (!db.objectStoreNames.contains(STORE_HIDDEN_DOCS)) {
           const hiddenStore = db.createObjectStore(STORE_HIDDEN_DOCS, {
-            keyPath: "docIdHex",
+            keyPath: 'docIdHex',
           });
-          hiddenStore.createIndex("by_community", "communityId", { unique: false });
+          hiddenStore.createIndex('by_community', 'communityId', { unique: false });
         }
         if (!db.objectStoreNames.contains(STORE_CHAT_FILES)) {
           const chatStore = db.createObjectStore(STORE_CHAT_FILES, {
-            keyPath: "subjectScope",
+            keyPath: 'subjectScope',
           });
-          chatStore.createIndex("by_community", "communityId", { unique: false });
+          chatStore.createIndex('by_community', 'communityId', { unique: false });
         }
       };
 
@@ -162,15 +159,15 @@ export class SintetizeLocalStore {
         this.openingPromise = null;
         reject(
           new Error(
-            "Atualização do banco local IndexedDB bloqueada por outra aba aberta. Feche outras abas do Sintetize e recarregue."
-          )
+            'Atualização do banco local IndexedDB bloqueada por outra aba aberta. Feche outras abas do Sintetize e recarregue.',
+          ),
         );
       };
 
       request.onerror = () => {
         globalThis.clearTimeout(timeoutId);
         this.openingPromise = null;
-        reject(request.error ?? new Error("Não foi possível abrir o banco local."));
+        reject(request.error ?? new Error('Não foi possível abrir o banco local.'));
       };
     });
 
@@ -186,10 +183,9 @@ export class SintetizeLocalStore {
 
   public async getIdentity(): Promise<LocalIdentity | null> {
     const db = await this.open();
-    const tx = db.transaction(STORE_IDENTITY, "readonly");
-    const found = (await awaitRequest(
-      tx.objectStore(STORE_IDENTITY).get("self")
-    )) as LocalIdentity | undefined;
+    const tx = db.transaction(STORE_IDENTITY, 'readonly');
+    const found = (await awaitRequest(tx.objectStore(STORE_IDENTITY).get('self'))) as
+      LocalIdentity | undefined;
     await awaitTransaction(tx);
     return found ? normalizeIdentity(found) : null;
   }
@@ -202,8 +198,8 @@ export class SintetizeLocalStore {
     const privateKey = ed25519.utils.randomPrivateKey();
     const publicKey = await ed25519.getPublicKeyAsync(privateKey);
     const identity: LocalIdentity = {
-      id: "self",
-      displayName: displayName.trim() || "Membro",
+      id: 'self',
+      displayName: displayName.trim() || 'Membro',
       publicKey,
       privateKey,
       publicKeyHex: bytesToHex(publicKey),
@@ -211,7 +207,7 @@ export class SintetizeLocalStore {
     };
 
     const db = await this.open();
-    const tx = db.transaction(STORE_IDENTITY, "readwrite");
+    const tx = db.transaction(STORE_IDENTITY, 'readwrite');
     await awaitRequest(tx.objectStore(STORE_IDENTITY).put(identity));
     await awaitTransaction(tx);
     return normalizeIdentity(identity);
@@ -227,7 +223,7 @@ export class SintetizeLocalStore {
       displayName: displayName.trim() || current.displayName,
     };
     const db = await this.open();
-    const tx = db.transaction(STORE_IDENTITY, "readwrite");
+    const tx = db.transaction(STORE_IDENTITY, 'readwrite');
     await awaitRequest(tx.objectStore(STORE_IDENTITY).put(updated));
     await awaitTransaction(tx);
     return normalizeIdentity(updated);
@@ -235,19 +231,21 @@ export class SintetizeLocalStore {
 
   public async saveCommunity(record: CommunityRecord): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction(STORE_COMMUNITIES, "readwrite");
-    await awaitRequest(tx.objectStore(STORE_COMMUNITIES).put({
-      ...record,
-      relays: [...record.relays],
-    }));
+    const tx = db.transaction(STORE_COMMUNITIES, 'readwrite');
+    await awaitRequest(
+      tx.objectStore(STORE_COMMUNITIES).put({
+        ...record,
+        relays: [...record.relays],
+      }),
+    );
     await awaitTransaction(tx);
   }
 
   public async listCommunities(): Promise<CommunityRecord[]> {
     const db = await this.open();
-    const tx = db.transaction(STORE_COMMUNITIES, "readonly");
+    const tx = db.transaction(STORE_COMMUNITIES, 'readonly');
     const items = (await awaitRequest(
-      tx.objectStore(STORE_COMMUNITIES).getAll()
+      tx.objectStore(STORE_COMMUNITIES).getAll(),
     )) as CommunityRecord[];
     await awaitTransaction(tx);
     return items.sort((a, b) => a.createdAtMs - b.createdAtMs);
@@ -255,14 +253,12 @@ export class SintetizeLocalStore {
 
   public async updateCommunityRelays(
     communityId: string,
-    relays: readonly string[]
+    relays: readonly string[],
   ): Promise<CommunityRecord | null> {
     const db = await this.open();
-    const tx = db.transaction(STORE_COMMUNITIES, "readwrite");
+    const tx = db.transaction(STORE_COMMUNITIES, 'readwrite');
     const store = tx.objectStore(STORE_COMMUNITIES);
-    const current = (await awaitRequest(store.get(communityId))) as
-      | CommunityRecord
-      | undefined;
+    const current = (await awaitRequest(store.get(communityId))) as CommunityRecord | undefined;
     if (!current) {
       await awaitTransaction(tx);
       return null;
@@ -279,18 +275,16 @@ export class SintetizeLocalStore {
   public async savePacket(
     communityId: string,
     rawBytes: Uint8Array,
-    nowMs = Date.now()
+    nowMs = Date.now(),
   ): Promise<SavePacketResult> {
     const doc = await unpackAndVerifyDocument(rawBytes);
     const docIdHex = bytesToHex(calculateDocId(rawBytes));
     const universe = getDocumentUniverse(doc);
 
     const db = await this.open();
-    const tx = db.transaction(STORE_PACKETS, "readwrite");
+    const tx = db.transaction(STORE_PACKETS, 'readwrite');
     const store = tx.objectStore(STORE_PACKETS);
-    const existing = (await awaitRequest(store.get(docIdHex))) as
-      | StoredPacketRecord
-      | undefined;
+    const existing = (await awaitRequest(store.get(docIdHex))) as StoredPacketRecord | undefined;
     if (existing) {
       await awaitTransaction(tx);
       return { docIdHex, universe, isNew: false };
@@ -314,7 +308,7 @@ export class SintetizeLocalStore {
   public async savePacketsBatch(
     communityId: string,
     rawPackets: readonly Uint8Array[],
-    nowMs = Date.now()
+    nowMs = Date.now(),
   ): Promise<{ savedCount: number; skippedCount: number }> {
     if (rawPackets.length === 0) {
       return { savedCount: 0, skippedCount: 0 };
@@ -344,7 +338,7 @@ export class SintetizeLocalStore {
     }
 
     const db = await this.open();
-    const tx = db.transaction(STORE_PACKETS, "readwrite");
+    const tx = db.transaction(STORE_PACKETS, 'readwrite');
     const store = tx.objectStore(STORE_PACKETS);
 
     let savedCount = 0;
@@ -352,8 +346,7 @@ export class SintetizeLocalStore {
 
     for (const record of prepared) {
       const existing = (await awaitRequest(store.get(record.docIdHex))) as
-        | StoredPacketRecord
-        | undefined;
+        StoredPacketRecord | undefined;
       if (existing) {
         skippedCount += 1;
         continue;
@@ -377,7 +370,7 @@ export class SintetizeLocalStore {
         STORE_HIDDEN_DOCS,
         STORE_CHAT_FILES,
       ],
-      "readwrite"
+      'readwrite',
     );
     await Promise.all([
       awaitRequest(tx.objectStore(STORE_IDENTITY).clear()),
@@ -392,28 +385,28 @@ export class SintetizeLocalStore {
 
   public async saveDraft(draft: ProposalDraftRecord): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction(STORE_DRAFTS, "readwrite");
+    const tx = db.transaction(STORE_DRAFTS, 'readwrite');
     await awaitRequest(
       tx.objectStore(STORE_DRAFTS).put({
         ...draft,
         fields: draft.fields.map((f) =>
-          f.kind === "TABLE"
+          f.kind === 'TABLE'
             ? {
                 ...f,
                 columns: [...f.columns],
                 rows: f.rows.map((r) => [...r]),
               }
-            : { ...f }
+            : { ...f },
         ),
-      })
+      }),
     );
     await awaitTransaction(tx);
   }
 
   public async listDraftsByCommunity(communityId: string): Promise<ProposalDraftRecord[]> {
     const db = await this.open();
-    const tx = db.transaction(STORE_DRAFTS, "readonly");
-    const idx = tx.objectStore(STORE_DRAFTS).index("by_community");
+    const tx = db.transaction(STORE_DRAFTS, 'readonly');
+    const idx = tx.objectStore(STORE_DRAFTS).index('by_community');
     const rows = (await awaitRequest(idx.getAll(communityId))) as ProposalDraftRecord[];
     await awaitTransaction(tx);
     return rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
@@ -421,29 +414,29 @@ export class SintetizeLocalStore {
 
   public async deleteDraft(draftId: string): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction(STORE_DRAFTS, "readwrite");
+    const tx = db.transaction(STORE_DRAFTS, 'readwrite');
     await awaitRequest(tx.objectStore(STORE_DRAFTS).delete(draftId));
     await awaitTransaction(tx);
   }
 
   public async hideDocument(record: HiddenDocRecord): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction(STORE_HIDDEN_DOCS, "readwrite");
+    const tx = db.transaction(STORE_HIDDEN_DOCS, 'readwrite');
     await awaitRequest(tx.objectStore(STORE_HIDDEN_DOCS).put({ ...record }));
     await awaitTransaction(tx);
   }
 
   public async unhideDocument(docIdHex: string): Promise<void> {
     const db = await this.open();
-    const tx = db.transaction(STORE_HIDDEN_DOCS, "readwrite");
+    const tx = db.transaction(STORE_HIDDEN_DOCS, 'readwrite');
     await awaitRequest(tx.objectStore(STORE_HIDDEN_DOCS).delete(docIdHex));
     await awaitTransaction(tx);
   }
 
   public async listHiddenByCommunity(communityId: string): Promise<HiddenDocRecord[]> {
     const db = await this.open();
-    const tx = db.transaction(STORE_HIDDEN_DOCS, "readonly");
-    const idx = tx.objectStore(STORE_HIDDEN_DOCS).index("by_community");
+    const tx = db.transaction(STORE_HIDDEN_DOCS, 'readonly');
+    const idx = tx.objectStore(STORE_HIDDEN_DOCS).index('by_community');
     const rows = (await awaitRequest(idx.getAll(communityId))) as HiddenDocRecord[];
     await awaitTransaction(tx);
     return rows.sort((a, b) => b.hiddenAtMs - a.hiddenAtMs);
@@ -451,9 +444,9 @@ export class SintetizeLocalStore {
 
   public async listAllPackets(): Promise<StoredPacketRecord[]> {
     const db = await this.open();
-    const tx = db.transaction(STORE_PACKETS, "readonly");
+    const tx = db.transaction(STORE_PACKETS, 'readonly');
     const rows = (await awaitRequest(
-      tx.objectStore(STORE_PACKETS).getAll()
+      tx.objectStore(STORE_PACKETS).getAll(),
     )) as StoredPacketRecord[];
     await awaitTransaction(tx);
 
@@ -464,11 +457,11 @@ export class SintetizeLocalStore {
 
   public async listPacketsByCommunity(
     communityId: string,
-    universe?: DocUniverse
+    universe?: DocUniverse,
   ): Promise<StoredPacketRecord[]> {
     const db = await this.open();
-    const tx = db.transaction(STORE_PACKETS, "readonly");
-    const idx = tx.objectStore(STORE_PACKETS).index("by_community");
+    const tx = db.transaction(STORE_PACKETS, 'readonly');
+    const idx = tx.objectStore(STORE_PACKETS).index('by_community');
     const rows = (await awaitRequest(idx.getAll(communityId))) as StoredPacketRecord[];
     await awaitTransaction(tx);
 
@@ -493,7 +486,7 @@ export class SintetizeLocalStore {
     communityId: string,
     subjectScope: string,
     incomingPackets: readonly Uint8Array[],
-    nowMs: number
+    nowMs: number,
   ): Promise<StoredChatFileRecord> {
     const existing = await this.getChatFile(subjectScope);
     const existingPackets = existing ? decodeChatFile(existing.rawChatBytes) : [];
@@ -508,7 +501,7 @@ export class SintetizeLocalStore {
     };
 
     const db = await this.open();
-    const tx = db.transaction(STORE_CHAT_FILES, "readwrite");
+    const tx = db.transaction(STORE_CHAT_FILES, 'readwrite');
     await awaitRequest(tx.objectStore(STORE_CHAT_FILES).put(record));
     await awaitTransaction(tx);
     return normalizeChatFileRecord(record);
@@ -517,7 +510,7 @@ export class SintetizeLocalStore {
   public async ingestChatPacket(
     communityId: string,
     rawPacket: Uint8Array,
-    nowMs = Date.now()
+    nowMs = Date.now(),
   ): Promise<{
     readonly subjectScope: string;
     readonly docIdHex: string;
@@ -525,21 +518,16 @@ export class SintetizeLocalStore {
     readonly activeDraftCount: number;
   }> {
     const doc = await unpackAndVerifyDocument(rawPacket);
-    if (getDocumentUniverse(doc) !== "chat") {
-      throw new Error("Pacote não pertence ao universo .chat.");
+    if (getDocumentUniverse(doc) !== 'chat') {
+      throw new Error('Pacote não pertence ao universo .chat.');
     }
     const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
     if (!scopeBlock) {
-      throw new Error("Pacote .chat inválido: tag SCOPE (1) ausente.");
+      throw new Error('Pacote .chat inválido: tag SCOPE (1) ausente.');
     }
     const subjectScope = readUtf8Block(scopeBlock);
     const docIdHex = bytesToHex(calculateDocId(rawPacket));
-    const saved = await this.upsertCompactedChatFile(
-      communityId,
-      subjectScope,
-      [rawPacket],
-      nowMs
-    );
+    const saved = await this.upsertCompactedChatFile(communityId, subjectScope, [rawPacket], nowMs);
 
     return {
       subjectScope,
@@ -552,7 +540,7 @@ export class SintetizeLocalStore {
   public async ingestChatPacketsBatch(
     communityId: string,
     rawPackets: readonly Uint8Array[],
-    nowMs = Date.now()
+    nowMs = Date.now(),
   ): Promise<void> {
     if (rawPackets.length === 0) {
       return;
@@ -560,7 +548,7 @@ export class SintetizeLocalStore {
     const byScope = new Map<string, Uint8Array[]>();
     for (const rawPacket of rawPackets) {
       const doc = await unpackAndVerifyDocument(rawPacket);
-      if (getDocumentUniverse(doc) !== "chat") {
+      if (getDocumentUniverse(doc) !== 'chat') {
         continue;
       }
       const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
@@ -583,10 +571,9 @@ export class SintetizeLocalStore {
 
   public async getChatFile(subjectScope: string): Promise<StoredChatFileRecord | null> {
     const db = await this.open();
-    const tx = db.transaction(STORE_CHAT_FILES, "readonly");
-    const row = (await awaitRequest(
-      tx.objectStore(STORE_CHAT_FILES).get(subjectScope)
-    )) as StoredChatFileRecord | undefined;
+    const tx = db.transaction(STORE_CHAT_FILES, 'readonly');
+    const row = (await awaitRequest(tx.objectStore(STORE_CHAT_FILES).get(subjectScope))) as
+      StoredChatFileRecord | undefined;
     await awaitTransaction(tx);
     return row ? normalizeChatFileRecord(row) : null;
   }
@@ -599,28 +586,22 @@ export class SintetizeLocalStore {
     return decodeChatFile(file.rawChatBytes);
   }
 
-  public async listChatFilesByCommunity(
-    communityId: string
-  ): Promise<StoredChatFileRecord[]> {
+  public async listChatFilesByCommunity(communityId: string): Promise<StoredChatFileRecord[]> {
     const db = await this.open();
-    const tx = db.transaction(STORE_CHAT_FILES, "readonly");
-    const idx = tx.objectStore(STORE_CHAT_FILES).index("by_community");
+    const tx = db.transaction(STORE_CHAT_FILES, 'readonly');
+    const idx = tx.objectStore(STORE_CHAT_FILES).index('by_community');
     const rows = (await awaitRequest(idx.getAll(communityId))) as StoredChatFileRecord[];
     await awaitTransaction(tx);
-    return rows
-      .map(normalizeChatFileRecord)
-      .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    return rows.map(normalizeChatFileRecord).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }
 
   public async listAllChatFiles(): Promise<StoredChatFileRecord[]> {
     const db = await this.open();
-    const tx = db.transaction(STORE_CHAT_FILES, "readonly");
+    const tx = db.transaction(STORE_CHAT_FILES, 'readonly');
     const rows = (await awaitRequest(
-      tx.objectStore(STORE_CHAT_FILES).getAll()
+      tx.objectStore(STORE_CHAT_FILES).getAll(),
     )) as StoredChatFileRecord[];
     await awaitTransaction(tx);
-    return rows
-      .map(normalizeChatFileRecord)
-      .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    return rows.map(normalizeChatFileRecord).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }
 }

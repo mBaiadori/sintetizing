@@ -1,4 +1,4 @@
-import type { ProposalFieldView, ProposalTemplateSummaryView, TemplateCategorySummaryView } from "./types.js";
+import type { ProposalFieldView, ProposalTemplateSummaryView, TemplateCategorySummaryView } from './types.js';
 export declare const BUILTIN_TEMPLATE_CATEGORY_IDS: {
     readonly PROCUREMENT: "0000000000000000000000000000000000000000000000000000000074636131";
     readonly RULES: "0000000000000000000000000000000000000000000000000000000074636132";

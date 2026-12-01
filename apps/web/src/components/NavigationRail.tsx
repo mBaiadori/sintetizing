@@ -1,28 +1,28 @@
-import type { CategorySummaryView, SubjectSummaryView } from "@sintetizing/domain";
-import type { CommunityRecord } from "@sintetizing/storage";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { GENERAL_CATEGORY_ID, getInitials } from "../utils/format.js";
-import type { AppRoute } from "../utils/router.js";
+import type { CategorySummaryView, SubjectSummaryView } from '@sintetizing/domain';
+import type { CommunityRecord } from '@sintetizing/storage';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { GENERAL_CATEGORY_ID, getInitials } from '../utils/format.js';
+import type { AppRoute } from '../utils/router.js';
 import {
   clampSidebarWidth,
   DEFAULT_SIDEBAR_WIDTH,
   getMaxSidebarWidthForViewport,
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
-} from "../utils/sidebar-preferences.js";
-import { AppLink } from "./AppLink.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+} from '../utils/sidebar-preferences.js';
+import { AppLink } from './AppLink.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
 export type AppViewMode =
-  | "feed"
-  | "graph"
-  | "workspace"
-  | "templates"
-  | "files"
-  | "investments"
-  | "communities"
-  | "profile"
-  | "storage";
+  | 'feed'
+  | 'graph'
+  | 'workspace'
+  | 'templates'
+  | 'files'
+  | 'investments'
+  | 'communities'
+  | 'profile'
+  | 'storage';
 
 export interface NavigationRailProps {
   readonly activeView: AppViewMode;
@@ -31,7 +31,7 @@ export interface NavigationRailProps {
   readonly selectedCommunityId: string | null;
   readonly selectedCommunityTitle: string | null;
   readonly identityName: string;
-  readonly syncState: "idle" | "syncing" | "live";
+  readonly syncState: 'idle' | 'syncing' | 'live';
   readonly categories: readonly CategorySummaryView[];
   readonly subjects: readonly SubjectSummaryView[];
   readonly chatSubjectScopes?: ReadonlySet<string> | undefined;
@@ -63,7 +63,7 @@ interface CategoryGroup {
   readonly items: readonly IndexedSubject[];
 }
 
-const ALL_CATEGORIES_FILTER = "__all__";
+const ALL_CATEGORIES_FILTER = '__all__';
 const INITIAL_BROWSE_LIMIT = 6;
 const INITIAL_SINGLE_CATEGORY_LIMIT = 12;
 const INITIAL_SEARCH_LIMIT = 5;
@@ -73,8 +73,8 @@ const AUTO_EXPAND_MAX_CATEGORIES = 4;
 /** Normalizes text for accent- and case-insensitive sidebar subject search. */
 function normalizeSearchText(value: string): string {
   return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
 }
@@ -114,7 +114,7 @@ export function NavigationRail({
   } | null>(null);
   const effectiveWidth = dragWidth ?? width;
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState(ALL_CATEGORIES_FILTER);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
@@ -124,17 +124,17 @@ export function NavigationRail({
   const [searchExpandedOverrides, setSearchExpandedOverrides] = useState<
     Readonly<Record<string, boolean>>
   >({});
-  const [browseVisibleCounts, setBrowseVisibleCounts] = useState<
-    Readonly<Record<string, number>>
-  >({});
-  const [searchVisibleCounts, setSearchVisibleCounts] = useState<
-    Readonly<Record<string, number>>
-  >({});
+  const [browseVisibleCounts, setBrowseVisibleCounts] = useState<Readonly<Record<string, number>>>(
+    {},
+  );
+  const [searchVisibleCounts, setSearchVisibleCounts] = useState<Readonly<Record<string, number>>>(
+    {},
+  );
 
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const normalizedQuery = useMemo(
     () => normalizeSearchText(deferredSearchQuery),
-    [deferredSearchQuery]
+    [deferredSearchQuery],
   );
   const isSearchActive = normalizedQuery.length > 0;
   const isCategoryFiltered = categoryFilter !== ALL_CATEGORIES_FILTER;
@@ -147,8 +147,8 @@ export function NavigationRail({
     }
     const prevCursor = document.body.style.cursor;
     const prevUserSelect = document.body.style.userSelect;
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
 
     let latestWidth = dragStartRef.current?.startWidth ?? width;
 
@@ -160,7 +160,7 @@ export function NavigationRail({
       const maxAllowed = getMaxSidebarWidthForViewport();
       const nextWidth = clampSidebarWidth(
         start.startWidth + (e.clientX - start.startX),
-        maxAllowed
+        maxAllowed,
       );
       latestWidth = nextWidth;
       setDragWidth(nextWidth);
@@ -173,22 +173,22 @@ export function NavigationRail({
       onWidthChange(latestWidth);
     };
 
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", finishResize);
-    window.addEventListener("pointercancel", finishResize);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', finishResize);
+    window.addEventListener('pointercancel', finishResize);
 
     return () => {
       document.body.style.cursor = prevCursor;
       document.body.style.userSelect = prevUserSelect;
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", finishResize);
-      window.removeEventListener("pointercancel", finishResize);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', finishResize);
+      window.removeEventListener('pointercancel', finishResize);
     };
   }, [isResizing, onWidthChange, width]);
 
   // Reset sidebar filters and pagination when switching communities.
   useEffect(() => {
-    setSearchQuery("");
+    setSearchQuery('');
     setCategoryFilter(ALL_CATEGORIES_FILTER);
     setCategoryMenuOpen(false);
     setCategoryExpandedOverrides({});
@@ -212,15 +212,15 @@ export function NavigationRail({
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === 'Escape') {
         setCategoryMenuOpen(false);
       }
     };
-    window.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [categoryMenuOpen]);
 
@@ -242,8 +242,7 @@ export function NavigationRail({
   }, [categories, categoryFilter]);
 
   // Keep the active workspace category expanded when navigating directly to a subject or category.
-  const activeWorkspaceCategoryId =
-    activeView === "workspace" ? selectedCategoryId : null;
+  const activeWorkspaceCategoryId = activeView === 'workspace' ? selectedCategoryId : null;
   useEffect(() => {
     if (!activeWorkspaceCategoryId) {
       return;
@@ -251,7 +250,7 @@ export function NavigationRail({
     setCategoryExpandedOverrides((prev) =>
       prev[activeWorkspaceCategoryId] === true
         ? prev
-        : { ...prev, [activeWorkspaceCategoryId]: true }
+        : { ...prev, [activeWorkspaceCategoryId]: true },
     );
   }, [activeWorkspaceCategoryId, selectedSubjectScope]);
 
@@ -291,7 +290,7 @@ export function NavigationRail({
     return [
       {
         id: GENERAL_CATEGORY_ID,
-        title: "Geral",
+        title: 'Geral',
         items: generalItems,
       },
       ...categories.map((cat) => ({
@@ -313,9 +312,7 @@ export function NavigationRail({
 
     const matched: CategoryGroup[] = [];
     for (const group of scopedGroups) {
-      const matchingItems = group.items.filter((item) =>
-        item.searchText.includes(normalizedQuery)
-      );
+      const matchingItems = group.items.filter((item) => item.searchText.includes(normalizedQuery));
       if (matchingItems.length > 0) {
         matched.push({
           id: group.id,
@@ -329,12 +326,12 @@ export function NavigationRail({
 
   const totalMatchingSubjects = useMemo(
     () => filteredGroups.reduce((sum, group) => sum + group.items.length, 0),
-    [filteredGroups]
+    [filteredGroups],
   );
 
   const firstNonEmptyGroupId = useMemo(
     () => baseGroups.find((g) => g.items.length > 0)?.id ?? GENERAL_CATEGORY_ID,
-    [baseGroups]
+    [baseGroups],
   );
 
   const isGroupExpanded = (group: CategoryGroup): boolean => {
@@ -345,13 +342,12 @@ export function NavigationRail({
     if (override !== undefined) {
       return override;
     }
-    if (activeView === "workspace" && selectedCategoryId === group.id) {
+    if (activeView === 'workspace' && selectedCategoryId === group.id) {
       return true;
     }
     if (baseGroups.length <= AUTO_EXPAND_MAX_CATEGORIES) {
       return (
-        group.items.length > 0 ||
-        (group.id === GENERAL_CATEGORY_ID && indexedSubjects.length === 0)
+        group.items.length > 0 || (group.id === GENERAL_CATEGORY_ID && indexedSubjects.length === 0)
       );
     }
     return group.id === firstNonEmptyGroupId;
@@ -411,55 +407,44 @@ export function NavigationRail({
   }, [baseGroups, categoryFilter, isCategoryFiltered]);
 
   const clearFilters = () => {
-    setSearchQuery("");
+    setSearchQuery('');
     setCategoryFilter(ALL_CATEGORIES_FILTER);
     setCategoryMenuOpen(false);
   };
 
   const syncLabel =
-    syncState === "live"
-      ? "Conectado"
-      : syncState === "syncing"
-        ? "Sincronizando..."
-        : "Offline";
+    syncState === 'live' ? 'Conectado' : syncState === 'syncing' ? 'Sincronizando...' : 'Offline';
 
   return (
     <>
       <div
-        className={
-          collapsed ? "sidebar-backdrop sidebar-backdrop--collapsed" : "sidebar-backdrop"
-        }
+        className={collapsed ? 'sidebar-backdrop sidebar-backdrop--collapsed' : 'sidebar-backdrop'}
         onClick={onToggleCollapse}
         aria-hidden="true"
       />
 
       <div
-        className={collapsed ? "discord-nav discord-nav--collapsed" : "discord-nav"}
+        className={collapsed ? 'discord-nav discord-nav--collapsed' : 'discord-nav'}
         aria-label="Navegação principal"
         aria-hidden={collapsed || undefined}
       >
         {/* Coluna 1: Server Rail (Comunidades estilo Discord) */}
         <nav className="server-rail" aria-label="Comunidades">
           {communities.map((comm) => {
-            const isActive =
-              comm.communityId === selectedCommunityId && !isAddingCommunity;
+            const isActive = comm.communityId === selectedCommunityId && !isAddingCommunity;
             return (
               <div
                 key={comm.communityId}
-                className={
-                  isActive ? "server-item server-item--active" : "server-item"
-                }
+                className={isActive ? 'server-item server-item--active' : 'server-item'}
               >
                 <span className="server-item__pill" aria-hidden="true" />
                 <AppLink
-                  to={{ kind: "feed", communityId: comm.communityId }}
+                  to={{ kind: 'feed', communityId: comm.communityId }}
                   onNavigate={onNavigate}
-                  className={
-                    isActive ? "server-icon server-icon--active" : "server-icon"
-                  }
+                  className={isActive ? 'server-icon server-icon--active' : 'server-icon'}
                   title={comm.title}
                   aria-label={`Comunidade ${comm.title}`}
-                  aria-current={isActive ? "true" : undefined}
+                  aria-current={isActive ? 'true' : undefined}
                 >
                   {getInitials(comm.title)}
                 </AppLink>
@@ -467,27 +452,21 @@ export function NavigationRail({
             );
           })}
 
-          {communities.length > 0 && (
-            <div className="server-rail__divider" aria-hidden="true" />
-          )}
+          {communities.length > 0 && <div className="server-rail__divider" aria-hidden="true" />}
 
-          <div
-            className={
-              isAddingCommunity ? "server-item server-item--active" : "server-item"
-            }
-          >
+          <div className={isAddingCommunity ? 'server-item server-item--active' : 'server-item'}>
             <span className="server-item__pill" aria-hidden="true" />
             <AppLink
-              to={{ kind: "add-community" }}
+              to={{ kind: 'add-community' }}
               onNavigate={onNavigate}
               className={
                 isAddingCommunity
-                  ? "server-icon server-icon--action server-icon--active"
-                  : "server-icon server-icon--action"
+                  ? 'server-icon server-icon--action server-icon--active'
+                  : 'server-icon server-icon--action'
               }
               title="Criar ou entrar em comunidade"
               aria-label="Criar ou entrar em comunidade"
-              aria-current={isAddingCommunity ? "page" : undefined}
+              aria-current={isAddingCommunity ? 'page' : undefined}
             >
               <MaterialIcon name="add" />
             </AppLink>
@@ -496,11 +475,7 @@ export function NavigationRail({
 
         {/* Coluna 2: Sidebar de Assuntos da Comunidade Ativa */}
         <aside
-          className={
-            isResizing
-              ? "channel-sidebar channel-sidebar--resizing"
-              : "channel-sidebar"
-          }
+          className={isResizing ? 'channel-sidebar channel-sidebar--resizing' : 'channel-sidebar'}
           style={{ width: `${effectiveWidth}px` }}
           aria-label="Assuntos da comunidade"
         >
@@ -508,13 +483,13 @@ export function NavigationRail({
           <div className="sidebar-header">
             {hasCommunity && selectedCommunityId ? (
               <AppLink
-                to={{ kind: "community-settings", communityId: selectedCommunityId }}
+                to={{ kind: 'community-settings', communityId: selectedCommunityId }}
                 onNavigate={onNavigate}
                 className="sidebar-community-btn"
                 title="Regras, membros e sincronização da comunidade"
               >
                 <span className="sidebar-community-title">
-                  {selectedCommunityTitle ?? "Sintetize"}
+                  {selectedCommunityTitle ?? 'Sintetize'}
                 </span>
               </AppLink>
             ) : (
@@ -525,7 +500,7 @@ export function NavigationRail({
                 title="Selecione ou adicione uma comunidade"
               >
                 <span className="sidebar-community-title">
-                  {selectedCommunityTitle ?? "Sintetize"}
+                  {selectedCommunityTitle ?? 'Sintetize'}
                 </span>
               </button>
             )}
@@ -548,19 +523,16 @@ export function NavigationRail({
               {/* Navegação principal fixa acima da árvore rolável */}
               <div className="sidebar-primary-nav" aria-label="Seções da comunidade">
                 <AppLink
-                  to={{ kind: "feed", communityId: selectedCommunityId }}
+                  to={{ kind: 'feed', communityId: selectedCommunityId }}
                   onNavigate={onNavigate}
                   className={
-                    activeView === "feed"
-                      ? "sidebar-feed-btn sidebar-feed-btn--active"
-                      : "sidebar-feed-btn"
+                    activeView === 'feed'
+                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
+                      : 'sidebar-feed-btn'
                   }
-                  aria-current={activeView === "feed" ? "page" : undefined}
+                  aria-current={activeView === 'feed' ? 'page' : undefined}
                 >
-                  <MaterialIcon
-                    name="dynamic_feed"
-                    filled={activeView === "feed"}
-                  />
+                  <MaterialIcon name="dynamic_feed" filled={activeView === 'feed'} />
                   <span className="tree-channel__title">Home</span>
                   {pendingSupportCount > 0 && (
                     <span
@@ -574,82 +546,76 @@ export function NavigationRail({
 
                 <AppLink
                   to={{
-                    kind: "graph",
+                    kind: 'graph',
                     communityId: selectedCommunityId,
                     categoryId: null,
                     subjectScope: null,
                   }}
                   onNavigate={onNavigate}
                   className={
-                    activeView === "graph"
-                      ? "sidebar-feed-btn sidebar-feed-btn--active"
-                      : "sidebar-feed-btn"
+                    activeView === 'graph'
+                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
+                      : 'sidebar-feed-btn'
                   }
-                  aria-current={activeView === "graph" ? "page" : undefined}
+                  aria-current={activeView === 'graph' ? 'page' : undefined}
                 >
-                  <MaterialIcon name="hub" filled={activeView === "graph"} />
+                  <MaterialIcon name="hub" filled={activeView === 'graph'} />
                   <span className="tree-channel__title">Grafo</span>
                 </AppLink>
 
                 <AppLink
                   to={{
-                    kind: "templates",
+                    kind: 'templates',
                     communityId: selectedCommunityId,
                     categoryId: null,
                     templateId: null,
                   }}
                   onNavigate={onNavigate}
                   className={
-                    activeView === "templates"
-                      ? "sidebar-feed-btn sidebar-feed-btn--active"
-                      : "sidebar-feed-btn"
+                    activeView === 'templates'
+                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
+                      : 'sidebar-feed-btn'
                   }
-                  aria-current={activeView === "templates" ? "page" : undefined}
+                  aria-current={activeView === 'templates' ? 'page' : undefined}
                 >
-                  <MaterialIcon
-                    name="edit_note"
-                    filled={activeView === "templates"}
-                  />
+                  <MaterialIcon name="edit_note" filled={activeView === 'templates'} />
                   <span className="tree-channel__title">Modelos</span>
                 </AppLink>
 
                 <AppLink
                   to={{
-                    kind: "files",
+                    kind: 'files',
                     communityId: selectedCommunityId,
                   }}
                   onNavigate={onNavigate}
                   className={
-                    activeView === "files"
-                      ? "sidebar-feed-btn sidebar-feed-btn--active"
-                      : "sidebar-feed-btn"
+                    activeView === 'files'
+                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
+                      : 'sidebar-feed-btn'
                   }
-                  aria-current={activeView === "files" ? "page" : undefined}
+                  aria-current={activeView === 'files' ? 'page' : undefined}
                 >
-                  <MaterialIcon
-                    name="folder_open"
-                    filled={activeView === "files"}
-                  />
+                  <MaterialIcon name="folder_open" filled={activeView === 'files'} />
                   <span className="tree-channel__title">Arquivos</span>
                 </AppLink>
 
-                {(invtEnabled || activeView === "investments") && (
+                {(invtEnabled || activeView === 'investments') && (
                   <AppLink
                     to={{
-                      kind: "investments",
+                      kind: 'investments',
                       communityId: selectedCommunityId,
                     }}
                     onNavigate={onNavigate}
                     className={
-                      activeView === "investments"
-                        ? "sidebar-feed-btn sidebar-feed-btn--active"
-                        : "sidebar-feed-btn"
+                      activeView === 'investments'
+                        ? 'sidebar-feed-btn sidebar-feed-btn--active'
+                        : 'sidebar-feed-btn'
                     }
-                    aria-current={activeView === "investments" ? "page" : undefined}
+                    aria-current={activeView === 'investments' ? 'page' : undefined}
                   >
                     <MaterialIcon
                       name="account_balance_wallet"
-                      filled={activeView === "investments"}
+                      filled={activeView === 'investments'}
                     />
                     <span className="tree-channel__title">Investimentos</span>
                     {pendingInvestmentCount > 0 && (
@@ -664,23 +630,21 @@ export function NavigationRail({
                 )}
 
                 <AppLink
-                  to={{ kind: "community-settings", communityId: selectedCommunityId }}
+                  to={{ kind: 'community-settings', communityId: selectedCommunityId }}
                   onNavigate={onNavigate}
                   className={
-                    activeView === "communities" && !isAddingCommunity
-                      ? "sidebar-feed-btn sidebar-feed-btn--active"
-                      : "sidebar-feed-btn"
+                    activeView === 'communities' && !isAddingCommunity
+                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
+                      : 'sidebar-feed-btn'
                   }
                   title="Regras, membros e sincronização da comunidade"
                   aria-current={
-                    activeView === "communities" && !isAddingCommunity
-                      ? "page"
-                      : undefined
+                    activeView === 'communities' && !isAddingCommunity ? 'page' : undefined
                   }
                 >
                   <MaterialIcon
                     name="gavel"
-                    filled={activeView === "communities" && !isAddingCommunity}
+                    filled={activeView === 'communities' && !isAddingCommunity}
                   />
                   <span className="tree-channel__title">Governança</span>
                 </AppLink>
@@ -711,15 +675,15 @@ export function NavigationRail({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Escape" && searchQuery) {
+                        if (e.key === 'Escape' && searchQuery) {
                           e.stopPropagation();
-                          setSearchQuery("");
+                          setSearchQuery('');
                         }
                       }}
                       placeholder={
                         activeCategoryTitle
                           ? `Buscar em ${activeCategoryTitle}...`
-                          : "Buscar assuntos..."
+                          : 'Buscar assuntos...'
                       }
                       aria-label="Pesquisar assuntos"
                     />
@@ -727,7 +691,7 @@ export function NavigationRail({
                       <button
                         type="button"
                         className="icon-btn icon-btn--xs sidebar-search__action"
-                        onClick={() => setSearchQuery("")}
+                        onClick={() => setSearchQuery('')}
                         title="Limpar pesquisa"
                         aria-label="Limpar pesquisa"
                       >
@@ -739,8 +703,8 @@ export function NavigationRail({
                         type="button"
                         className={
                           isCategoryFiltered || categoryMenuOpen
-                            ? "icon-btn icon-btn--xs sidebar-search__action sidebar-search__filter--active"
-                            : "icon-btn icon-btn--xs sidebar-search__action"
+                            ? 'icon-btn icon-btn--xs sidebar-search__action sidebar-search__filter--active'
+                            : 'icon-btn icon-btn--xs sidebar-search__action'
                         }
                         onClick={() => setCategoryMenuOpen((prev) => !prev)}
                         aria-haspopup="listbox"
@@ -748,7 +712,7 @@ export function NavigationRail({
                         title={
                           activeCategoryTitle
                             ? `Categoria: ${activeCategoryTitle}`
-                            : "Filtrar por categoria"
+                            : 'Filtrar por categoria'
                         }
                         aria-label="Filtrar por categoria"
                       >
@@ -769,17 +733,15 @@ export function NavigationRail({
                         aria-selected={!isCategoryFiltered}
                         className={
                           !isCategoryFiltered
-                            ? "sidebar-filter-menu__item sidebar-filter-menu__item--active"
-                            : "sidebar-filter-menu__item"
+                            ? 'sidebar-filter-menu__item sidebar-filter-menu__item--active'
+                            : 'sidebar-filter-menu__item'
                         }
                         onClick={() => {
                           setCategoryFilter(ALL_CATEGORIES_FILTER);
                           setCategoryMenuOpen(false);
                         }}
                       >
-                        <span className="sidebar-filter-menu__label">
-                          Todas as categorias
-                        </span>
+                        <span className="sidebar-filter-menu__label">Todas as categorias</span>
                       </button>
 
                       {baseGroups.map((group) => {
@@ -792,17 +754,15 @@ export function NavigationRail({
                             aria-selected={isSelected}
                             className={
                               isSelected
-                                ? "sidebar-filter-menu__item sidebar-filter-menu__item--active"
-                                : "sidebar-filter-menu__item"
+                                ? 'sidebar-filter-menu__item sidebar-filter-menu__item--active'
+                                : 'sidebar-filter-menu__item'
                             }
                             onClick={() => {
                               setCategoryFilter(group.id);
                               setCategoryMenuOpen(false);
                             }}
                           >
-                            <span className="sidebar-filter-menu__label">
-                              {group.title}
-                            </span>
+                            <span className="sidebar-filter-menu__label">{group.title}</span>
                             <span className="sidebar-filter-menu__count gov-tabular">
                               {group.items.length}
                             </span>
@@ -821,7 +781,7 @@ export function NavigationRail({
                           ? `${activeCategoryTitle} · ${totalMatchingSubjects}`
                           : activeCategoryTitle
                         : `${totalMatchingSubjects} ${
-                            totalMatchingSubjects === 1 ? "resultado" : "resultados"
+                            totalMatchingSubjects === 1 ? 'resultado' : 'resultados'
                           }`}
                     </span>
                     <button
@@ -856,14 +816,11 @@ export function NavigationRail({
                     {filteredGroups.map((group) => {
                       const expanded = isGroupExpanded(group);
                       const isCatActive =
-                        activeView === "workspace" &&
-                        selectedCategoryId === group.id;
+                        activeView === 'workspace' && selectedCategoryId === group.id;
                       const containsSelectedSubject =
-                        activeView === "workspace" &&
+                        activeView === 'workspace' &&
                         selectedSubjectScope !== null &&
-                        group.items.some(
-                          (item) => item.subject.scope === selectedSubjectScope
-                        );
+                        group.items.some((item) => item.subject.scope === selectedSubjectScope);
 
                       const defaultInitialLimit = isSearchActive
                         ? INITIAL_SEARCH_LIMIT
@@ -876,19 +833,14 @@ export function NavigationRail({
                       const baseLimit = storedLimit ?? defaultInitialLimit;
                       const activeIndex = selectedSubjectScope
                         ? group.items.findIndex(
-                            (item) => item.subject.scope === selectedSubjectScope
+                            (item) => item.subject.scope === selectedSubjectScope,
                           )
                         : -1;
                       const effectiveLimit =
-                        activeIndex >= 0
-                          ? Math.max(baseLimit, activeIndex + 1)
-                          : baseLimit;
+                        activeIndex >= 0 ? Math.max(baseLimit, activeIndex + 1) : baseLimit;
 
                       const visibleItems = group.items.slice(0, effectiveLimit);
-                      const remainingCount = Math.max(
-                        0,
-                        group.items.length - visibleItems.length
-                      );
+                      const remainingCount = Math.max(0, group.items.length - visibleItems.length);
                       const canShowLess =
                         storedLimit !== undefined &&
                         storedLimit > defaultInitialLimit &&
@@ -902,31 +854,27 @@ export function NavigationRail({
                               type="button"
                               className={
                                 isCatActive || containsSelectedSubject
-                                  ? "tree-category-toggle tree-category-toggle--active"
-                                  : "tree-category-toggle"
+                                  ? 'tree-category-toggle tree-category-toggle--active'
+                                  : 'tree-category-toggle'
                               }
                               onClick={() => toggleCategoryExpand(group)}
                               aria-expanded={expanded}
                               aria-controls={panelId}
                               title={
-                                expanded
-                                  ? `Recolher ${group.title}`
-                                  : `Expandir ${group.title}`
+                                expanded ? `Recolher ${group.title}` : `Expandir ${group.title}`
                               }
                             >
                               <span
                                 className={
                                   expanded
-                                    ? "tree-category-toggle__chevron tree-category-toggle__chevron--expanded"
-                                    : "tree-category-toggle__chevron"
+                                    ? 'tree-category-toggle__chevron tree-category-toggle__chevron--expanded'
+                                    : 'tree-category-toggle__chevron'
                                 }
                                 aria-hidden="true"
                               >
                                 <MaterialIcon name="chevron_right" />
                               </span>
-                              <span className="tree-category-name">
-                                {group.title}
-                              </span>
+                              <span className="tree-category-name">{group.title}</span>
                               <span className="tree-category-count gov-tabular">
                                 {group.items.length}
                               </span>
@@ -934,7 +882,7 @@ export function NavigationRail({
 
                             <AppLink
                               to={{
-                                kind: "workspace",
+                                kind: 'workspace',
                                 communityId: selectedCommunityId,
                                 categoryId: group.id,
                                 subjectScope: null,
@@ -955,7 +903,7 @@ export function NavigationRail({
                               {group.items.length === 0 ? (
                                 <AppLink
                                   to={{
-                                    kind: "workspace",
+                                    kind: 'workspace',
                                     communityId: selectedCommunityId,
                                     categoryId: group.id,
                                     subjectScope: null,
@@ -972,15 +920,14 @@ export function NavigationRail({
                                 <>
                                   {visibleItems.map(({ subject: subj }) => {
                                     const isSelected =
-                                      activeView === "workspace" &&
+                                      activeView === 'workspace' &&
                                       selectedSubjectScope === subj.scope;
-                                    const hasChat =
-                                      chatSubjectScopes?.has(subj.scope) ?? false;
+                                    const hasChat = chatSubjectScopes?.has(subj.scope) ?? false;
                                     return (
                                       <AppLink
                                         key={subj.docIdHex}
                                         to={{
-                                          kind: "workspace",
+                                          kind: 'workspace',
                                           communityId: selectedCommunityId,
                                           categoryId: group.id,
                                           subjectScope: subj.scope,
@@ -990,17 +937,13 @@ export function NavigationRail({
                                         onNavigate={onNavigate}
                                         className={
                                           isSelected
-                                            ? "tree-channel tree-channel--active"
-                                            : "tree-channel"
+                                            ? 'tree-channel tree-channel--active'
+                                            : 'tree-channel'
                                         }
                                         title={subj.title}
-                                        aria-current={
-                                          isSelected ? "page" : undefined
-                                        }
+                                        aria-current={isSelected ? 'page' : undefined}
                                       >
-                                        <span className="tree-channel__title">
-                                          {subj.title}
-                                        </span>
+                                        <span className="tree-channel__title">{subj.title}</span>
                                         {hasChat && (
                                           <span
                                             className="tree-channel__chat"
@@ -1024,10 +967,7 @@ export function NavigationRail({
                                           type="button"
                                           className="tree-more-btn"
                                           onClick={() =>
-                                            handleLoadMore(
-                                              group.id,
-                                              visibleItems.length
-                                            )
+                                            handleLoadMore(group.id, visibleItems.length)
                                           }
                                           aria-label={`Ver mais assuntos em ${group.title}`}
                                         >
@@ -1039,16 +979,12 @@ export function NavigationRail({
                                         <button
                                           type="button"
                                           className="tree-more-btn tree-more-btn--compact"
-                                          onClick={() =>
-                                            handleShowLess(group.id)
-                                          }
+                                          onClick={() => handleShowLess(group.id)}
                                           title="Mostrar menos"
                                           aria-label={`Mostrar menos assuntos em ${group.title}`}
                                         >
                                           <MaterialIcon name="expand_less" />
-                                          {remainingCount === 0 && (
-                                            <span>Ver menos</span>
-                                          )}
+                                          {remainingCount === 0 && <span>Ver menos</span>}
                                         </button>
                                       )}
                                     </div>
@@ -1068,8 +1004,8 @@ export function NavigationRail({
             <div className="sidebar-tree">
               <div className="sidebar-empty-hint">
                 <p className="md-body-medium">
-                  Clique em <strong>+</strong> na barra à esquerda para criar uma
-                  comunidade ou entrar por convite.
+                  Clique em <strong>+</strong> na barra à esquerda para criar uma comunidade ou
+                  entrar por convite.
                 </p>
               </div>
             </div>
@@ -1078,42 +1014,33 @@ export function NavigationRail({
           {/* Rodapé estilo Discord User Panel */}
           <div className="sidebar-footer">
             <AppLink
-              to={{ kind: "profile" }}
+              to={{ kind: 'profile' }}
               onNavigate={onNavigate}
               className={
-                activeView === "profile"
-                  ? "sidebar-user sidebar-user--active"
-                  : "sidebar-user"
+                activeView === 'profile' ? 'sidebar-user sidebar-user--active' : 'sidebar-user'
               }
               title="Meu perfil e histórico de apoios"
-              aria-current={activeView === "profile" ? "page" : undefined}
+              aria-current={activeView === 'profile' ? 'page' : undefined}
             >
-              <span className="sidebar-user__avatar">
-                {getInitials(identityName, "EU")}
-              </span>
+              <span className="sidebar-user__avatar">{getInitials(identityName, 'EU')}</span>
               <span className="sidebar-user__info">
                 <span className="sidebar-user__name">{identityName}</span>
                 <span className="sidebar-user__status">
-                  <span
-                    className={`sync-dot sync-dot--${syncState}`}
-                    aria-hidden="true"
-                  />
+                  <span className={`sync-dot sync-dot--${syncState}`} aria-hidden="true" />
                   <span>{syncLabel}</span>
                 </span>
               </span>
             </AppLink>
 
             <AppLink
-              to={{ kind: "storage" }}
+              to={{ kind: 'storage' }}
               onNavigate={onNavigate}
-              className={
-                activeView === "storage" ? "icon-btn icon-btn--active" : "icon-btn"
-              }
+              className={activeView === 'storage' ? 'icon-btn icon-btn--active' : 'icon-btn'}
               title="Dados locais deste nó (IndexedDB)"
               aria-label="Dados locais deste nó (IndexedDB)"
-              aria-current={activeView === "storage" ? "page" : undefined}
+              aria-current={activeView === 'storage' ? 'page' : undefined}
             >
-              <MaterialIcon name="dataset" filled={activeView === "storage"} />
+              <MaterialIcon name="dataset" filled={activeView === 'storage'} />
             </AppLink>
 
             <button
@@ -1136,11 +1063,7 @@ export function NavigationRail({
             aria-valuemax={MAX_SIDEBAR_WIDTH}
             aria-valuenow={effectiveWidth}
             tabIndex={0}
-            className={
-              isResizing
-                ? "sidebar-resizer sidebar-resizer--active"
-                : "sidebar-resizer"
-            }
+            className={isResizing ? 'sidebar-resizer sidebar-resizer--active' : 'sidebar-resizer'}
             title="Arraste para redimensionar (duplo clique para restaurar)"
             onPointerDown={(e) => {
               if (e.button !== 0) {
@@ -1158,16 +1081,16 @@ export function NavigationRail({
             onKeyDown={(e) => {
               const step = e.shiftKey ? 32 : 12;
               const maxAllowed = getMaxSidebarWidthForViewport();
-              if (e.key === "ArrowRight") {
+              if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 onWidthChange(clampSidebarWidth(effectiveWidth + step, maxAllowed));
-              } else if (e.key === "ArrowLeft") {
+              } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
                 onWidthChange(clampSidebarWidth(effectiveWidth - step, maxAllowed));
-              } else if (e.key === "Home") {
+              } else if (e.key === 'Home') {
                 e.preventDefault();
                 onWidthChange(MIN_SIDEBAR_WIDTH);
-              } else if (e.key === "End") {
+              } else if (e.key === 'End') {
                 e.preventDefault();
                 onWidthChange(maxAllowed);
               }

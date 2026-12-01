@@ -1,6 +1,6 @@
-import { bytesToHex } from "@noble/hashes/utils";
-import { DocType, InvestmentOperation, InvestmentPickAction, readDeadlineBlock, readInvtInvestorPubBlock, readInvtOperationBlock, readInvtPickActionBlock, readInvtUnitsBlock, readPickTargetBlock, readUtf8Block, Tag, } from "@sintetizing/wire";
-import { compareChronological, computeQuorumRequired, extractProposalFields, getActiveMembersSetAt, getConfigEntryActiveAt, isNewerSeqOrTime, MAX_CLOCK_SKEW_MS, } from "./projection-helpers.js";
+import { bytesToHex } from '@noble/hashes/utils';
+import { DocType, InvestmentOperation, InvestmentPickAction, readDeadlineBlock, readInvtInvestorPubBlock, readInvtOperationBlock, readInvtPickActionBlock, readInvtUnitsBlock, readPickTargetBlock, readUtf8Block, Tag, } from '@sintetizing/wire';
+import { compareChronological, computeQuorumRequired, extractProposalFields, getActiveMembersSetAt, getConfigEntryActiveAt, isNewerSeqOrTime, MAX_CLOCK_SKEW_MS, } from './projection-helpers.js';
 function resolveChainRoot(docIdHex, byId) {
     let current = byId.get(docIdHex);
     const visited = new Set([docIdHex]);
@@ -82,8 +82,8 @@ export function collectInvestmentPickRecords(communityId, verified, membersMap, 
         }
         const actionBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_PICK_ACTION);
         const action = actionBlock && readInvtPickActionBlock(actionBlock) === InvestmentPickAction.WITHDRAW
-            ? "WITHDRAW"
-            : "SUPPORT";
+            ? 'WITHDRAW'
+            : 'SUPPORT';
         const authorNameBlock = env.doc.blocks.find((b) => b.tag === Tag.AUTHOR_NAME);
         records.push({
             docIdHex: env.docIdHex,
@@ -112,7 +112,7 @@ export function projectInvestmentLedger(params) {
     const latestEntry = getConfigEntryActiveAt(timeline, nowMs);
     const enabledNow = latestEntry?.draft.invtEnabled ?? false;
     const effectiveQuorumNow = latestEntry
-        ? latestEntry.draft.invtQuorumPct ?? latestEntry.draft.quorumPct
+        ? (latestEntry.draft.invtQuorumPct ?? latestEntry.draft.quorumPct)
         : 51;
     if (timeline.length === 0) {
         return {
@@ -179,11 +179,11 @@ export function projectInvestmentLedger(params) {
                 continue;
             }
         }
-        const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : "";
+        const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : '';
         const deadlineUnixSeconds = deadlineBlock ? readDeadlineBlock(deadlineBlock) : null;
         const deadlineMs = deadlineUnixSeconds !== null ? deadlineUnixSeconds * 1000 : null;
         const opVal = readInvtOperationBlock(opBlock);
-        const operation = opVal === InvestmentOperation.REDEMPTION ? "REDEMPTION" : "CONTRIBUTION";
+        const operation = opVal === InvestmentOperation.REDEMPTION ? 'REDEMPTION' : 'CONTRIBUTION';
         const units = readInvtUnitsBlock(unitsBlock);
         const parsed = {
             docIdHex: env.docIdHex,
@@ -191,13 +191,13 @@ export function projectInvestmentLedger(params) {
             scope: env.scope,
             operation,
             units,
-            title: titleBlock ? readUtf8Block(titleBlock) : "Registro de Investimento",
+            title: titleBlock ? readUtf8Block(titleBlock) : 'Registro de Investimento',
             body: rawBody,
             fields: extractProposalFields(env.doc, rawBody),
             authorPubHex: env.authorPubHex,
             authorName: authorNameBlock
                 ? readUtf8Block(authorNameBlock)
-                : membersMap.get(env.authorPubHex)?.displayName ?? null,
+                : (membersMap.get(env.authorPubHex)?.displayName ?? null),
             investorPubHex,
             timestampMs: env.timestampMs,
             deadlineUnixSeconds,
@@ -280,7 +280,7 @@ export function projectInvestmentLedger(params) {
                 const supporters = [];
                 for (const pubHex of activeAtPick) {
                     const latest = runningPicks.get(pubHex);
-                    if (latest && latest.action === "SUPPORT" && latest.targetHex === version.docIdHex) {
+                    if (latest && latest.action === 'SUPPORT' && latest.targetHex === version.docIdHex) {
                         supporters.push(pubHex);
                     }
                 }
@@ -308,7 +308,7 @@ export function projectInvestmentLedger(params) {
         // Fallback no instante nowMs se a redução de membros ativos completou quórum em janela aberta
         const cmntAtNow = getConfigEntryActiveAt(timeline, nowMs);
         const quorumAtNow = cmntAtNow
-            ? cmntAtNow.draft.invtQuorumPct ?? cmntAtNow.draft.quorumPct
+            ? (cmntAtNow.draft.invtQuorumPct ?? cmntAtNow.draft.quorumPct)
             : 51;
         const activeAtNow = cmntAtNow
             ? getActiveMembersSetAt(membersMap, cmntAtNow.draft.inactivityDays, nowMs)
@@ -323,7 +323,7 @@ export function projectInvestmentLedger(params) {
                 const supporters = [];
                 for (const pubHex of activeAtNow) {
                     const latest = runningPicks.get(pubHex);
-                    if (latest && latest.action === "SUPPORT" && latest.targetHex === version.docIdHex) {
+                    if (latest && latest.action === 'SUPPORT' && latest.targetHex === version.docIdHex) {
                         supporters.push(pubHex);
                     }
                 }
@@ -350,14 +350,14 @@ export function projectInvestmentLedger(params) {
                     ? configVersionById.get(winnerCmntEntry.draft.docIdHex)
                     : undefined;
                 const effectivePct = winnerCmntEntry
-                    ? winnerCmntEntry.draft.invtQuorumPct ?? winnerCmntEntry.draft.quorumPct
+                    ? (winnerCmntEntry.draft.invtQuorumPct ?? winnerCmntEntry.draft.quorumPct)
                     : quorumAtNow;
                 const approvedState = {
                     parsed: version,
                     chainRootDocIdHex: rootId,
                     quorumPct: effectivePct,
                     requiredVotes: winnerRequiredVotes,
-                    status: "APPROVED",
+                    status: 'APPROVED',
                     supersededByDocIdHex: null,
                     pickCount: winnerSupporters.length,
                     supporterPubs: winnerSupporters,
@@ -378,7 +378,7 @@ export function projectInvestmentLedger(params) {
             const evalMs = isExpired ? version.deadlineMs : nowMs;
             const cmntAtEval = getConfigEntryActiveAt(timeline, evalMs);
             const quorumPct = cmntAtEval
-                ? cmntAtEval.draft.invtQuorumPct ?? cmntAtEval.draft.quorumPct
+                ? (cmntAtEval.draft.invtQuorumPct ?? cmntAtEval.draft.quorumPct)
                 : quorumAtNow;
             const activeAtEval = cmntAtEval
                 ? getActiveMembersSetAt(membersMap, cmntAtEval.draft.inactivityDays, evalMs)
@@ -389,7 +389,7 @@ export function projectInvestmentLedger(params) {
                 const latest = runningPicks.get(pubHex);
                 if (latest &&
                     latest.timestampMs <= evalMs &&
-                    latest.action === "SUPPORT" &&
+                    latest.action === 'SUPPORT' &&
                     latest.targetHex === version.docIdHex) {
                     supporterPubs.push(pubHex);
                 }
@@ -397,11 +397,11 @@ export function projectInvestmentLedger(params) {
             let status;
             let supersededByDocIdHex = null;
             if (winner) {
-                status = "SUPERSEDED";
+                status = 'SUPERSEDED';
                 supersededByDocIdHex = winner.docIdHex;
             }
             else if (isExpired) {
-                status = "EXPIRED";
+                status = 'EXPIRED';
             }
             else if (supporterPubs.length === 0) {
                 const newerForks = sortedVersions
@@ -409,15 +409,15 @@ export function projectInvestmentLedger(params) {
                     other.authorPubHex === version.authorPubHex)
                     .sort((a, b) => b.timestampMs - a.timestampMs || b.docIdHex.localeCompare(a.docIdHex));
                 if (newerForks.length > 0) {
-                    status = "SUPERSEDED";
+                    status = 'SUPERSEDED';
                     supersededByDocIdHex = newerForks[0].docIdHex;
                 }
                 else {
-                    status = "PENDING";
+                    status = 'PENDING';
                 }
             }
             else {
-                status = "PENDING";
+                status = 'PENDING';
             }
             allViews.push({
                 parsed: version,
@@ -446,8 +446,8 @@ export function projectInvestmentLedger(params) {
         if (tA !== tB) {
             return tA - tB;
         }
-        const opA = a.parsed.operation === "CONTRIBUTION" ? 1 : 2;
-        const opB = b.parsed.operation === "CONTRIBUTION" ? 1 : 2;
+        const opA = a.parsed.operation === 'CONTRIBUTION' ? 1 : 2;
+        const opB = b.parsed.operation === 'CONTRIBUTION' ? 1 : 2;
         if (opA !== opB) {
             return opA - opB;
         }
@@ -478,7 +478,7 @@ export function projectInvestmentLedger(params) {
         const unitsBig = BigInt(item.parsed.units);
         const stats = getOrCreateStats(item.parsed.investorPubHex);
         const approvedAt = item.approvedAtMs ?? item.parsed.timestampMs;
-        if (item.parsed.operation === "CONTRIBUTION") {
+        if (item.parsed.operation === 'CONTRIBUTION') {
             stats.contributedUnits += unitsBig;
             stats.netUnits += unitsBig;
             stats.approvedCount += 1;
@@ -489,7 +489,7 @@ export function projectInvestmentLedger(params) {
             timelinePoints.push({
                 docIdHex: item.parsed.docIdHex,
                 title: item.parsed.title,
-                operation: "CONTRIBUTION",
+                operation: 'CONTRIBUTION',
                 units: item.parsed.units,
                 investorPubHex: item.parsed.investorPubHex,
                 approvedAtMs: approvedAt,
@@ -498,9 +498,8 @@ export function projectInvestmentLedger(params) {
         }
         else {
             if (stats.netUnits < unitsBig) {
-                item.status = "INVALID_REDEMPTION";
-                item.invalidReason =
-                    `Resgate de ${item.parsed.units} unidade(s) excede o saldo líquido de ${stats.netUnits.toString()} unidade(s) na data da aprovação.`;
+                item.status = 'INVALID_REDEMPTION';
+                item.invalidReason = `Resgate de ${item.parsed.units} unidade(s) excede o saldo líquido de ${stats.netUnits.toString()} unidade(s) na data da aprovação.`;
                 continue;
             }
             stats.redeemedUnits += unitsBig;
@@ -513,7 +512,7 @@ export function projectInvestmentLedger(params) {
             timelinePoints.push({
                 docIdHex: item.parsed.docIdHex,
                 title: item.parsed.title,
-                operation: "REDEMPTION",
+                operation: 'REDEMPTION',
                 units: item.parsed.units,
                 investorPubHex: item.parsed.investorPubHex,
                 approvedAtMs: approvedAt,
@@ -528,23 +527,21 @@ export function projectInvestmentLedger(params) {
     const shares = Array.from(investorStats.entries())
         .map(([investorPubHex, s]) => {
         const member = membersMap.get(investorPubHex);
-        let memberStatus = "EXTERNAL";
+        let memberStatus = 'EXTERNAL';
         if (member) {
             if (member.leftAtMs !== null) {
-                memberStatus = "LEFT";
+                memberStatus = 'LEFT';
             }
             else if (latestEntry &&
                 member.lastActivityMs > 0 &&
                 nowMs - member.lastActivityMs > latestEntry.draft.inactivityDays * 86_400_000) {
-                memberStatus = "INACTIVE";
+                memberStatus = 'INACTIVE';
             }
             else {
-                memberStatus = "ACTIVE";
+                memberStatus = 'ACTIVE';
             }
         }
-        const sharePct = totalNet > 0n && s.netUnits > 0n
-            ? (Number(s.netUnits) / Number(totalNet)) * 100
-            : 0;
+        const sharePct = totalNet > 0n && s.netUnits > 0n ? (Number(s.netUnits) / Number(totalNet)) * 100 : 0;
         return {
             investorPubHex,
             displayName: member?.displayName ?? null,
@@ -593,7 +590,7 @@ export function projectInvestmentLedger(params) {
         invalidReason: item.invalidReason,
     }))
         .sort((a, b) => b.timestampMs - a.timestampMs || b.docIdHex.localeCompare(a.docIdHex));
-    const pendingCount = investments.filter((i) => i.status === "PENDING").length;
+    const pendingCount = investments.filter((i) => i.status === 'PENDING').length;
     return {
         ledger: {
             enabled: enabledNow,

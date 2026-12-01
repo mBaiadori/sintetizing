@@ -2,11 +2,11 @@ import type {
   CommunityProjection,
   InvestmentLedgerView,
   InvestmentView,
-} from "@sintetizing/domain";
-import { FormEvent, useMemo, useState } from "react";
-import type { CreateInvestmentInput } from "../hooks/useExplorer.js";
-import { formatDateMs, getInitials, shortHex } from "../utils/format.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+} from '@sintetizing/domain';
+import { FormEvent, useMemo, useState } from 'react';
+import type { CreateInvestmentInput } from '../hooks/useExplorer.js';
+import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
 export interface InvestmentsViewProps {
   readonly myPubHex: string;
@@ -42,21 +42,21 @@ function formatSharePct(sharePct: number, shareBps: number): string {
   return `${sharePct.toFixed(2)}%`;
 }
 
-function statusChip(status: InvestmentView["status"]): {
+function statusChip(status: InvestmentView['status']): {
   readonly className: string;
   readonly label: string;
 } {
   switch (status) {
-    case "APPROVED":
-      return { className: "chip chip--memb", label: "Oficializado" };
-    case "PENDING":
-      return { className: "chip chip--stze", label: "Em apoio" };
-    case "EXPIRED":
-      return { className: "chip chip--left", label: "Expirado" };
-    case "INVALID_REDEMPTION":
-      return { className: "chip chip--left", label: "Resgate inválido" };
-    case "SUPERSEDED":
-      return { className: "chip", label: "Substituído" };
+    case 'APPROVED':
+      return { className: 'chip chip--memb', label: 'Oficializado' };
+    case 'PENDING':
+      return { className: 'chip chip--stze', label: 'Em apoio' };
+    case 'EXPIRED':
+      return { className: 'chip chip--left', label: 'Expirado' };
+    case 'INVALID_REDEMPTION':
+      return { className: 'chip chip--left', label: 'Resgate inválido' };
+    case 'SUPERSEDED':
+      return { className: 'chip', label: 'Substituído' };
   }
 }
 
@@ -76,12 +76,12 @@ export function InvestmentsView({
   const members = projection?.members ?? [];
 
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [operation, setOperation] = useState<"CONTRIBUTION" | "REDEMPTION">("CONTRIBUTION");
-  const [title, setTitle] = useState("");
-  const [unitsInput, setUnitsInput] = useState("10");
+  const [operation, setOperation] = useState<'CONTRIBUTION' | 'REDEMPTION'>('CONTRIBUTION');
+  const [title, setTitle] = useState('');
+  const [unitsInput, setUnitsInput] = useState('10');
   const [investorPubHex, setInvestorPubHex] = useState(myPubHex);
-  const [deadlineDaysInput, setDeadlineDaysInput] = useState("");
-  const [body, setBody] = useState("");
+  const [deadlineDaysInput, setDeadlineDaysInput] = useState('');
+  const [body, setBody] = useState('');
   const [revisingTarget, setRevisingTarget] = useState<InvestmentView | null>(null);
 
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
@@ -102,41 +102,41 @@ export function InvestmentsView({
     memberNameByPub.get(pubHex) ?? fallback ?? shortHex(pubHex);
 
   const pendingInvestments = useMemo(
-    () => ledger.investments.filter((item) => item.status === "PENDING"),
-    [ledger.investments]
+    () => ledger.investments.filter((item) => item.status === 'PENDING'),
+    [ledger.investments],
   );
 
   const approvedInvestments = useMemo(
     () =>
       ledger.investments
-        .filter((item) => item.status === "APPROVED")
+        .filter((item) => item.status === 'APPROVED')
         .sort(
           (a, b) =>
             (b.approvedAtMs ?? b.timestampMs) - (a.approvedAtMs ?? a.timestampMs) ||
-            b.docIdHex.localeCompare(a.docIdHex)
+            b.docIdHex.localeCompare(a.docIdHex),
         ),
-    [ledger.investments]
+    [ledger.investments],
   );
 
   const archivedInvestments = useMemo(
     () =>
       ledger.investments.filter(
         (item) =>
-          item.status === "EXPIRED" ||
-          item.status === "SUPERSEDED" ||
-          item.status === "INVALID_REDEMPTION"
+          item.status === 'EXPIRED' ||
+          item.status === 'SUPERSEDED' ||
+          item.status === 'INVALID_REDEMPTION',
       ),
-    [ledger.investments]
+    [ledger.investments],
   );
 
   const openNewForm = () => {
     setRevisingTarget(null);
-    setOperation("CONTRIBUTION");
-    setTitle("");
-    setUnitsInput("10");
+    setOperation('CONTRIBUTION');
+    setTitle('');
+    setUnitsInput('10');
     setInvestorPubHex(myPubHex);
-    setDeadlineDaysInput("");
-    setBody("");
+    setDeadlineDaysInput('');
+    setBody('');
     setShowCreateForm(true);
   };
 
@@ -146,7 +146,7 @@ export function InvestmentsView({
     setTitle(item.title);
     setUnitsInput(String(item.units));
     setInvestorPubHex(item.investorPubHex);
-    setDeadlineDaysInput("");
+    setDeadlineDaysInput('');
     setBody(item.body);
     setShowCreateForm(true);
   };
@@ -177,9 +177,9 @@ export function InvestmentsView({
     if (createdId) {
       setShowCreateForm(false);
       setRevisingTarget(null);
-      setTitle("");
-      setBody("");
-      setDeadlineDaysInput("");
+      setTitle('');
+      setBody('');
+      setDeadlineDaysInput('');
     }
   };
 
@@ -191,9 +191,7 @@ export function InvestmentsView({
         <div className="channel-topbar__left">
           <button
             type="button"
-            className={
-              sidebarCollapsed ? "icon-btn" : "icon-btn channel-topbar__menu-mobile"
-            }
+            className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
             onClick={onToggleSidebar}
             title="Mostrar barra lateral"
             aria-label="Mostrar barra lateral"
@@ -216,8 +214,8 @@ export function InvestmentsView({
               disabled={busy}
               onClick={() => (showCreateForm ? setShowCreateForm(false) : openNewForm())}
             >
-              <MaterialIcon name={showCreateForm ? "close" : "add"} />
-              <span>{showCreateForm ? "Fechar" : "Novo registro .invt"}</span>
+              <MaterialIcon name={showCreateForm ? 'close' : 'add'} />
+              <span>{showCreateForm ? 'Fechar' : 'Novo registro .invt'}</span>
             </button>
           )}
         </div>
@@ -229,7 +227,7 @@ export function InvestmentsView({
             <div className="banner banner--info" role="status">
               <MaterialIcon name="info" />
               <span>
-                O módulo .invt está desabilitado na versão atual do estatuto (.cmnt).{" "}
+                O módulo .invt está desabilitado na versão atual do estatuto (.cmnt).{' '}
                 <button
                   type="button"
                   className="inline-expand-btn"
@@ -258,7 +256,7 @@ export function InvestmentsView({
                   onClick={() => setShowTimeline((prev) => !prev)}
                 >
                   <MaterialIcon name="history" />
-                  <span>{showTimeline ? "Ocultar evolução" : "Ver evolução"}</span>
+                  <span>{showTimeline ? 'Ocultar evolução' : 'Ver evolução'}</span>
                 </button>
               )}
             </div>
@@ -267,18 +265,16 @@ export function InvestmentsView({
               <div className="kv-box">
                 <span className="md-label-medium">Total acumulado líquido</span>
                 <strong className="md-title-medium gov-tabular">
-                  {ledger.totalNetUnits.toLocaleString("pt-BR")} unidades
+                  {ledger.totalNetUnits.toLocaleString('pt-BR')} unidades
                 </strong>
                 <span className="md-label-medium gov-tabular">
-                  +{ledger.totalContributedUnits.toLocaleString("pt-BR")} aportes · -
-                  {ledger.totalRedeemedUnits.toLocaleString("pt-BR")} resgates
+                  +{ledger.totalContributedUnits.toLocaleString('pt-BR')} aportes · -
+                  {ledger.totalRedeemedUnits.toLocaleString('pt-BR')} resgates
                 </span>
               </div>
               <div className="kv-box">
                 <span className="md-label-medium">Investidores com saldo</span>
-                <strong className="md-title-medium gov-tabular">
-                  {ledger.investorCount}
-                </strong>
+                <strong className="md-title-medium gov-tabular">{ledger.investorCount}</strong>
               </div>
               <div className="kv-box">
                 <span className="md-label-medium">Registros oficiais / em apoio</span>
@@ -290,11 +286,11 @@ export function InvestmentsView({
                 <span className="md-label-medium">Sua participação atual</span>
                 <strong className="md-title-medium gov-tabular">
                   {myShare
-                    ? `${myShare.netUnits.toLocaleString("pt-BR")} un. (${formatSharePct(
+                    ? `${myShare.netUnits.toLocaleString('pt-BR')} un. (${formatSharePct(
                         myShare.sharePct,
-                        myShare.shareBps
+                        myShare.shareBps,
                       )})`
-                    : "0 unidades (0%)"}
+                    : '0 unidades (0%)'}
                 </strong>
               </div>
             </div>
@@ -316,9 +312,7 @@ export function InvestmentsView({
                   return (
                     <article
                       key={share.investorPubHex}
-                      className={
-                        isMe ? "proposal-row proposal-row--picked" : "proposal-row"
-                      }
+                      className={isMe ? 'proposal-row proposal-row--picked' : 'proposal-row'}
                     >
                       <div className="proposal-row__top">
                         <div className="btn-row">
@@ -329,44 +323,35 @@ export function InvestmentsView({
                             <div className="btn-row">
                               <strong className="md-title-medium">{name}</strong>
                               {isMe && <span className="chip chip--cmnt">Você</span>}
-                              {share.memberStatus !== "ACTIVE" && (
+                              {share.memberStatus !== 'ACTIVE' && (
                                 <span className="chip">
-                                  {share.memberStatus === "LEFT"
-                                    ? "Saiu da comunidade"
-                                    : share.memberStatus === "INACTIVE"
-                                      ? "Inativo na governança"
-                                      : "Externo"}
+                                  {share.memberStatus === 'LEFT'
+                                    ? 'Saiu da comunidade'
+                                    : share.memberStatus === 'INACTIVE'
+                                      ? 'Inativo na governança'
+                                      : 'Externo'}
                                 </span>
                               )}
                             </div>
                             <span className="md-label-medium mono">
-                              {shortHex(share.investorPubHex)} · {share.approvedCount}{" "}
-                              registro(s)
+                              {shortHex(share.investorPubHex)} · {share.approvedCount} registro(s)
                             </span>
                           </div>
                         </div>
 
-                        <div style={{ textAlign: "right" }}>
-                          <strong className="md-title-medium gov-tabular">
-                            {pctDisplay}
-                          </strong>
+                        <div style={{ textAlign: 'right' }}>
+                          <strong className="md-title-medium gov-tabular">{pctDisplay}</strong>
                           <div className="md-label-medium gov-tabular">
-                            {share.netUnits.toLocaleString("pt-BR")} unidades
+                            {share.netUnits.toLocaleString('pt-BR')} unidades
                             {share.redeemedUnits > 0
                               ? ` (+${share.contributedUnits} / -${share.redeemedUnits})`
-                              : ""}
+                              : ''}
                           </div>
                         </div>
                       </div>
 
-                      <div
-                        className="progress-track"
-                        style={{ marginTop: 8 }}
-                      >
-                        <div
-                          className="progress-fill"
-                          style={{ width: `${barWidth}%` }}
-                        />
+                      <div className="progress-track" style={{ marginTop: 8 }}>
+                        <div className="progress-fill" style={{ width: `${barWidth}%` }} />
                       </div>
                     </article>
                   );
@@ -382,12 +367,10 @@ export function InvestmentsView({
                     <div className="member-row__left">
                       <span
                         className={
-                          pt.operation === "CONTRIBUTION"
-                            ? "chip chip--memb"
-                            : "chip chip--left"
+                          pt.operation === 'CONTRIBUTION' ? 'chip chip--memb' : 'chip chip--left'
                         }
                       >
-                        #{idx + 1} · {pt.operation === "CONTRIBUTION" ? "+" : "-"}
+                        #{idx + 1} · {pt.operation === 'CONTRIBUTION' ? '+' : '-'}
                         {pt.units} un.
                       </span>
                       <div className="member-row__text">
@@ -398,7 +381,7 @@ export function InvestmentsView({
                       </div>
                     </div>
                     <strong className="md-body-medium gov-tabular">
-                      Total: {pt.totalNetUnitsAfter.toLocaleString("pt-BR")} un.
+                      Total: {pt.totalNetUnitsAfter.toLocaleString('pt-BR')} un.
                     </strong>
                   </div>
                 ))}
@@ -414,11 +397,11 @@ export function InvestmentsView({
                   <h2 className="md-title-large">
                     {revisingTarget
                       ? `Propor revisão para "${revisingTarget.title}"`
-                      : "Registrar Investimento ou Resgate (.invt)"}
+                      : 'Registrar Investimento ou Resgate (.invt)'}
                   </h2>
                   <p className="md-body-medium">
-                    O documento será distribuído para análise e entra no cálculo após
-                    atingir o quórum de {ledger.effectiveQuorumPct}% dos membros ativos.
+                    O documento será distribuído para análise e entra no cálculo após atingir o
+                    quórum de {ledger.effectiveQuorumPct}% dos membros ativos.
                   </p>
                 </div>
                 <button
@@ -443,7 +426,7 @@ export function InvestmentsView({
                       className="select"
                       value={operation}
                       onChange={(e) =>
-                        setOperation(e.target.value as "CONTRIBUTION" | "REDEMPTION")
+                        setOperation(e.target.value as 'CONTRIBUTION' | 'REDEMPTION')
                       }
                     >
                       <option value="CONTRIBUTION">Aporte (+ adicionar unidades)</option>
@@ -466,13 +449,13 @@ export function InvestmentsView({
                   </div>
                 </div>
 
-                {operation === "REDEMPTION" && (
+                {operation === 'REDEMPTION' && (
                   <div className="banner banner--info" style={{ marginBottom: 12 }}>
                     <MaterialIcon name="info" />
                     <span>
                       Informe a quantidade exata de <strong>unidades a retirar</strong> da
-                      participação do titular (se o acordo financeiro de saída tiver outro
-                      valor em dinheiro, explique na descrição abaixo).
+                      participação do titular (se o acordo financeiro de saída tiver outro valor em
+                      dinheiro, explique na descrição abaixo).
                     </span>
                   </div>
                 )}
@@ -503,17 +486,15 @@ export function InvestmentsView({
                       {members.map((m) => (
                         <option key={m.pubHex} value={m.pubHex}>
                           {m.displayName ?? shortHex(m.pubHex)}
-                          {m.pubHex === myPubHex ? " (Você)" : ""}
-                          {m.status !== "ACTIVE" ? ` [${m.status}]` : ""}
+                          {m.pubHex === myPubHex ? ' (Você)' : ''}
+                          {m.status !== 'ACTIVE' ? ` [${m.status}]` : ''}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="field">
-                    <label htmlFor="invt-deadline">
-                      Prazo limite para apoios (dias, opcional)
-                    </label>
+                    <label htmlFor="invt-deadline">Prazo limite para apoios (dias, opcional)</label>
                     <input
                       id="invt-deadline"
                       className="input"
@@ -545,7 +526,7 @@ export function InvestmentsView({
                   <button type="submit" className="btn btn--primary" disabled={busy}>
                     <MaterialIcon name="send" />
                     <span>
-                      {revisingTarget ? "Publicar revisão .invt" : "Submeter .invt para apoio"}
+                      {revisingTarget ? 'Publicar revisão .invt' : 'Submeter .invt para apoio'}
                     </span>
                   </button>
                   <button
@@ -567,13 +548,10 @@ export function InvestmentsView({
           <section className="card">
             <div className="card__header">
               <div>
-                <h2 className="md-title-large">
-                  Em Fase de Apoio ({pendingInvestments.length})
-                </h2>
+                <h2 className="md-title-large">Em Fase de Apoio ({pendingInvestments.length})</h2>
                 <p className="md-body-medium">
-                  Leia a descrição e apoie apenas se concordar com os valores e
-                  comprovações. Ao atingir o quórum, o registro torna-se oficial e
-                  imutável.
+                  Leia a descrição e apoie apenas se concordar com os valores e comprovações. Ao
+                  atingir o quórum, o registro torna-se oficial e imutável.
                 </p>
               </div>
             </div>
@@ -603,27 +581,25 @@ export function InvestmentsView({
                     <article
                       key={item.docIdHex}
                       className={
-                        isSupporting ? "proposal-row proposal-row--picked" : "proposal-row"
+                        isSupporting ? 'proposal-row proposal-row--picked' : 'proposal-row'
                       }
                     >
                       <div className="proposal-row__top">
                         <div>
-                          <div className="btn-row" style={{ flexWrap: "wrap", gap: 6 }}>
+                          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 6 }}>
                             <span
                               className={
-                                item.operation === "CONTRIBUTION"
-                                  ? "chip chip--memb"
-                                  : "chip chip--left"
+                                item.operation === 'CONTRIBUTION'
+                                  ? 'chip chip--memb'
+                                  : 'chip chip--left'
                               }
                             >
-                              {item.operation === "CONTRIBUTION"
+                              {item.operation === 'CONTRIBUTION'
                                 ? `Aporte +${item.units} un.`
                                 : `Resgate -${item.units} un.`}
                             </span>
                             <span className="chip chip--stze">Em apoio</span>
-                            {item.parentHashHex && (
-                              <span className="chip">Revisão</span>
-                            )}
+                            {item.parentHashHex && <span className="chip">Revisão</span>}
                           </div>
                           <h3 className="md-title-medium" style={{ marginTop: 6 }}>
                             {item.title}
@@ -632,16 +608,16 @@ export function InvestmentsView({
                             Titular: <strong>{investorName}</strong>
                             {item.authorPubHex !== item.investorPubHex
                               ? ` · Submetido por ${authorName}`
-                              : ""}
-                            {" · "}
+                              : ''}
+                            {' · '}
                             {formatDateMs(item.timestampMs)}
                             {item.deadlineUnixSeconds
                               ? ` · Prazo: ${formatDateMs(item.deadlineUnixSeconds * 1000)}`
-                              : ""}
+                              : ''}
                           </p>
                         </div>
 
-                        <div className="btn-row" style={{ flexWrap: "wrap" }}>
+                        <div className="btn-row" style={{ flexWrap: 'wrap' }}>
                           {item.authorPubHex === myPubHex && (
                             <button
                               type="button"
@@ -669,23 +645,19 @@ export function InvestmentsView({
                               type="button"
                               className={
                                 willSealOnSupport
-                                  ? "btn btn--sm btn--consensus"
-                                  : "btn btn--sm btn--primary"
+                                  ? 'btn btn--sm btn--consensus'
+                                  : 'btn btn--sm btn--primary'
                               }
                               disabled={busy}
                               title={
                                 willSealOnSupport
-                                  ? "Este apoio completa o quórum e oficializa o registro permanentemente"
-                                  : "Apoiar este registro"
+                                  ? 'Este apoio completa o quórum e oficializa o registro permanentemente'
+                                  : 'Apoiar este registro'
                               }
                               onClick={() => void onSupportInvestment(item.docIdHex)}
                             >
                               <MaterialIcon name="how_to_vote" />
-                              <span>
-                                {willSealOnSupport
-                                  ? "Apoiar e oficializar"
-                                  : "Apoiar"}
-                              </span>
+                              <span>{willSealOnSupport ? 'Apoiar e oficializar' : 'Apoiar'}</span>
                             </button>
                           )}
                         </div>
@@ -698,14 +670,12 @@ export function InvestmentsView({
                       )}
 
                       <div style={{ marginTop: 10 }}>
-                        <div className="btn-row" style={{ justifyContent: "space-between" }}>
+                        <div className="btn-row" style={{ justifyContent: 'space-between' }}>
                           <span className="md-label-medium gov-tabular">
                             Apoios: {item.pickCount} de {item.requiredVotes} necessários (
                             {item.quorumPct}%)
                           </span>
-                          <span className="md-label-medium mono">
-                            {shortHex(item.docIdHex)}
-                          </span>
+                          <span className="md-label-medium mono">{shortHex(item.docIdHex)}</span>
                         </div>
                         <div className="progress-track">
                           <div className="progress-fill" style={{ width: `${pct}%` }} />
@@ -726,8 +696,8 @@ export function InvestmentsView({
                   Histórico Oficial e Auditoria ({approvedInvestments.length})
                 </h2>
                 <p className="md-body-medium">
-                  Registros imutáveis aprovados por quórum comunitário, com rastreabilidade
-                  de quem submeteu, quem aprovou e qual estatuto estava vigente na data.
+                  Registros imutáveis aprovados por quórum comunitário, com rastreabilidade de quem
+                  submeteu, quem aprovou e qual estatuto estava vigente na data.
                 </p>
               </div>
               {archivedInvestments.length > 0 && (
@@ -738,7 +708,7 @@ export function InvestmentsView({
                 >
                   <span>
                     {showInactiveHistory
-                      ? "Ocultar não aprovados"
+                      ? 'Ocultar não aprovados'
                       : `Ver não aprovados (${archivedInvestments.length})`}
                   </span>
                 </button>
@@ -757,15 +727,15 @@ export function InvestmentsView({
                     <article key={item.docIdHex} className="proposal-row">
                       <div className="proposal-row__top">
                         <div>
-                          <div className="btn-row" style={{ flexWrap: "wrap", gap: 6 }}>
+                          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 6 }}>
                             <span
                               className={
-                                item.operation === "CONTRIBUTION"
-                                  ? "chip chip--memb"
-                                  : "chip chip--left"
+                                item.operation === 'CONTRIBUTION'
+                                  ? 'chip chip--memb'
+                                  : 'chip chip--left'
                               }
                             >
-                              {item.operation === "CONTRIBUTION"
+                              {item.operation === 'CONTRIBUTION'
                                 ? `+${item.units} un.`
                                 : `-${item.units} un.`}
                             </span>
@@ -790,14 +760,10 @@ export function InvestmentsView({
                         <button
                           type="button"
                           className="btn btn--sm btn--outlined"
-                          onClick={() =>
-                            setExpandedAuditId(isExpanded ? null : item.docIdHex)
-                          }
+                          onClick={() => setExpandedAuditId(isExpanded ? null : item.docIdHex)}
                         >
-                          <MaterialIcon
-                            name={isExpanded ? "expand_less" : "verified_user"}
-                          />
-                          <span>{isExpanded ? "Ocultar auditoria" : "Ver auditoria"}</span>
+                          <MaterialIcon name={isExpanded ? 'expand_less' : 'verified_user'} />
+                          <span>{isExpanded ? 'Ocultar auditoria' : 'Ver auditoria'}</span>
                         </button>
                       </div>
 
@@ -809,23 +775,21 @@ export function InvestmentsView({
 
                       {isExpanded && (
                         <div className="kv-box" style={{ marginTop: 10 }}>
-                          <div className="md-label-medium mono">
-                            docId (.invt): {item.docIdHex}
+                          <div className="md-label-medium mono">docId (.invt): {item.docIdHex}</div>
+                          <div className="md-label-medium">
+                            Submetido por:{' '}
+                            <strong>{resolveName(item.authorPubHex, item.authorName)}</strong> em{' '}
+                            {formatDateMs(item.timestampMs)}
                           </div>
                           <div className="md-label-medium">
-                            Submetido por:{" "}
-                            <strong>{resolveName(item.authorPubHex, item.authorName)}</strong>{" "}
-                            em {formatDateMs(item.timestampMs)}
-                          </div>
-                          <div className="md-label-medium">
-                            Quórum na aprovação: {item.pickCount} apoio(s) (exigido{" "}
-                            {item.approvalRequiredVotes ?? item.requiredVotes} de{" "}
-                            {item.approvalActiveMembersCount ?? "?"} membros ativos)
+                            Quórum na aprovação: {item.pickCount} apoio(s) (exigido{' '}
+                            {item.approvalRequiredVotes ?? item.requiredVotes} de{' '}
+                            {item.approvalActiveMembersCount ?? '?'} membros ativos)
                           </div>
                           {item.policyAtApprovalDocIdHex && (
                             <div className="md-label-medium mono">
                               .cmnt vigente na aprovação: v
-                              {item.policyAtApprovalVersionIndex ?? "?"} (
+                              {item.policyAtApprovalVersionIndex ?? '?'} (
                               {shortHex(item.policyAtApprovalDocIdHex)})
                             </div>
                           )}
@@ -835,8 +799,8 @@ export function InvestmentsView({
                             </strong>
                             {item.approverEvents.map((ev) => (
                               <div key={ev.pickDocIdHex} className="md-label-medium mono">
-                                • {ev.action === "SUPPORT" ? "APOIADO" : "RETIRADO"} por{" "}
-                                {resolveName(ev.authorPubHex, ev.authorName)} · seq #{ev.seq} ·{" "}
+                                • {ev.action === 'SUPPORT' ? 'APOIADO' : 'RETIRADO'} por{' '}
+                                {resolveName(ev.authorPubHex, ev.authorName)} · seq #{ev.seq} ·{' '}
                                 {formatDateMs(ev.timestampMs)} ({shortHex(ev.pickDocIdHex)})
                               </div>
                             ))}
@@ -861,16 +825,18 @@ export function InvestmentsView({
                           <div className="btn-row" style={{ gap: 6 }}>
                             <span className={chip.className}>{chip.label}</span>
                             <span className="chip">
-                              {item.operation === "CONTRIBUTION" ? "+" : "-"}
+                              {item.operation === 'CONTRIBUTION' ? '+' : '-'}
                               {item.units} un.
                             </span>
                           </div>
-                          <strong className="md-title-medium" style={{ display: "block", marginTop: 4 }}>
+                          <strong
+                            className="md-title-medium"
+                            style={{ display: 'block', marginTop: 4 }}
+                          >
                             {item.title}
                           </strong>
                           <span className="md-label-medium">
-                            {resolveName(item.investorPubHex)} ·{" "}
-                            {formatDateMs(item.timestampMs)}
+                            {resolveName(item.investorPubHex)} · {formatDateMs(item.timestampMs)}
                           </span>
                           {item.invalidReason && (
                             <p className="md-body-medium" style={{ marginTop: 4 }}>

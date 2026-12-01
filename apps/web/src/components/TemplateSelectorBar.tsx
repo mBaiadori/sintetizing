@@ -1,17 +1,11 @@
-import type {
-  ProposalTemplateSummaryView,
-  TemplateCategorySummaryView,
-} from "@sintetizing/domain";
-import { useEffect, useState } from "react";
-import { MaterialIcon } from "./MaterialIcon.js";
+import type { ProposalTemplateSummaryView, TemplateCategorySummaryView } from '@sintetizing/domain';
+import { useEffect, useState } from 'react';
+import { MaterialIcon } from './MaterialIcon.js';
 
 export interface TemplateSelectorBarProps {
   readonly templateCategories: readonly TemplateCategorySummaryView[];
   readonly templates: readonly ProposalTemplateSummaryView[];
-  readonly onApplyTemplate: (
-    template: ProposalTemplateSummaryView,
-    clearExamples: boolean
-  ) => void;
+  readonly onApplyTemplate: (template: ProposalTemplateSummaryView, clearExamples: boolean) => void;
 }
 
 export function TemplateSelectorBar({
@@ -20,15 +14,12 @@ export function TemplateSelectorBar({
   onApplyTemplate,
 }: TemplateSelectorBarProps) {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
-    () => templates[0]?.docIdHex ?? ""
+    () => templates[0]?.docIdHex ?? '',
   );
   const [clearExamples, setClearExamples] = useState(false);
 
   useEffect(() => {
-    if (
-      templates.length > 0 &&
-      !templates.some((t) => t.docIdHex === selectedTemplateId)
-    ) {
+    if (templates.length > 0 && !templates.some((t) => t.docIdHex === selectedTemplateId)) {
       setSelectedTemplateId(templates[0]!.docIdHex);
     }
   }, [selectedTemplateId, templates]);
@@ -52,11 +43,9 @@ export function TemplateSelectorBar({
         )}
       </div>
 
-      <div className="row-2" style={{ alignItems: "end" }}>
+      <div className="row-2" style={{ alignItems: 'end' }}>
         <div className="field" style={{ marginBottom: 0 }}>
-          <label htmlFor="template-picker-select">
-            Escolha um modelo por categoria
-          </label>
+          <label htmlFor="template-picker-select">Escolha um modelo por categoria</label>
           <select
             id="template-picker-select"
             className="select"
@@ -64,9 +53,7 @@ export function TemplateSelectorBar({
             onChange={(e) => setSelectedTemplateId(e.target.value)}
           >
             {templateCategories.map((cat) => {
-              const catTemplates = templates.filter(
-                (t) => t.categoryId === cat.docIdHex
-              );
+              const catTemplates = templates.filter((t) => t.categoryId === cat.docIdHex);
               if (catTemplates.length === 0) {
                 return null;
               }
@@ -74,9 +61,9 @@ export function TemplateSelectorBar({
                 <optgroup key={cat.docIdHex} label={cat.title}>
                   {catTemplates.map((tpl) => {
                     const badge = tpl.isTopInCategory
-                      ? "★ Preferido"
+                      ? '★ Preferido'
                       : tpl.isBuiltIn
-                        ? "Inicial"
+                        ? 'Inicial'
                         : `${tpl.pickCount} apoio(s)`;
                     return (
                       <option key={tpl.docIdHex} value={tpl.docIdHex}>
@@ -90,7 +77,7 @@ export function TemplateSelectorBar({
           </select>
         </div>
 
-        <div className="btn-row" style={{ justifyContent: "flex-end" }}>
+        <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
           <button
             type="button"
             className="btn btn--tonal btn--sm"
@@ -108,10 +95,7 @@ export function TemplateSelectorBar({
         </p>
       )}
 
-      <label
-        className="btn-row"
-        style={{ marginTop: 8, cursor: "pointer", fontSize: "0.8125rem" }}
-      >
+      <label className="btn-row" style={{ marginTop: 8, cursor: 'pointer', fontSize: '0.8125rem' }}>
         <input
           type="checkbox"
           checked={clearExamples}

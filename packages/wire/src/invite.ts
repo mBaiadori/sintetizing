@@ -1,5 +1,5 @@
-import * as ed25519 from "@noble/ed25519";
-import { sha256 } from "@noble/hashes/sha256";
+import * as ed25519 from '@noble/ed25519';
+import { sha256 } from '@noble/hashes/sha256';
 
 /**
  * Tamanho fixo do bloco binário INVITE_PROOF (tag 22):
@@ -84,18 +84,22 @@ function assertValidTimestampMs(value: number, label: string): void {
  */
 export async function createSignedInvite(input: CreateSignedInviteInput): Promise<Uint8Array> {
   if (input.communityId.length < 3 || input.communityId.length > 128) {
-    throw new Error(`communityId inválido no convite: tamanho ${input.communityId.length} fora de [3..128].`);
+    throw new Error(
+      `communityId inválido no convite: tamanho ${input.communityId.length} fora de [3..128].`,
+    );
   }
   if (input.inviterPub.length !== 32) {
     throw new Error(`inviterPub deve ter 32 bytes. Recebido: ${input.inviterPub.length}.`);
   }
   if (input.inviterPrivateKey.length !== 32) {
-    throw new Error(`inviterPrivateKey deve ter 32 bytes. Recebido: ${input.inviterPrivateKey.length}.`);
+    throw new Error(
+      `inviterPrivateKey deve ter 32 bytes. Recebido: ${input.inviterPrivateKey.length}.`,
+    );
   }
-  assertValidTimestampMs(input.issuedAtMs, "issuedAtMs");
-  assertValidTimestampMs(input.expiresAtMs, "expiresAtMs");
+  assertValidTimestampMs(input.issuedAtMs, 'issuedAtMs');
+  assertValidTimestampMs(input.expiresAtMs, 'expiresAtMs');
   if (input.expiresAtMs < input.issuedAtMs) {
-    throw new Error("expiresAtMs não pode ser anterior a issuedAtMs.");
+    throw new Error('expiresAtMs não pode ser anterior a issuedAtMs.');
   }
   if (!Number.isInteger(input.nonce) || input.nonce < 0 || input.nonce > 0xffffffff) {
     throw new Error(`nonce inválido no convite: ${input.nonce}.`);
@@ -122,7 +126,7 @@ export async function createSignedInvite(input: CreateSignedInviteInput): Promis
 export function parseInviteProof(bytes: Uint8Array): ParsedInviteProof {
   if (bytes.length !== INVITE_PROOF_SIZE) {
     throw new Error(
-      `INVITE_PROOF inválido: esperado exatamente ${INVITE_PROOF_SIZE} bytes, recebido ${bytes.length}.`
+      `INVITE_PROOF inválido: esperado exatamente ${INVITE_PROOF_SIZE} bytes, recebido ${bytes.length}.`,
     );
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -140,7 +144,7 @@ export function parseInviteProof(bytes: Uint8Array): ParsedInviteProof {
  */
 export async function verifyInviteProof(
   communityId: string,
-  bytes: Uint8Array
+  bytes: Uint8Array,
 ): Promise<ParsedInviteProof | null> {
   if (bytes.length !== INVITE_PROOF_SIZE) {
     return null;
@@ -155,12 +159,10 @@ export async function verifyInviteProof(
  * Co-assina (endossa) uma credencial binária INVITE_PROOF existente (116B),
  * produzindo uma credencial INVITE_ENDORSEMENT de 96 bytes vinculada ao communityId e ao convite.
  */
-export async function endorseSignedInvite(
-  input: EndorseSignedInviteInput
-): Promise<Uint8Array> {
+export async function endorseSignedInvite(input: EndorseSignedInviteInput): Promise<Uint8Array> {
   if (input.communityId.length < 3 || input.communityId.length > 128) {
     throw new Error(
-      `communityId inválido no endosso: tamanho ${input.communityId.length} fora de [3..128].`
+      `communityId inválido no endosso: tamanho ${input.communityId.length} fora de [3..128].`,
     );
   }
   if (input.endorserPub.length !== 32) {
@@ -168,16 +170,16 @@ export async function endorseSignedInvite(
   }
   if (input.endorserPrivateKey.length !== 32) {
     throw new Error(
-      `endorserPrivateKey deve ter 32 bytes. Recebido: ${input.endorserPrivateKey.length}.`
+      `endorserPrivateKey deve ter 32 bytes. Recebido: ${input.endorserPrivateKey.length}.`,
     );
   }
 
   const parsedProof = await verifyInviteProof(input.communityId, input.proofBytes);
   if (!parsedProof) {
-    throw new Error("INVITE_PROOF inválido ou incompatível com a comunidade informada.");
+    throw new Error('INVITE_PROOF inválido ou incompatível com a comunidade informada.');
   }
   if (bytesEqual(parsedProof.inviterPub, input.endorserPub)) {
-    throw new Error("O endossante do convite deve ser um membro distinto do padrinho.");
+    throw new Error('O endossante do convite deve ser um membro distinto do padrinho.');
   }
 
   const digest = buildEndorsementDigest(input.communityId, input.proofBytes);
@@ -195,7 +197,7 @@ export async function endorseSignedInvite(
 export function parseInviteEndorsement(bytes: Uint8Array): ParsedInviteEndorsement {
   if (bytes.length !== INVITE_ENDORSEMENT_SIZE) {
     throw new Error(
-      `INVITE_ENDORSEMENT inválido: esperado exatamente ${INVITE_ENDORSEMENT_SIZE} bytes, recebido ${bytes.length}.`
+      `INVITE_ENDORSEMENT inválido: esperado exatamente ${INVITE_ENDORSEMENT_SIZE} bytes, recebido ${bytes.length}.`,
     );
   }
   return {
@@ -210,7 +212,7 @@ export function parseInviteEndorsement(bytes: Uint8Array): ParsedInviteEndorseme
 export async function verifyInviteEndorsement(
   communityId: string,
   proofBytes: Uint8Array,
-  endorsementBytes: Uint8Array
+  endorsementBytes: Uint8Array,
 ): Promise<ParsedInviteEndorsement | null> {
   if (
     proofBytes.length !== INVITE_PROOF_SIZE ||
@@ -227,7 +229,7 @@ export async function verifyInviteEndorsement(
   const valid = await ed25519.verifyAsync(
     parsedEndorsement.signature,
     digest,
-    parsedEndorsement.endorserPub
+    parsedEndorsement.endorserPub,
   );
   return valid ? parsedEndorsement : null;
 }

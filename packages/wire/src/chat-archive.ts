@@ -1,12 +1,12 @@
-import { bytesToHex } from "@noble/hashes/utils";
-import { calculateDocId, unpackAndVerifyDocument } from "./envelope.js";
-import { DocType, DraftStatus, Tag, WIRE_CONSTANTS } from "./types.js";
+import { bytesToHex } from '@noble/hashes/utils';
+import { calculateDocId, unpackAndVerifyDocument } from './envelope.js';
+import { DocType, DraftStatus, Tag, WIRE_CONSTANTS } from './types.js';
 import {
   getDocumentUniverse,
   readDraftIdBlock,
   readDraftStatusBlock,
   readTimestampBlock,
-} from "./validators.js";
+} from './validators.js';
 
 const CHAT_ARCHIVE_MAGIC = new Uint8Array([0x53, 0x54, 0x5a, 0x45, 0x43, 0x48, 0x41, 0x54]); // "STZECHAT"
 const CHAT_ARCHIVE_VERSION = 1;
@@ -57,9 +57,7 @@ export function encodeChatFile(packets: readonly Uint8Array[]): Uint8Array {
   let totalLength = CHAT_ARCHIVE_HEADER_SIZE;
   for (const pkt of packets) {
     if (pkt.length > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
-      throw new Error(
-        `Pacote .chat excede o limite de ${WIRE_CONSTANTS.MAX_PACKET_SIZE} bytes.`
-      );
+      throw new Error(`Pacote .chat excede o limite de ${WIRE_CONSTANTS.MAX_PACKET_SIZE} bytes.`);
     }
     totalLength += 4 + pkt.length;
   }
@@ -89,11 +87,11 @@ export function decodeChatFile(fileBytes: Uint8Array): Uint8Array[] {
     return [];
   }
   if (fileBytes.length < CHAT_ARCHIVE_HEADER_SIZE) {
-    throw new Error("Arquivo .chat truncado: cabeçalho incompleto.");
+    throw new Error('Arquivo .chat truncado: cabeçalho incompleto.');
   }
   for (let i = 0; i < CHAT_ARCHIVE_MAGIC.length; i += 1) {
     if (fileBytes[i] !== CHAT_ARCHIVE_MAGIC[i]) {
-      throw new Error("Arquivo .chat inválido: assinatura mágica STZECHAT ausente.");
+      throw new Error('Arquivo .chat inválido: assinatura mágica STZECHAT ausente.');
     }
   }
   const version = fileBytes[8]!;
@@ -108,19 +106,19 @@ export function decodeChatFile(fileBytes: Uint8Array): Uint8Array[] {
 
   for (let i = 0; i < count; i += 1) {
     if (offset + 4 > fileBytes.length) {
-      throw new Error("Arquivo .chat corrompido: tamanho de pacote truncado.");
+      throw new Error('Arquivo .chat corrompido: tamanho de pacote truncado.');
     }
     const pktLen = view.getUint32(offset, false);
     offset += 4;
     if (pktLen > WIRE_CONSTANTS.MAX_PACKET_SIZE || offset + pktLen > fileBytes.length) {
-      throw new Error("Arquivo .chat corrompido: pacote fora dos limites.");
+      throw new Error('Arquivo .chat corrompido: pacote fora dos limites.');
     }
     packets.push(fileBytes.slice(offset, offset + pktLen));
     offset += pktLen;
   }
 
   if (offset !== fileBytes.length) {
-    throw new Error("Arquivo .chat corrompido: bytes extras após o último pacote.");
+    throw new Error('Arquivo .chat corrompido: bytes extras após o último pacote.');
   }
 
   return packets;
@@ -131,7 +129,7 @@ export function decodeChatFile(fileBytes: Uint8Array): Uint8Array[] {
  * e apenas a última revisão (maior seq/timestamp) de cada rascunho (authorPub + draftId).
  */
 export async function compactChatPackets(
-  rawPackets: readonly Uint8Array[]
+  rawPackets: readonly Uint8Array[],
 ): Promise<CompactChatResult> {
   const messagesByDocId = new Map<string, IndexedChatEntry>();
   const latestDraftByKey = new Map<string, IndexedChatEntry>();
@@ -143,7 +141,7 @@ export async function compactChatPackets(
     } catch {
       continue;
     }
-    if (getDocumentUniverse(doc) !== "chat") {
+    if (getDocumentUniverse(doc) !== 'chat') {
       continue;
     }
 

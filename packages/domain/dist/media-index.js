@@ -1,11 +1,11 @@
 const VIDEO_HOST_PROVIDERS = [
-    ["youtube.com", "YouTube"],
-    ["youtu.be", "YouTube"],
-    ["youtube-nocookie.com", "YouTube"],
-    ["vimeo.com", "Vimeo"],
-    ["player.vimeo.com", "Vimeo"],
-    ["odysee.com", "Odysee"],
-    ["rumble.com", "Rumble"],
+    ['youtube.com', 'YouTube'],
+    ['youtu.be', 'YouTube'],
+    ['youtube-nocookie.com', 'YouTube'],
+    ['vimeo.com', 'Vimeo'],
+    ['player.vimeo.com', 'Vimeo'],
+    ['odysee.com', 'Odysee'],
+    ['rumble.com', 'Rumble'],
 ];
 /**
  * Identifica se uma URL de FIELD_LINK aponta para uma plataforma de vídeo suportada.
@@ -13,7 +13,7 @@ const VIDEO_HOST_PROVIDERS = [
 export function detectExternalVideoProvider(rawUrl) {
     try {
         const parsed = new URL(rawUrl.trim());
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
             return null;
         }
         const host = parsed.hostname.toLowerCase();
@@ -22,8 +22,8 @@ export function detectExternalVideoProvider(rawUrl) {
                 return provider;
             }
         }
-        if (host.includes("peertube") || parsed.pathname.startsWith("/videos/watch/")) {
-            return "PeerTube";
+        if (host.includes('peertube') || parsed.pathname.startsWith('/videos/watch/')) {
+            return 'PeerTube';
         }
         return null;
     }
@@ -33,7 +33,7 @@ export function detectExternalVideoProvider(rawUrl) {
 }
 function collectFromFields(fields, usage, mediaMap, videoMap) {
     for (const field of fields) {
-        if (field.kind === "MEDIA") {
+        if (field.kind === 'MEDIA') {
             const cleanLabel = field.label.trim() || `Arquivo #${field.sha256.slice(0, 8)}`;
             const existing = mediaMap.get(field.sha256);
             if (!existing) {
@@ -45,8 +45,8 @@ function collectFromFields(fields, usage, mediaMap, videoMap) {
                     latestLabelTs: usage.timestampMs,
                     labels: new Set([cleanLabel]),
                     usages: [usage],
-                    proposalDocIds: new Set(usage.sourceKind === "PROPOSAL" ? [usage.docIdHex] : []),
-                    draftDocIds: new Set(usage.sourceKind === "DRAFT" ? [usage.docIdHex] : []),
+                    proposalDocIds: new Set(usage.sourceKind === 'PROPOSAL' ? [usage.docIdHex] : []),
+                    draftDocIds: new Set(usage.sourceKind === 'DRAFT' ? [usage.docIdHex] : []),
                     firstSeenMs: usage.timestampMs,
                     lastSeenMs: usage.timestampMs,
                 });
@@ -56,7 +56,7 @@ function collectFromFields(fields, usage, mediaMap, videoMap) {
                 if (!existing.usages.some((u) => u.docIdHex === usage.docIdHex && u.sourceKind === usage.sourceKind)) {
                     existing.usages.push(usage);
                 }
-                if (usage.sourceKind === "PROPOSAL") {
+                if (usage.sourceKind === 'PROPOSAL') {
                     existing.proposalDocIds.add(usage.docIdHex);
                 }
                 else {
@@ -71,7 +71,7 @@ function collectFromFields(fields, usage, mediaMap, videoMap) {
             }
             continue;
         }
-        if (field.kind === "LINK") {
+        if (field.kind === 'LINK') {
             const provider = detectExternalVideoProvider(field.url);
             if (!provider) {
                 continue;
@@ -129,7 +129,7 @@ export function projectCommunityFiles(projection, workshopsByScope, options) {
     const videoMap = new Map();
     for (const prop of projection.proposals) {
         const usage = {
-            sourceKind: "PROPOSAL",
+            sourceKind: 'PROPOSAL',
             docIdHex: prop.docIdHex,
             title: prop.title,
             subjectScope: prop.scope,
@@ -143,7 +143,7 @@ export function projectCommunityFiles(projection, workshopsByScope, options) {
         for (const workshop of Object.values(workshopsByScope)) {
             for (const draft of workshop.activeDrafts) {
                 const usage = {
-                    sourceKind: "DRAFT",
+                    sourceKind: 'DRAFT',
                     docIdHex: draft.docIdHex,
                     title: draft.title,
                     subjectScope: draft.scope,
@@ -188,7 +188,7 @@ export function projectCommunityFiles(projection, workshopsByScope, options) {
     let documentCount = 0;
     for (const file of mediaFiles) {
         totalBytesUnique += file.sizeBytes;
-        if (file.mimeType === "image/webp") {
+        if (file.mimeType === 'image/webp') {
             imageCount += 1;
         }
         else {

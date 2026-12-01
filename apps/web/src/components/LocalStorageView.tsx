@@ -1,17 +1,14 @@
-import {
-  type InspectedDocument,
-  inspectBinaryPacket,
-} from "@sintetizing/domain";
+import { type InspectedDocument, inspectBinaryPacket } from '@sintetizing/domain';
 import type {
   CommunityRecord,
   LocalIdentity,
   StoredChatFileRecord,
   StoredPacketRecord,
-} from "@sintetizing/storage";
-import { decodeChatFile, getDocTypeName } from "@sintetizing/wire";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatDateMs, shortHex, universeChipClass } from "../utils/format.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+} from '@sintetizing/storage';
+import { decodeChatFile, getDocTypeName } from '@sintetizing/wire';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatDateMs, shortHex, universeChipClass } from '../utils/format.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
 export interface LocalStorageViewProps {
   readonly identity: LocalIdentity;
@@ -44,16 +41,16 @@ export function LocalStorageView({
   >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [communityFilter, setCommunityFilter] = useState<string>("all");
-  const [universeFilter, setUniverseFilter] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [communityFilter, setCommunityFilter] = useState<string>('all');
+  const [universeFilter, setUniverseFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
-  const [decodedByDocId, setDecodedByDocId] = useState<
-    Readonly<Record<string, InspectedDocument>>
-  >({});
-  const [decodeErrorByDocId, setDecodeErrorByDocId] = useState<
-    Readonly<Record<string, string>>
-  >({});
+  const [decodedByDocId, setDecodedByDocId] = useState<Readonly<Record<string, InspectedDocument>>>(
+    {},
+  );
+  const [decodeErrorByDocId, setDecodeErrorByDocId] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -83,16 +80,16 @@ export function LocalStorageView({
 
   const totalBytes = useMemo(
     () => packets.reduce((sum, p) => sum + p.rawBytes.length, 0),
-    [packets]
+    [packets],
   );
 
   const filteredPackets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return packets.filter((pkt) => {
-      if (communityFilter !== "all" && pkt.communityId !== communityFilter) {
+      if (communityFilter !== 'all' && pkt.communityId !== communityFilter) {
         return false;
       }
-      if (universeFilter !== "all" && pkt.universe !== universeFilter) {
+      if (universeFilter !== 'all' && pkt.universe !== universeFilter) {
         return false;
       }
       if (!q) {
@@ -152,7 +149,7 @@ export function LocalStorageView({
 
   const totalChatBytes = useMemo(
     () => chatFiles.reduce((sum, f) => sum + f.rawChatBytes.length, 0),
-    [chatFiles]
+    [chatFiles],
   );
 
   return (
@@ -180,21 +177,15 @@ export function LocalStorageView({
           <div className="kv-box">
             <span className="md-label-medium">Identidade neste nó</span>
             <strong className="md-title-medium">{identity.displayName}</strong>
-            <span className="md-label-medium mono">
-              {shortHex(identity.publicKeyHex)}
-            </span>
+            <span className="md-label-medium mono">{shortHex(identity.publicKeyHex)}</span>
           </div>
           <div className="kv-box">
             <span className="md-label-medium">Comunidades salvas</span>
-            <strong className="md-title-medium gov-tabular">
-              {communities.length}
-            </strong>
+            <strong className="md-title-medium gov-tabular">{communities.length}</strong>
           </div>
           <div className="kv-box">
             <span className="md-label-medium">Pacotes TLV guardados</span>
-            <strong className="md-title-medium gov-tabular">
-              {packets.length}
-            </strong>
+            <strong className="md-title-medium gov-tabular">{packets.length}</strong>
           </div>
           <div className="kv-box">
             <span className="md-label-medium">Arquivos .chat compactados</span>
@@ -204,9 +195,7 @@ export function LocalStorageView({
           </div>
           <div className="kv-box">
             <span className="md-label-medium">Tamanho bruto total (governança)</span>
-            <strong className="md-title-medium gov-tabular">
-              {formatByteSize(totalBytes)}
-            </strong>
+            <strong className="md-title-medium gov-tabular">{formatByteSize(totalBytes)}</strong>
           </div>
         </div>
       </section>
@@ -221,7 +210,7 @@ export function LocalStorageView({
         <div className="kv-grid" style={{ marginBottom: 0 }}>
           <div className="kv-box">
             <span className="md-label-medium">Chave Pública (Ed25519)</span>
-            <span className="md-body-medium mono" style={{ wordBreak: "break-all" }}>
+            <span className="md-body-medium mono" style={{ wordBreak: 'break-all' }}>
               {identity.publicKeyHex}
             </span>
           </div>
@@ -233,9 +222,7 @@ export function LocalStorageView({
           </div>
           <div className="kv-box">
             <span className="md-label-medium">Criada em</span>
-            <span className="md-body-medium">
-              {formatDateMs(identity.createdAtMs)}
-            </span>
+            <span className="md-body-medium">{formatDateMs(identity.createdAtMs)}</span>
           </div>
         </div>
       </section>
@@ -244,9 +231,7 @@ export function LocalStorageView({
         <div className="card__header">
           <div className="btn-row">
             <MaterialIcon name="groups" />
-            <h2 className="md-title-medium">
-              Store: communities ({communities.length})
-            </h2>
+            <h2 className="md-title-medium">Store: communities ({communities.length})</h2>
           </div>
         </div>
 
@@ -263,13 +248,11 @@ export function LocalStorageView({
                     <strong className="md-title-medium">{comm.title}</strong>
                     <span className="md-label-medium mono">{comm.communityId}</span>
                     <span className="md-label-medium">
-                      Relays: {comm.relays.length > 0 ? comm.relays.join(", ") : "nenhum"}
+                      Relays: {comm.relays.length > 0 ? comm.relays.join(', ') : 'nenhum'}
                     </span>
                   </div>
                 </div>
-                <span className="md-label-medium">
-                  {formatDateMs(comm.createdAtMs)}
-                </span>
+                <span className="md-label-medium">{formatDateMs(comm.createdAtMs)}</span>
               </article>
             ))}
           </div>
@@ -282,21 +265,15 @@ export function LocalStorageView({
             <MaterialIcon name="inventory_2" />
             <h2 className="md-title-medium">
               Store: packets ({filteredPackets.length}
-              {filteredPackets.length !== packets.length
-                ? ` de ${packets.length}`
-                : ""}
-              )
+              {filteredPackets.length !== packets.length ? ` de ${packets.length}` : ''})
             </h2>
           </div>
         </div>
 
-        <div
-          className="btn-row"
-          style={{ flexWrap: "wrap", gap: 8, marginBottom: 12 }}
-        >
+        <div className="btn-row" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           <select
             className="input"
-            style={{ width: "auto", minWidth: 180 }}
+            style={{ width: 'auto', minWidth: 180 }}
             aria-label="Filtrar por comunidade"
             value={communityFilter}
             onChange={(e) => setCommunityFilter(e.target.value)}
@@ -311,7 +288,7 @@ export function LocalStorageView({
 
           <select
             className="input"
-            style={{ width: "auto", minWidth: 140 }}
+            style={{ width: 'auto', minWidth: 140 }}
             aria-label="Filtrar por universo"
             value={universeFilter}
             onChange={(e) => setUniverseFilter(e.target.value)}
@@ -326,7 +303,7 @@ export function LocalStorageView({
 
           <input
             className="input"
-            style={{ flex: "1 1 220px" }}
+            style={{ flex: '1 1 220px' }}
             placeholder="Buscar por docId, autor ou tipo..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -346,9 +323,7 @@ export function LocalStorageView({
           </div>
         ) : filteredPackets.length === 0 ? (
           <div className="empty-box">
-            <p className="md-body-medium">
-              Nenhum pacote encontrado com os filtros atuais.
-            </p>
+            <p className="md-body-medium">Nenhum pacote encontrado com os filtros atuais.</p>
           </div>
         ) : (
           <div className="member-list">
@@ -362,28 +337,26 @@ export function LocalStorageView({
                 <article
                   key={pkt.docIdHex}
                   className="member-row"
-                  style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
                 >
                   <div
                     style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
                       gap: 12,
-                      flexWrap: "wrap",
+                      flexWrap: 'wrap',
                     }}
                   >
                     <div className="member-row__left">
-                      <span className={universeChipClass(pkt.universe)}>
-                        {pkt.universe}
-                      </span>
+                      <span className={universeChipClass(pkt.universe)}>{pkt.universe}</span>
                       <div className="member-row__text">
                         <strong className="md-title-medium">
                           {getDocTypeName(pkt.docType)} · seq #{pkt.seq}
                         </strong>
                         <span className="md-label-medium mono">
-                          docId: {shortHex(pkt.docIdHex)} · autor:{" "}
-                          {shortHex(pkt.authorPubHex)} · {pkt.rawBytes.length} B
+                          docId: {shortHex(pkt.docIdHex)} · autor: {shortHex(pkt.authorPubHex)} ·{' '}
+                          {pkt.rawBytes.length} B
                         </span>
                         <span className="md-label-medium">
                           {commTitle} · salvo em {formatDateMs(pkt.storedAtMs)}
@@ -396,18 +369,13 @@ export function LocalStorageView({
                       className="btn btn--sm btn--outlined"
                       onClick={() => void handleToggleInspect(pkt)}
                     >
-                      <MaterialIcon
-                        name={isExpanded ? "expand_less" : "expand_more"}
-                      />
-                      <span>{isExpanded ? "Ocultar TLV" : "Inspecionar TLV"}</span>
+                      <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
+                      <span>{isExpanded ? 'Ocultar TLV' : 'Inspecionar TLV'}</span>
                     </button>
                   </div>
 
                   {isExpanded && (
-                    <div
-                      className="kv-box"
-                      style={{ marginTop: 4, gap: 8 }}
-                    >
+                    <div className="kv-box" style={{ marginTop: 4, gap: 8 }}>
                       {decodeError ? (
                         <span className="md-body-medium">
                           Erro ao decodificar pacote: {decodeError}
@@ -416,10 +384,10 @@ export function LocalStorageView({
                         <span className="md-body-medium">Decodificando blocos TLV...</span>
                       ) : (
                         <>
-                          <div className="md-label-medium mono" style={{ wordBreak: "break-all" }}>
+                          <div className="md-label-medium mono" style={{ wordBreak: 'break-all' }}>
                             <strong>docIdHex:</strong> {decoded.docIdHex}
                           </div>
-                          <div className="md-label-medium mono" style={{ wordBreak: "break-all" }}>
+                          <div className="md-label-medium mono" style={{ wordBreak: 'break-all' }}>
                             <strong>authorPubHex:</strong> {decoded.authorPubHex}
                           </div>
                           {decoded.scope && (
@@ -428,7 +396,10 @@ export function LocalStorageView({
                             </div>
                           )}
                           {decoded.parentHashHex && (
-                            <div className="md-label-medium mono" style={{ wordBreak: "break-all" }}>
+                            <div
+                              className="md-label-medium mono"
+                              style={{ wordBreak: 'break-all' }}
+                            >
                               <strong>parentHashHex:</strong> {decoded.parentHashHex}
                             </div>
                           )}
@@ -441,13 +412,13 @@ export function LocalStorageView({
                               className="md-body-medium"
                               style={{
                                 paddingLeft: 10,
-                                borderLeft: "2px solid var(--md-outline-variant, #444)",
-                                wordBreak: "break-word",
+                                borderLeft: '2px solid var(--md-outline-variant, #444)',
+                                wordBreak: 'break-word',
                               }}
                             >
                               <span className="mono md-label-medium">
                                 [{blk.tagName} ({blk.byteLength} B)]
-                              </span>{" "}
+                              </span>{' '}
                               {blk.displayValue}
                             </div>
                           ))}
@@ -487,25 +458,23 @@ export function LocalStorageView({
                 <article
                   key={cf.subjectScope}
                   className="member-row"
-                  style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}
+                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
                 >
                   <div
                     style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
                       gap: 12,
-                      flexWrap: "wrap",
+                      flexWrap: 'wrap',
                     }}
                   >
                     <div className="member-row__left">
                       <span className="chip chip--cmnt">.chat</span>
                       <div className="member-row__text">
-                        <strong className="md-title-medium mono">
-                          {cf.subjectScope}
-                        </strong>
+                        <strong className="md-title-medium mono">{cf.subjectScope}</strong>
                         <span className="md-label-medium gov-tabular">
-                          {cf.messageCount} msg(s) · {cf.activeDraftCount} rascunho(s) ativo(s) ·{" "}
+                          {cf.messageCount} msg(s) · {cf.activeDraftCount} rascunho(s) ativo(s) ·{' '}
                           {formatByteSize(cf.rawChatBytes.length)}
                         </span>
                         <span className="md-label-medium">
@@ -519,10 +488,8 @@ export function LocalStorageView({
                       className="btn btn--sm btn--outlined"
                       onClick={() => void handleToggleInspectChatFile(cf)}
                     >
-                      <MaterialIcon
-                        name={isExpanded ? "expand_less" : "expand_more"}
-                      />
-                      <span>{isExpanded ? "Ocultar .chat" : "Inspecionar .chat"}</span>
+                      <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
+                      <span>{isExpanded ? 'Ocultar .chat' : 'Inspecionar .chat'}</span>
                     </button>
                   </div>
 
@@ -539,19 +506,17 @@ export function LocalStorageView({
                             className="md-body-medium"
                             style={{
                               paddingLeft: 10,
-                              borderLeft: "2px solid var(--md-outline-variant, #444)",
+                              borderLeft: '2px solid var(--md-outline-variant, #444)',
                             }}
                           >
                             <strong className="mono md-label-medium">
                               [{item.docTypeLabel} · seq #{item.seq} · {item.byteLength} B]
-                            </strong>{" "}
+                            </strong>{' '}
                             <span className="mono md-label-medium">
                               {shortHex(item.authorPubHex)}
                             </span>
-                            {" · "}
-                            {item.blocks
-                              .map((b) => `${b.tagName}=${b.displayValue}`)
-                              .join(" | ")}
+                            {' · '}
+                            {item.blocks.map((b) => `${b.tagName}=${b.displayValue}`).join(' | ')}
                           </div>
                         ))
                       )}

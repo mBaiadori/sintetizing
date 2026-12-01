@@ -1,6 +1,6 @@
-import { InvitePolicyValue } from "@sintetizing/wire";
-import { computeQuorumRequired } from "./projection-helpers.js";
-import { CommunityProjection, SubjectWorkshopView } from "./types.js";
+import { InvitePolicyValue } from '@sintetizing/wire';
+import { computeQuorumRequired } from './projection-helpers.js';
+import { CommunityProjection, SubjectWorkshopView } from './types.js';
 export declare const INVITE_BOOTSTRAP_MAX_MEMBERS: 5;
 /**
  * Calcula a janela de rotação (cooldown) para padrinhos de convite.

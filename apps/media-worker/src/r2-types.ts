@@ -40,7 +40,7 @@ export interface R2Bucket {
   put(
     key: string,
     value: ArrayBuffer | Uint8Array | string,
-    options?: R2PutOptions
+    options?: R2PutOptions,
   ): Promise<R2Object>;
   delete(keys: string | readonly string[]): Promise<void>;
   list(options?: R2ListOptions): Promise<R2Objects>;

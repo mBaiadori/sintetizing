@@ -1,5 +1,5 @@
-import { BinaryDocument } from "@sintetizing/wire";
-import { InspectedDocument } from "./types.js";
+import { BinaryDocument } from '@sintetizing/wire';
+import { InspectedDocument } from './types.js';
 /**
  * Converte um BinaryDocument já verificado em uma visão legível para o Explorador de Documentos.
  */

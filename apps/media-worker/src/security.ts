@@ -1,7 +1,7 @@
-import { sha256 } from "@noble/hashes/sha256";
-import { bytesToHex } from "@noble/hashes/utils";
-import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from "@sintetizing/wire";
-import { type Event, verifyEvent } from "nostr-tools";
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
+import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from '@sintetizing/wire';
+import { type Event, verifyEvent } from 'nostr-tools';
 
 export const BLOSSOM_AUTH_KIND = 24242;
 const MAX_AUTH_WINDOW_SECONDS = 600;
@@ -25,28 +25,31 @@ export function computeSha256Hex(bytes: Uint8Array): string {
  * Normaliza e valida um identificador SHA-256 hexadecimal (opcionalmente com extensão, estilo Blossom).
  */
 export function parseSha256PathParam(rawParam: string): string | null {
-  const clean = rawParam.trim().replace(/\.[a-z0-9]+$/i, "").toLowerCase();
+  const clean = rawParam
+    .trim()
+    .replace(/\.[a-z0-9]+$/i, '')
+    .toLowerCase();
   return HEX_64_REGEX.test(clean) ? clean : null;
 }
 
 const ZIP_OFFICE_MIMES: ReadonlySet<MediaMimeType> = new Set([
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.oasis.opendocument.text",
-  "application/vnd.oasis.opendocument.spreadsheet",
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
 ]);
 
 const TEXT_DOC_MIMES: ReadonlySet<MediaMimeType> = new Set([
-  "text/markdown",
-  "text/plain",
-  "text/csv",
+  'text/markdown',
+  'text/plain',
+  'text/csv',
 ]);
 
 function normalizeContentType(raw: string | null | undefined): string {
   if (!raw) {
-    return "";
+    return '';
   }
-  return (raw.split(";")[0] ?? "").trim().toLowerCase();
+  return (raw.split(';')[0] ?? '').trim().toLowerCase();
 }
 
 function isValidUtf8Text(bytes: Uint8Array): boolean {
@@ -56,7 +59,7 @@ function isValidUtf8Text(bytes: Uint8Array): boolean {
     }
   }
   try {
-    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return true;
   } catch {
     return false;
@@ -69,7 +72,7 @@ function isValidUtf8Text(bytes: Uint8Array): boolean {
  */
 export function inspectMagicBytes(
   bytes: Uint8Array,
-  declaredContentType?: string | null
+  declaredContentType?: string | null,
 ): MediaMimeType | null {
   // WebP: "RIFF" <4B size> "WEBP"
   if (
@@ -83,7 +86,7 @@ export function inspectMagicBytes(
     bytes[10] === 0x42 &&
     bytes[11] === 0x50
   ) {
-    return "image/webp";
+    return 'image/webp';
   }
 
   // PDF: "%PDF-"
@@ -95,7 +98,7 @@ export function inspectMagicBytes(
     bytes[3] === 0x46 &&
     bytes[4] === 0x2d
   ) {
-    return "application/pdf";
+    return 'application/pdf';
   }
 
   const declared = normalizeContentType(declaredContentType);
@@ -136,12 +139,12 @@ function decodeBase64Utf8(b64: string): string {
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 
 function findTagValue(tags: readonly string[][], name: string): string | null {
   for (const tag of tags) {
-    if (tag[0] === name && typeof tag[1] === "string") {
+    if (tag[0] === name && typeof tag[1] === 'string') {
       return tag[1];
     }
   }
@@ -156,26 +159,26 @@ function findTagValue(tags: readonly string[][], name: string): string | null {
 export function verifyBlossomUploadAuth(
   authHeader: string | null,
   expectedSha256: string,
-  nowMs: number
+  nowMs: number,
 ): VerifiedUploadAuth {
-  if (!authHeader || !authHeader.startsWith("Nostr ")) {
-    throw new Error("Cabeçalho Authorization: Nostr <base64> obrigatório para upload.");
+  if (!authHeader || !authHeader.startsWith('Nostr ')) {
+    throw new Error('Cabeçalho Authorization: Nostr <base64> obrigatório para upload.');
   }
 
-  const rawB64 = authHeader.slice("Nostr ".length).trim();
+  const rawB64 = authHeader.slice('Nostr '.length).trim();
   if (!rawB64) {
-    throw new Error("Token Nostr vazio.");
+    throw new Error('Token Nostr vazio.');
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(decodeBase64Utf8(rawB64));
   } catch {
-    throw new Error("Autorização Nostr malformada (Base64/JSON inválido).");
+    throw new Error('Autorização Nostr malformada (Base64/JSON inválido).');
   }
 
-  if (typeof parsed !== "object" || parsed === null) {
-    throw new Error("Evento de autorização Nostr inválido.");
+  if (typeof parsed !== 'object' || parsed === null) {
+    throw new Error('Evento de autorização Nostr inválido.');
   }
 
   const event = parsed as Event;
@@ -183,32 +186,32 @@ export function verifyBlossomUploadAuth(
     throw new Error(`Kind inválido para autorização Blossom: esperado ${BLOSSOM_AUTH_KIND}.`);
   }
   if (!verifyEvent(event)) {
-    throw new Error("Assinatura do evento Nostr de autorização inválida.");
+    throw new Error('Assinatura do evento Nostr de autorização inválida.');
   }
 
-  const action = findTagValue(event.tags, "t");
-  if (action !== "upload") {
+  const action = findTagValue(event.tags, 't');
+  if (action !== 'upload') {
     throw new Error("Tag ['t', 'upload'] obrigatória na autorização Blossom.");
   }
 
-  const tagHash = findTagValue(event.tags, "x")?.toLowerCase();
+  const tagHash = findTagValue(event.tags, 'x')?.toLowerCase();
   if (tagHash !== expectedSha256) {
     throw new Error("Hash ['x'] da autorização não confere com o SHA-256 real do arquivo.");
   }
 
-  const communityId = findTagValue(event.tags, "c")?.trim() ?? "";
+  const communityId = findTagValue(event.tags, 'c')?.trim() ?? '';
   if (communityId.length < 1 || communityId.length > 128) {
     throw new Error("Tag ['c', communityId] obrigatória para escopo da comunidade.");
   }
 
-  const expRaw = findTagValue(event.tags, "expiration");
+  const expRaw = findTagValue(event.tags, 'expiration');
   const expirationSec = expRaw ? Number(expRaw) : Number.NaN;
   const nowSec = Math.floor(nowMs / 1000);
   if (!Number.isInteger(expirationSec) || expirationSec <= nowSec) {
-    throw new Error("Autorização Blossom expirada.");
+    throw new Error('Autorização Blossom expirada.');
   }
   if (expirationSec > nowSec + MAX_AUTH_WINDOW_SECONDS) {
-    throw new Error("Janela de expiração da autorização excede o limite de 10 minutos.");
+    throw new Error('Janela de expiração da autorização excede o limite de 10 minutos.');
   }
 
   return {

@@ -4,71 +4,59 @@ import {
   type ProposalFieldView,
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
-} from "@sintetizing/domain";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppLink } from "./components/AppLink.js";
-import { CommunitiesTab, CommunitiesView } from "./components/CommunitiesView.js";
-import { CommunityFeedView } from "./components/CommunityFeedView.js";
-import { CommunityFilesView } from "./components/CommunityFilesView.js";
-import { CommunityGraphView } from "./components/CommunityGraphView.js";
-import { CommunityTemplatesView } from "./components/CommunityTemplatesView.js";
-import { InvestmentsView } from "./components/InvestmentsView.js";
-import { LocalStorageView } from "./components/LocalStorageView.js";
-import { MaterialIcon } from "./components/MaterialIcon.js";
-import { AppViewMode, NavigationRail } from "./components/NavigationRail.js";
-import { ProfileView } from "./components/ProfileView.js";
-import { WorkspaceColumns } from "./components/WorkspaceColumns.js";
-import { NavigateOptions, useAppRouter } from "./hooks/useAppRouter.js";
-import { buildProposalShareUrl, useExplorer } from "./hooks/useExplorer.js";
-import { GENERAL_CATEGORY_ID } from "./utils/format.js";
-import { resolveMediaServerUrl } from "./utils/media-client.js";
-import { MediaRuntimeProvider } from "./utils/media-context.js";
-import {
-  AppRoute,
-  graphFocusToRoute,
-  routeToGraphFocus,
-} from "./utils/router.js";
-import type { GraphFocus } from "./utils/sankey-graph.js";
+} from '@sintetizing/domain';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppLink } from './components/AppLink.js';
+import { CommunitiesTab, CommunitiesView } from './components/CommunitiesView.js';
+import { CommunityFeedView } from './components/CommunityFeedView.js';
+import { CommunityFilesView } from './components/CommunityFilesView.js';
+import { CommunityGraphView } from './components/CommunityGraphView.js';
+import { CommunityTemplatesView } from './components/CommunityTemplatesView.js';
+import { InvestmentsView } from './components/InvestmentsView.js';
+import { LocalStorageView } from './components/LocalStorageView.js';
+import { MaterialIcon } from './components/MaterialIcon.js';
+import { AppViewMode, NavigationRail } from './components/NavigationRail.js';
+import { ProfileView } from './components/ProfileView.js';
+import { WorkspaceColumns } from './components/WorkspaceColumns.js';
+import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
+import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
+import { GENERAL_CATEGORY_ID } from './utils/format.js';
+import { resolveMediaServerUrl } from './utils/media-client.js';
+import { MediaRuntimeProvider } from './utils/media-context.js';
+import { AppRoute, graphFocusToRoute, routeToGraphFocus } from './utils/router.js';
+import type { GraphFocus } from './utils/sankey-graph.js';
 import {
   clampSidebarWidth,
   loadSidebarPreferences,
   saveSidebarPreferences,
   type SidebarPreferences,
-} from "./utils/sidebar-preferences.js";
+} from './utils/sidebar-preferences.js';
 
 function isCompactViewport(): boolean {
-  return typeof window !== "undefined" && window.innerWidth <= 900;
+  return typeof window !== 'undefined' && window.innerWidth <= 900;
 }
 
 export function App() {
   const explorer = useExplorer();
   const { route, navigate } = useAppRouter();
 
-  const [displayNameInput, setDisplayNameInput] = useState("");
+  const [displayNameInput, setDisplayNameInput] = useState('');
   const [sidebarPrefs, setSidebarPrefs] = useState<SidebarPreferences>(() =>
-    loadSidebarPreferences(isCompactViewport())
+    loadSidebarPreferences(isCompactViewport()),
   );
   const sidebarCollapsed = sidebarPrefs.collapsed;
   const sidebarWidth = sidebarPrefs.width;
 
-  const setSidebarCollapsed = useCallback(
-    (updater: boolean | ((prev: boolean) => boolean)) => {
-      setSidebarPrefs((prev) => {
-        const nextCollapsed =
-          typeof updater === "function" ? updater(prev.collapsed) : updater;
-        return nextCollapsed === prev.collapsed
-          ? prev
-          : { ...prev, collapsed: nextCollapsed };
-      });
-    },
-    []
-  );
+  const setSidebarCollapsed = useCallback((updater: boolean | ((prev: boolean) => boolean)) => {
+    setSidebarPrefs((prev) => {
+      const nextCollapsed = typeof updater === 'function' ? updater(prev.collapsed) : updater;
+      return nextCollapsed === prev.collapsed ? prev : { ...prev, collapsed: nextCollapsed };
+    });
+  }, []);
 
   const handleSidebarWidthChange = useCallback((nextWidth: number) => {
     const clamped = clampSidebarWidth(nextWidth);
-    setSidebarPrefs((prev) =>
-      prev.width === clamped ? prev : { ...prev, width: clamped }
-    );
+    setSidebarPrefs((prev) => (prev.width === clamped ? prev : { ...prev, width: clamped }));
   }, []);
 
   useEffect(() => {
@@ -78,15 +66,15 @@ export function App() {
   const [showNewCategoryForm, setShowNewCategoryForm] = useState(false);
   const [confirmNewCategory, setConfirmNewCategory] = useState(false);
   const [newCatError, setNewCatError] = useState<string | null>(null);
-  const [newCatTitle, setNewCatTitle] = useState("");
-  const [newCatBody, setNewCatBody] = useState("");
+  const [newCatTitle, setNewCatTitle] = useState('');
+  const [newCatBody, setNewCatBody] = useState('');
   const [pendingTemplateLaunch, setPendingTemplateLaunch] = useState<{
     readonly subjectScope: string;
     readonly fields: readonly ProposalFieldView[];
     readonly titleHint: string;
   } | null>(null);
 
-  const routeCommunityId = "communityId" in route ? route.communityId : null;
+  const routeCommunityId = 'communityId' in route ? route.communityId : null;
   const prevSelectedCommunityIdRef = useRef<string | null>(explorer.selectedCommunityId);
 
   const closeSidebarOnMobile = () => {
@@ -122,17 +110,16 @@ export function App() {
     if (explorer.loading || !explorer.identity) {
       return;
     }
-    if (route.kind === "root") {
+    if (route.kind === 'root') {
       if (explorer.communities.length > 0) {
-        const targetId =
-          explorer.selectedCommunityId ?? explorer.communities[0]!.communityId;
-        navigate({ kind: "feed", communityId: targetId }, { replace: true });
+        const targetId = explorer.selectedCommunityId ?? explorer.communities[0]!.communityId;
+        navigate({ kind: 'feed', communityId: targetId }, { replace: true });
       } else {
-        navigate({ kind: "add-community" }, { replace: true });
+        navigate({ kind: 'add-community' }, { replace: true });
       }
       return;
     }
-    if (typeof window !== "undefined" && window.location.pathname === "/") {
+    if (typeof window !== 'undefined' && window.location.pathname === '/') {
       navigate(route, { replace: true });
     }
   }, [
@@ -149,11 +136,11 @@ export function App() {
     const prevId = prevSelectedCommunityIdRef.current;
     prevSelectedCommunityIdRef.current = explorer.selectedCommunityId;
     if (
-      route.kind === "add-community" &&
+      route.kind === 'add-community' &&
       explorer.selectedCommunityId &&
       explorer.selectedCommunityId !== prevId
     ) {
-      navigate({ kind: "feed", communityId: explorer.selectedCommunityId });
+      navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
     }
   }, [explorer.selectedCommunityId, navigate, route.kind]);
 
@@ -163,89 +150,85 @@ export function App() {
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === 'Escape') {
         setShowNewCategoryForm(false);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [showNewCategoryForm]);
 
   const activeView: AppViewMode =
-    route.kind === "graph"
-      ? "graph"
-      : route.kind === "workspace"
-        ? "workspace"
-        : route.kind === "templates"
-          ? "templates"
-          : route.kind === "files"
-            ? "files"
-            : route.kind === "investments"
-              ? "investments"
-            : route.kind === "community-settings" || route.kind === "add-community"
-            ? "communities"
-            : route.kind === "profile"
-              ? "profile"
-              : route.kind === "storage"
-                ? "storage"
-                : "feed";
+    route.kind === 'graph'
+      ? 'graph'
+      : route.kind === 'workspace'
+        ? 'workspace'
+        : route.kind === 'templates'
+          ? 'templates'
+          : route.kind === 'files'
+            ? 'files'
+            : route.kind === 'investments'
+              ? 'investments'
+              : route.kind === 'community-settings' || route.kind === 'add-community'
+                ? 'communities'
+                : route.kind === 'profile'
+                  ? 'profile'
+                  : route.kind === 'storage'
+                    ? 'storage'
+                    : 'feed';
 
   const communitiesTab: CommunitiesTab =
-    route.kind === "add-community"
-      ? "add"
-      : route.kind === "community-settings"
-        ? route.tab ?? "overview"
-        : "overview";
-  const selectedCategoryId =
-    route.kind === "workspace" ? route.categoryId : GENERAL_CATEGORY_ID;
-  const selectedSubjectScope =
-    route.kind === "workspace" ? route.subjectScope : null;
-  const selectedProposalId =
-    route.kind === "workspace" ? route.proposalId : null;
-  const showNewSubjectForm =
-    route.kind === "workspace" ? route.newSubject : false;
+    route.kind === 'add-community'
+      ? 'add'
+      : route.kind === 'community-settings'
+        ? (route.tab ?? 'overview')
+        : 'overview';
+  const selectedCategoryId = route.kind === 'workspace' ? route.categoryId : GENERAL_CATEGORY_ID;
+  const selectedSubjectScope = route.kind === 'workspace' ? route.subjectScope : null;
+  const selectedProposalId = route.kind === 'workspace' ? route.proposalId : null;
+  const showNewSubjectForm = route.kind === 'workspace' ? route.newSubject : false;
   const graphFocus: GraphFocus =
-    route.kind === "graph" ? routeToGraphFocus(route) : { kind: "community" };
+    route.kind === 'graph' ? routeToGraphFocus(route) : { kind: 'community' };
 
   const projection = explorer.projection;
   const communityTitle = explorer.selectedCommunity
-    ? projection?.activeConfig?.title ?? explorer.selectedCommunity.title
+    ? (projection?.activeConfig?.title ?? explorer.selectedCommunity.title)
     : null;
 
   useEffect(() => {
-    if (typeof document === "undefined") {
+    if (typeof document === 'undefined') {
       return;
     }
-    const commSuffix = communityTitle ? ` · ${communityTitle}` : "";
+    const commSuffix = communityTitle ? ` · ${communityTitle}` : '';
     switch (route.kind) {
-      case "profile":
-        document.title = "Meu Perfil — Sintetize";
+      case 'profile':
+        document.title = 'Meu Perfil — Sintetize';
         break;
-      case "storage":
-        document.title = "Dados Locais (Nó) — Sintetize";
+      case 'storage':
+        document.title = 'Dados Locais (Nó) — Sintetize';
         break;
-      case "add-community":
-        document.title = "Adicionar Comunidade — Sintetize";
+      case 'add-community':
+        document.title = 'Adicionar Comunidade — Sintetize';
         break;
-      case "community-settings":
+      case 'community-settings':
         document.title = `Governança${commSuffix} — Sintetize`;
         break;
-      case "graph":
+      case 'graph':
         document.title = `Grafo${commSuffix} — Sintetize`;
         break;
-      case "workspace":
+      case 'workspace':
         document.title = `Assuntos${commSuffix} — Sintetize`;
         break;
-      case "templates":
+      case 'templates':
         document.title = `Modelos${commSuffix} — Sintetize`;
         break;
-      case "files":
+      case 'files':
         document.title = `Arquivos${commSuffix} — Sintetize`;
         break;
       default:
         document.title = communityTitle
           ? `Home${commSuffix} — Sintetize`
-          : "Sintetize — Decisão Coletiva";
+          : 'Sintetize — Decisão Coletiva';
         break;
     }
   }, [communityTitle, route.kind]);
@@ -253,7 +236,7 @@ export function App() {
   // Normaliza categoryId na URL caso um deep-link tenha omitido a categoria real do assunto
   useEffect(() => {
     if (
-      route.kind !== "workspace" ||
+      route.kind !== 'workspace' ||
       !route.subjectScope ||
       !projection ||
       projection.communityId !== route.communityId
@@ -326,8 +309,8 @@ export function App() {
             </div>
           </div>
           <p className="md-body-medium" style={{ marginBottom: 16 }}>
-            Crie sua identidade para participar de comunidades, publicar propostas e
-            registrar seus apoios.
+            Crie sua identidade para participar de comunidades, publicar propostas e registrar seus
+            apoios.
           </p>
           {explorer.errorMessage && (
             <div className="banner banner--error" role="alert" style={{ marginBottom: 14 }}>
@@ -346,12 +329,8 @@ export function App() {
               required
             />
           </div>
-          <div className="btn-row" style={{ flexWrap: "wrap", gap: 10 }}>
-            <button
-              type="submit"
-              className="btn btn--primary"
-              disabled={explorer.busy}
-            >
+          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
               <MaterialIcon name="verified_user" />
               <span>Gerar identidade local</span>
             </button>
@@ -360,17 +339,14 @@ export function App() {
               className="btn btn--tonal"
               disabled={explorer.busy}
               onClick={() =>
-                void explorer.seedLargeDataset(
-                  "large",
-                  displayNameInput.trim() || undefined
-                )
+                void explorer.seedLargeDataset('large', displayNameInput.trim() || undefined)
               }
             >
               <MaterialIcon name="dataset" />
               <span>
                 {explorer.busy && explorer.seedProgress
-                  ? "Gerando seed..."
-                  : "Popular Seed de Grande Porte"}
+                  ? 'Gerando seed...'
+                  : 'Popular Seed de Grande Porte'}
               </span>
             </button>
           </div>
@@ -399,34 +375,27 @@ export function App() {
       (p) =>
         p.scope === subj.scope &&
         !explorer.hiddenDocIds.has(p.docIdHex) &&
-        p.supersededByDocIdHex === null
+        p.supersededByDocIdHex === null,
     );
-    return (
-      subjProps.length > 0 &&
-      !subjProps.some((p) => p.supporterPubs.includes(myPubHex))
-    );
+    return subjProps.length > 0 && !subjProps.some((p) => p.supporterPubs.includes(myPubHex));
   }).length;
 
   const knownCategoryIds = new Set(categories.map((c) => c.docIdHex));
   const selectedCategoryObj =
     selectedCategoryId === GENERAL_CATEGORY_ID
       ? null
-      : categories.find((c) => c.docIdHex === selectedCategoryId) ?? null;
+      : (categories.find((c) => c.docIdHex === selectedCategoryId) ?? null);
 
-  const activeCategoryTitle = selectedCategoryObj ? selectedCategoryObj.title : "Geral";
+  const activeCategoryTitle = selectedCategoryObj ? selectedCategoryObj.title : 'Geral';
 
   const filteredSubjects =
     selectedCategoryId === GENERAL_CATEGORY_ID
-      ? allSubjects.filter(
-          (s) => !s.categoryHashHex || !knownCategoryIds.has(s.categoryHashHex)
-        )
+      ? allSubjects.filter((s) => !s.categoryHashHex || !knownCategoryIds.has(s.categoryHashHex))
       : allSubjects.filter((s) => s.categoryHashHex === selectedCategoryId);
 
-  const selectedSubject =
-    allSubjects.find((s) => s.scope === selectedSubjectScope) ?? null;
+  const selectedSubject = allSubjects.find((s) => s.scope === selectedSubjectScope) ?? null;
 
-  const activeCommunityId =
-    routeCommunityId ?? explorer.selectedCommunityId ?? null;
+  const activeCommunityId = routeCommunityId ?? explorer.selectedCommunityId ?? null;
 
   const routeCommunityMissing =
     routeCommunityId !== null &&
@@ -437,7 +406,7 @@ export function App() {
       return;
     }
     navigateAndClose({
-      kind: "workspace",
+      kind: 'workspace',
       communityId: activeCommunityId,
       categoryId,
       subjectScope: null,
@@ -451,7 +420,7 @@ export function App() {
       return;
     }
     navigateAndClose({
-      kind: "workspace",
+      kind: 'workspace',
       communityId: activeCommunityId,
       categoryId,
       subjectScope: scope,
@@ -468,24 +437,20 @@ export function App() {
       focus
         ? graphFocusToRoute(activeCommunityId, focus)
         : {
-            kind: "graph",
+            kind: 'graph',
             communityId: activeCommunityId,
             categoryId: null,
             subjectScope: null,
-          }
+          },
     );
   };
 
-  const handleOpenProposalFromFeed = (
-    categoryId: string,
-    scope: string,
-    proposalId: string
-  ) => {
+  const handleOpenProposalFromFeed = (categoryId: string, scope: string, proposalId: string) => {
     if (!activeCommunityId) {
       return;
     }
     navigateAndClose({
-      kind: "workspace",
+      kind: 'workspace',
       communityId: activeCommunityId,
       categoryId,
       subjectScope: scope,
@@ -499,7 +464,7 @@ export function App() {
       return;
     }
     navigate({
-      kind: "workspace",
+      kind: 'workspace',
       communityId: activeCommunityId,
       categoryId: selectedCategoryId,
       subjectScope: scope,
@@ -513,7 +478,7 @@ export function App() {
       return;
     }
     navigateAndClose({
-      kind: "workspace",
+      kind: 'workspace',
       communityId: activeCommunityId,
       categoryId,
       subjectScope: null,
@@ -526,14 +491,14 @@ export function App() {
     e.preventDefault();
     const trimmedTitle = newCatTitle.trim();
     if (trimmedTitle.length < 5) {
-      setNewCatError("O nome da categoria deve ter pelo menos 5 caracteres.");
+      setNewCatError('O nome da categoria deve ter pelo menos 5 caracteres.');
       return;
     }
     const duplicate = categories.some(
       (cat) => cat.title.trim().toLowerCase() === trimmedTitle.toLowerCase(),
     );
     if (duplicate) {
-      setNewCatError("Já existe uma categoria com esse nome nesta comunidade.");
+      setNewCatError('Já existe uma categoria com esse nome nesta comunidade.');
       return;
     }
     setNewCatError(null);
@@ -546,8 +511,8 @@ export function App() {
       body: newCatBody.trim(),
     });
     if (createdId) {
-      setNewCatTitle("");
-      setNewCatBody("");
+      setNewCatTitle('');
+      setNewCatBody('');
       setConfirmNewCategory(false);
       setNewCatError(null);
       setShowNewCategoryForm(false);
@@ -570,9 +535,9 @@ export function App() {
       subjectScope: proposal.scope,
       proposalId: proposal.docIdHex,
     });
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
       await navigator.clipboard.writeText(url);
-      explorer.notifyStatus("Link da proposta copiado para a área de transferência.");
+      explorer.notifyStatus('Link da proposta copiado para a área de transferência.');
     }
   };
 
@@ -586,7 +551,7 @@ export function App() {
         ? subj.categoryHashHex
         : GENERAL_CATEGORY_ID;
     navigateAndClose({
-      kind: "workspace",
+      kind: 'workspace',
       communityId: explorer.selectedCommunityId,
       categoryId,
       subjectScope: scope,
@@ -602,234 +567,68 @@ export function App() {
   return (
     <MediaRuntimeProvider value={mediaRuntimeValue}>
       <div className="explorer-shell">
-      <div className="app-shell">
-        <NavigationRail
-          activeView={activeView}
-          isAddingCommunity={
-            activeView === "communities" && communitiesTab === "add"
-          }
-          communities={explorer.communities}
-          selectedCommunityId={explorer.selectedCommunityId}
-          selectedCommunityTitle={communityTitle}
-          identityName={explorer.identity.displayName}
-          syncState={explorer.syncState}
-          categories={categories}
-          subjects={allSubjects}
-          chatSubjectScopes={chatSubjectScopes}
-          hiddenDocIds={explorer.hiddenDocIds}
-          selectedCategoryId={selectedCategoryId}
-          selectedSubjectScope={selectedSubjectScope}
-          pendingSupportCount={pendingSupportCount}
-          invtEnabled={Boolean(
-            projection?.activeConfig?.invtEnabled ||
-              (projection?.investmentLedger.investments.length ?? 0) > 0
-          )}
-          pendingInvestmentCount={projection?.investmentLedger.pendingCount ?? 0}
-          hasCommunity={explorer.selectedCommunity !== null}
-          collapsed={sidebarCollapsed}
-          width={sidebarWidth}
-          busy={explorer.busy}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-          onWidthChange={handleSidebarWidthChange}
-          onResync={explorer.resync}
-          onNavigate={navigateAndClose}
-          onRequestNewCategory={() => {
-            setShowNewCategoryForm(true);
-            closeSidebarOnMobile();
-          }}
-        />
+        <div className="app-shell">
+          <NavigationRail
+            activeView={activeView}
+            isAddingCommunity={activeView === 'communities' && communitiesTab === 'add'}
+            communities={explorer.communities}
+            selectedCommunityId={explorer.selectedCommunityId}
+            selectedCommunityTitle={communityTitle}
+            identityName={explorer.identity.displayName}
+            syncState={explorer.syncState}
+            categories={categories}
+            subjects={allSubjects}
+            chatSubjectScopes={chatSubjectScopes}
+            hiddenDocIds={explorer.hiddenDocIds}
+            selectedCategoryId={selectedCategoryId}
+            selectedSubjectScope={selectedSubjectScope}
+            pendingSupportCount={pendingSupportCount}
+            invtEnabled={Boolean(
+              projection?.activeConfig?.invtEnabled ||
+              (projection?.investmentLedger.investments.length ?? 0) > 0,
+            )}
+            pendingInvestmentCount={projection?.investmentLedger.pendingCount ?? 0}
+            hasCommunity={explorer.selectedCommunity !== null}
+            collapsed={sidebarCollapsed}
+            width={sidebarWidth}
+            busy={explorer.busy}
+            onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+            onWidthChange={handleSidebarWidthChange}
+            onResync={explorer.resync}
+            onNavigate={navigateAndClose}
+            onRequestNewCategory={() => {
+              setShowNewCategoryForm(true);
+              closeSidebarOnMobile();
+            }}
+          />
 
-        <main className="app-content">
-          {(explorer.statusMessage || explorer.errorMessage) && (
-            <div className="app-banners">
-              {explorer.statusMessage && (
-                <div className="banner banner--info" role="status">
-                  <MaterialIcon name="info" />
-                  <span>{explorer.statusMessage}</span>
-                </div>
-              )}
-
-              {explorer.errorMessage && (
-                <div className="banner banner--error" role="alert">
-                  <MaterialIcon name="close" />
-                  <span>{explorer.errorMessage}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeView === "communities" && (
-            <div className="subview-frame">
-              <header className="channel-topbar">
-                <div className="channel-topbar__left">
-                  <button
-                    type="button"
-                    className={
-                      sidebarCollapsed
-                        ? "icon-btn"
-                        : "icon-btn channel-topbar__menu-mobile"
-                    }
-                    onClick={() => setSidebarCollapsed((prev) => !prev)}
-                    title="Mostrar barra lateral"
-                    aria-label="Mostrar barra lateral"
-                  >
-                    <MaterialIcon name="menu" />
-                  </button>
-                  <div className="channel-title-wrap">
-                    <MaterialIcon
-                      name={communitiesTab === "add" ? "add" : "gavel"}
-                    />
-                    <h1 className="channel-title">
-                      {communitiesTab === "add" || !explorer.selectedCommunity
-                        ? "Adicionar Comunidade"
-                        : `Governança · ${communityTitle ?? "Comunidade"}`}
-                    </h1>
+          <main className="app-content">
+            {(explorer.statusMessage || explorer.errorMessage) && (
+              <div className="app-banners">
+                {explorer.statusMessage && (
+                  <div className="banner banner--info" role="status">
+                    <MaterialIcon name="info" />
+                    <span>{explorer.statusMessage}</span>
                   </div>
-                </div>
-              </header>
-              <div className="subview-scroll">
-                <div className="subview-container">
-                  <CommunitiesView
-                    myPubHex={myPubHex}
-                    selectedCommunity={explorer.selectedCommunity}
-                    projection={projection}
-                    generatedInviteCode={explorer.generatedInviteCode}
-                    activeTab={communitiesTab}
-                    busy={explorer.busy}
-                    seedProgress={explorer.seedProgress}
-                    onChangeTab={(nextTab) => {
-                      if (nextTab === "add") {
-                        navigate({ kind: "add-community" });
-                      } else if (explorer.selectedCommunityId) {
-                        navigate({
-                          kind: "community-settings",
-                          communityId: explorer.selectedCommunityId,
-                          tab: nextTab,
-                        });
-                      }
-                    }}
-                    onGoToWorkspace={() => {
-                      if (explorer.selectedCommunityId) {
-                        navigate({
-                          kind: "workspace",
-                          communityId: explorer.selectedCommunityId,
-                          categoryId: GENERAL_CATEGORY_ID,
-                          subjectScope: null,
-                          proposalId: null,
-                          newSubject: false,
-                        });
-                      }
-                    }}
-                    onCreateCommunity={explorer.createCommunity}
-                    onJoinWithInvite={explorer.joinWithInvite}
-                    onUpdateRelays={explorer.updateRelays}
-                    onProposeConfigVersion={explorer.proposeConfigVersion}
-                    onSupportConfigVersion={explorer.supportConfigVersion}
-                    onGenerateInvite={() => explorer.generateInvite()}
-                    onEndorseInvite={explorer.endorseInvite}
-                    onLeaveCommunity={explorer.leaveCommunity}
-                    onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+                )}
 
-          {activeView === "profile" && (
-            <div className="subview-frame">
-              <header className="channel-topbar">
-                <div className="channel-topbar__left">
-                  <button
-                    type="button"
-                    className={
-                      sidebarCollapsed
-                        ? "icon-btn"
-                        : "icon-btn channel-topbar__menu-mobile"
-                    }
-                    onClick={() => setSidebarCollapsed((prev) => !prev)}
-                    title="Mostrar barra lateral"
-                    aria-label="Mostrar barra lateral"
-                  >
-                    <MaterialIcon name="menu" />
-                  </button>
-                  <div className="channel-title-wrap">
-                    <MaterialIcon name="person" />
-                    <h1 className="channel-title">Meu Perfil e Apoios</h1>
+                {explorer.errorMessage && (
+                  <div className="banner banner--error" role="alert">
+                    <MaterialIcon name="close" />
+                    <span>{explorer.errorMessage}</span>
                   </div>
-                </div>
-              </header>
-              <div className="subview-scroll">
-                <div className="subview-container">
-                  <ProfileView
-                    identity={explorer.identity}
-                    selectedCommunityTitle={communityTitle}
-                    projection={projection}
-                    busy={explorer.busy}
-                    seedProgress={explorer.seedProgress}
-                    onOpenProposal={handleJumpToProposalFromProfile}
-                    onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
-                    onResetAllData={async () => {
-                      await explorer.resetAllData();
-                      navigate({ kind: "root" }, { replace: true });
-                    }}
-                  />
-                </div>
+                )}
               </div>
-            </div>
-          )}
+            )}
 
-          {activeView === "storage" && (
-            <div className="subview-frame">
-              <header className="channel-topbar">
-                <div className="channel-topbar__left">
-                  <button
-                    type="button"
-                    className={
-                      sidebarCollapsed
-                        ? "icon-btn"
-                        : "icon-btn channel-topbar__menu-mobile"
-                    }
-                    onClick={() => setSidebarCollapsed((prev) => !prev)}
-                    title="Mostrar barra lateral"
-                    aria-label="Mostrar barra lateral"
-                  >
-                    <MaterialIcon name="menu" />
-                  </button>
-                  <div className="channel-title-wrap">
-                    <MaterialIcon name="dataset" />
-                    <h1 className="channel-title">Dados Locais deste Nó</h1>
-                  </div>
-                </div>
-              </header>
-              <div className="subview-scroll">
-                <div className="subview-container">
-                  <LocalStorageView
-                    identity={explorer.identity}
-                    communities={explorer.communities}
-                    loadAllPackets={explorer.listAllStoredPackets}
-                    loadAllChatFiles={explorer.listAllChatFiles}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {(activeView === "feed" ||
-            activeView === "graph" ||
-            activeView === "workspace" ||
-            activeView === "templates" ||
-            activeView === "files" ||
-            activeView === "investments") &&
-            (!explorer.selectedCommunity || routeCommunityMissing) && (
+            {activeView === 'communities' && (
               <div className="subview-frame">
                 <header className="channel-topbar">
                   <div className="channel-topbar__left">
                     <button
                       type="button"
                       className={
-                        sidebarCollapsed
-                          ? "icon-btn"
-                          : "icon-btn channel-topbar__menu-mobile"
+                        sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
                       }
                       onClick={() => setSidebarCollapsed((prev) => !prev)}
                       title="Mostrar barra lateral"
@@ -838,40 +637,192 @@ export function App() {
                       <MaterialIcon name="menu" />
                     </button>
                     <div className="channel-title-wrap">
-                      <MaterialIcon name="hub" />
-                      <h1 className="channel-title">Sintetize</h1>
+                      <MaterialIcon name={communitiesTab === 'add' ? 'add' : 'gavel'} />
+                      <h1 className="channel-title">
+                        {communitiesTab === 'add' || !explorer.selectedCommunity
+                          ? 'Adicionar Comunidade'
+                          : `Governança · ${communityTitle ?? 'Comunidade'}`}
+                      </h1>
                     </div>
                   </div>
                 </header>
                 <div className="subview-scroll">
-                  <div className="empty-state">
-                    <MaterialIcon name="groups" />
-                    <h2 className="md-title-medium">
-                      {routeCommunityMissing
-                        ? "Comunidade não encontrada localmente"
-                        : "Nenhuma comunidade ainda"}
-                    </h2>
-                    <p className="md-body-medium">
-                      {routeCommunityMissing
-                        ? "Você ainda não entrou nesta comunidade neste dispositivo. Use um código de convite ou selecione outra comunidade."
-                        : "Crie sua primeira comunidade ou entre usando um código de convite para começar a debater."}
-                    </p>
-                    <AppLink
-                      to={{ kind: "add-community" }}
-                      onNavigate={navigateAndClose}
-                      className="btn btn--primary"
-                    >
-                      <MaterialIcon name="add" />
-                      <span>Criar ou entrar em comunidade</span>
-                    </AppLink>
+                  <div className="subview-container">
+                    <CommunitiesView
+                      myPubHex={myPubHex}
+                      selectedCommunity={explorer.selectedCommunity}
+                      projection={projection}
+                      generatedInviteCode={explorer.generatedInviteCode}
+                      activeTab={communitiesTab}
+                      busy={explorer.busy}
+                      seedProgress={explorer.seedProgress}
+                      onChangeTab={(nextTab) => {
+                        if (nextTab === 'add') {
+                          navigate({ kind: 'add-community' });
+                        } else if (explorer.selectedCommunityId) {
+                          navigate({
+                            kind: 'community-settings',
+                            communityId: explorer.selectedCommunityId,
+                            tab: nextTab,
+                          });
+                        }
+                      }}
+                      onGoToWorkspace={() => {
+                        if (explorer.selectedCommunityId) {
+                          navigate({
+                            kind: 'workspace',
+                            communityId: explorer.selectedCommunityId,
+                            categoryId: GENERAL_CATEGORY_ID,
+                            subjectScope: null,
+                            proposalId: null,
+                            newSubject: false,
+                          });
+                        }
+                      }}
+                      onCreateCommunity={explorer.createCommunity}
+                      onJoinWithInvite={explorer.joinWithInvite}
+                      onUpdateRelays={explorer.updateRelays}
+                      onProposeConfigVersion={explorer.proposeConfigVersion}
+                      onSupportConfigVersion={explorer.supportConfigVersion}
+                      onGenerateInvite={() => explorer.generateInvite()}
+                      onEndorseInvite={explorer.endorseInvite}
+                      onLeaveCommunity={explorer.leaveCommunity}
+                      onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+                    />
                   </div>
                 </div>
               </div>
             )}
 
-          {activeView === "feed" &&
-            explorer.selectedCommunity &&
-            !routeCommunityMissing && (
+            {activeView === 'profile' && (
+              <div className="subview-frame">
+                <header className="channel-topbar">
+                  <div className="channel-topbar__left">
+                    <button
+                      type="button"
+                      className={
+                        sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
+                      }
+                      onClick={() => setSidebarCollapsed((prev) => !prev)}
+                      title="Mostrar barra lateral"
+                      aria-label="Mostrar barra lateral"
+                    >
+                      <MaterialIcon name="menu" />
+                    </button>
+                    <div className="channel-title-wrap">
+                      <MaterialIcon name="person" />
+                      <h1 className="channel-title">Meu Perfil e Apoios</h1>
+                    </div>
+                  </div>
+                </header>
+                <div className="subview-scroll">
+                  <div className="subview-container">
+                    <ProfileView
+                      identity={explorer.identity}
+                      selectedCommunityTitle={communityTitle}
+                      projection={projection}
+                      busy={explorer.busy}
+                      seedProgress={explorer.seedProgress}
+                      onOpenProposal={handleJumpToProposalFromProfile}
+                      onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+                      onResetAllData={async () => {
+                        await explorer.resetAllData();
+                        navigate({ kind: 'root' }, { replace: true });
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeView === 'storage' && (
+              <div className="subview-frame">
+                <header className="channel-topbar">
+                  <div className="channel-topbar__left">
+                    <button
+                      type="button"
+                      className={
+                        sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
+                      }
+                      onClick={() => setSidebarCollapsed((prev) => !prev)}
+                      title="Mostrar barra lateral"
+                      aria-label="Mostrar barra lateral"
+                    >
+                      <MaterialIcon name="menu" />
+                    </button>
+                    <div className="channel-title-wrap">
+                      <MaterialIcon name="dataset" />
+                      <h1 className="channel-title">Dados Locais deste Nó</h1>
+                    </div>
+                  </div>
+                </header>
+                <div className="subview-scroll">
+                  <div className="subview-container">
+                    <LocalStorageView
+                      identity={explorer.identity}
+                      communities={explorer.communities}
+                      loadAllPackets={explorer.listAllStoredPackets}
+                      loadAllChatFiles={explorer.listAllChatFiles}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {(activeView === 'feed' ||
+              activeView === 'graph' ||
+              activeView === 'workspace' ||
+              activeView === 'templates' ||
+              activeView === 'files' ||
+              activeView === 'investments') &&
+              (!explorer.selectedCommunity || routeCommunityMissing) && (
+                <div className="subview-frame">
+                  <header className="channel-topbar">
+                    <div className="channel-topbar__left">
+                      <button
+                        type="button"
+                        className={
+                          sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
+                        }
+                        onClick={() => setSidebarCollapsed((prev) => !prev)}
+                        title="Mostrar barra lateral"
+                        aria-label="Mostrar barra lateral"
+                      >
+                        <MaterialIcon name="menu" />
+                      </button>
+                      <div className="channel-title-wrap">
+                        <MaterialIcon name="hub" />
+                        <h1 className="channel-title">Sintetize</h1>
+                      </div>
+                    </div>
+                  </header>
+                  <div className="subview-scroll">
+                    <div className="empty-state">
+                      <MaterialIcon name="groups" />
+                      <h2 className="md-title-medium">
+                        {routeCommunityMissing
+                          ? 'Comunidade não encontrada localmente'
+                          : 'Nenhuma comunidade ainda'}
+                      </h2>
+                      <p className="md-body-medium">
+                        {routeCommunityMissing
+                          ? 'Você ainda não entrou nesta comunidade neste dispositivo. Use um código de convite ou selecione outra comunidade.'
+                          : 'Crie sua primeira comunidade ou entre usando um código de convite para começar a debater.'}
+                      </p>
+                      <AppLink
+                        to={{ kind: 'add-community' }}
+                        onNavigate={navigateAndClose}
+                        className="btn btn--primary"
+                      >
+                        <MaterialIcon name="add" />
+                        <span>Criar ou entrar em comunidade</span>
+                      </AppLink>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            {activeView === 'feed' && explorer.selectedCommunity && !routeCommunityMissing && (
               <CommunityFeedView
                 myPubHex={myPubHex}
                 communityTitle={communityTitle ?? explorer.selectedCommunity.title}
@@ -889,7 +840,7 @@ export function App() {
                 onOpenCommunitySettings={() => {
                   if (explorer.selectedCommunityId) {
                     navigateAndClose({
-                      kind: "community-settings",
+                      kind: 'community-settings',
                       communityId: explorer.selectedCommunityId,
                     });
                   }
@@ -897,9 +848,7 @@ export function App() {
               />
             )}
 
-          {activeView === "graph" &&
-            explorer.selectedCommunity &&
-            !routeCommunityMissing && (
+            {activeView === 'graph' && explorer.selectedCommunity && !routeCommunityMissing && (
               <CommunityGraphView
                 myPubHex={myPubHex}
                 communityTitle={communityTitle ?? explorer.selectedCommunity.title}
@@ -909,9 +858,7 @@ export function App() {
                 busy={explorer.busy}
                 onChangeFocus={(nextFocus) => {
                   if (explorer.selectedCommunityId) {
-                    navigate(
-                      graphFocusToRoute(explorer.selectedCommunityId, nextFocus)
-                    );
+                    navigate(graphFocusToRoute(explorer.selectedCommunityId, nextFocus));
                   }
                 }}
                 onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
@@ -923,74 +870,72 @@ export function App() {
               />
             )}
 
-          {activeView === "templates" &&
-            explorer.selectedCommunity &&
-            !routeCommunityMissing &&
-            route.kind === "templates" && (
-              <CommunityTemplatesView
-                myPubHex={myPubHex}
-                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
-                projection={projection}
-                selectedCategoryId={route.categoryId}
-                selectedTemplateId={route.templateId}
-                sidebarCollapsed={sidebarCollapsed}
-                busy={explorer.busy}
-                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                onSelectCategory={(categoryId) => {
-                  if (explorer.selectedCommunityId) {
-                    navigate({
-                      kind: "templates",
-                      communityId: explorer.selectedCommunityId,
-                      categoryId,
-                      templateId: null,
+            {activeView === 'templates' &&
+              explorer.selectedCommunity &&
+              !routeCommunityMissing &&
+              route.kind === 'templates' && (
+                <CommunityTemplatesView
+                  myPubHex={myPubHex}
+                  communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+                  projection={projection}
+                  selectedCategoryId={route.categoryId}
+                  selectedTemplateId={route.templateId}
+                  sidebarCollapsed={sidebarCollapsed}
+                  busy={explorer.busy}
+                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                  onSelectCategory={(categoryId) => {
+                    if (explorer.selectedCommunityId) {
+                      navigate({
+                        kind: 'templates',
+                        communityId: explorer.selectedCommunityId,
+                        categoryId,
+                        templateId: null,
+                      });
+                    }
+                  }}
+                  onSelectTemplate={(templateId) => {
+                    if (explorer.selectedCommunityId) {
+                      navigate({
+                        kind: 'templates',
+                        communityId: explorer.selectedCommunityId,
+                        categoryId: route.categoryId,
+                        templateId,
+                      });
+                    }
+                  }}
+                  onCreateTemplateCategory={explorer.createTemplateCategory}
+                  onCreateProposalTemplate={explorer.createProposalTemplate}
+                  onPickTemplate={explorer.pickProposalTemplate}
+                  onUseTemplateInSubject={(
+                    template: ProposalTemplateSummaryView,
+                    subjectScope: string,
+                  ) => {
+                    if (!explorer.selectedCommunityId) {
+                      return;
+                    }
+                    const subj = allSubjects.find((s) => s.scope === subjectScope);
+                    const resolvedCatId =
+                      subj?.categoryHashHex && knownCategoryIds.has(subj.categoryHashHex)
+                        ? subj.categoryHashHex
+                        : GENERAL_CATEGORY_ID;
+                    setPendingTemplateLaunch({
+                      subjectScope,
+                      fields: template.fields,
+                      titleHint: template.title,
                     });
-                  }
-                }}
-                onSelectTemplate={(templateId) => {
-                  if (explorer.selectedCommunityId) {
-                    navigate({
-                      kind: "templates",
+                    navigateAndClose({
+                      kind: 'workspace',
                       communityId: explorer.selectedCommunityId,
-                      categoryId: route.categoryId,
-                      templateId,
+                      categoryId: resolvedCatId,
+                      subjectScope,
+                      proposalId: null,
+                      newSubject: false,
                     });
-                  }
-                }}
-                onCreateTemplateCategory={explorer.createTemplateCategory}
-                onCreateProposalTemplate={explorer.createProposalTemplate}
-                onPickTemplate={explorer.pickProposalTemplate}
-                onUseTemplateInSubject={(
-                  template: ProposalTemplateSummaryView,
-                  subjectScope: string
-                ) => {
-                  if (!explorer.selectedCommunityId) {
-                    return;
-                  }
-                  const subj = allSubjects.find((s) => s.scope === subjectScope);
-                  const resolvedCatId =
-                    subj?.categoryHashHex && knownCategoryIds.has(subj.categoryHashHex)
-                      ? subj.categoryHashHex
-                      : GENERAL_CATEGORY_ID;
-                  setPendingTemplateLaunch({
-                    subjectScope,
-                    fields: template.fields,
-                    titleHint: template.title,
-                  });
-                  navigateAndClose({
-                    kind: "workspace",
-                    communityId: explorer.selectedCommunityId,
-                    categoryId: resolvedCatId,
-                    subjectScope,
-                    proposalId: null,
-                    newSubject: false,
-                  });
-                }}
-              />
-            )}
+                  }}
+                />
+              )}
 
-          {activeView === "files" &&
-            explorer.selectedCommunity &&
-            !routeCommunityMissing && (
+            {activeView === 'files' && explorer.selectedCommunity && !routeCommunityMissing && (
               <CommunityFilesView
                 communityTitle={communityTitle ?? explorer.selectedCommunity.title}
                 projection={projection}
@@ -1005,33 +950,31 @@ export function App() {
               />
             )}
 
-          {activeView === "investments" &&
-            explorer.selectedCommunity &&
-            !routeCommunityMissing && (
-              <InvestmentsView
-                myPubHex={myPubHex}
-                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
-                projection={projection}
-                sidebarCollapsed={sidebarCollapsed}
-                busy={explorer.busy}
-                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                onOpenCommunitySettings={() => {
-                  if (explorer.selectedCommunityId) {
-                    navigateAndClose({
-                      kind: "community-settings",
-                      communityId: explorer.selectedCommunityId,
-                    });
-                  }
-                }}
-                onSubmitInvestment={explorer.submitInvestment}
-                onSupportInvestment={explorer.supportInvestment}
-                onWithdrawInvestmentSupport={explorer.withdrawInvestmentSupport}
-              />
-            )}
+            {activeView === 'investments' &&
+              explorer.selectedCommunity &&
+              !routeCommunityMissing && (
+                <InvestmentsView
+                  myPubHex={myPubHex}
+                  communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+                  projection={projection}
+                  sidebarCollapsed={sidebarCollapsed}
+                  busy={explorer.busy}
+                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                  onOpenCommunitySettings={() => {
+                    if (explorer.selectedCommunityId) {
+                      navigateAndClose({
+                        kind: 'community-settings',
+                        communityId: explorer.selectedCommunityId,
+                      });
+                    }
+                  }}
+                  onSubmitInvestment={explorer.submitInvestment}
+                  onSupportInvestment={explorer.supportInvestment}
+                  onWithdrawInvestmentSupport={explorer.withdrawInvestmentSupport}
+                />
+              )}
 
-          {activeView === "workspace" &&
-            explorer.selectedCommunity &&
-            !routeCommunityMissing && (
+            {activeView === 'workspace' && explorer.selectedCommunity && !routeCommunityMissing && (
               <WorkspaceColumns
                 myPubHex={myPubHex}
                 activeQuorumPct={projection?.activeConfig?.quorumPct ?? 51}
@@ -1043,9 +986,7 @@ export function App() {
                 selectedSubject={selectedSubject}
                 proposals={allProposals}
                 selectedProposalId={selectedProposalId}
-                templateCategories={
-                  projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES
-                }
+                templateCategories={projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES}
                 templates={projection?.templates ?? []}
                 pendingTemplateLaunch={pendingTemplateLaunch}
                 drafts={explorer.drafts}
@@ -1057,9 +998,8 @@ export function App() {
                 }
                 chatFileRecord={
                   selectedSubject
-                    ? (explorer.chatFiles.find(
-                        (f) => f.subjectScope === selectedSubject.scope
-                      ) ?? null)
+                    ? (explorer.chatFiles.find((f) => f.subjectScope === selectedSubject.scope) ??
+                      null)
                     : null
                 }
                 sidebarCollapsed={sidebarCollapsed}
@@ -1070,7 +1010,7 @@ export function App() {
                 onOpenNewSubjectForm={() => {
                   if (explorer.selectedCommunityId) {
                     navigate({
-                      kind: "workspace",
+                      kind: 'workspace',
                       communityId: explorer.selectedCommunityId,
                       categoryId: selectedCategoryId,
                       subjectScope: null,
@@ -1082,7 +1022,7 @@ export function App() {
                 onCloseNewSubjectForm={() => {
                   if (explorer.selectedCommunityId) {
                     navigate({
-                      kind: "workspace",
+                      kind: 'workspace',
                       communityId: explorer.selectedCommunityId,
                       categoryId: selectedCategoryId,
                       subjectScope: null,
@@ -1095,7 +1035,7 @@ export function App() {
                 onSelectProposal={(docIdHex) => {
                   if (explorer.selectedCommunityId) {
                     navigate({
-                      kind: "workspace",
+                      kind: 'workspace',
                       communityId: explorer.selectedCommunityId,
                       categoryId: selectedCategoryId,
                       subjectScope: selectedSubjectScope,
@@ -1120,139 +1060,126 @@ export function App() {
                 onOpenGraph={(focus) => handleOpenGraph(focus)}
               />
             )}
-        </main>
-      </div>
-
-      {/* Modal limpo para criação de nova categoria */}
-      {showNewCategoryForm && explorer.selectedCommunity && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="new-cat-heading"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowNewCategoryForm(false);
-            }
-          }}
-        >
-          <form
-            className="modal-card"
-            onSubmit={(e) => void handleCreateCategorySubmit(e)}
-          >
-            <div className="composer-card__header">
-              <h2 id="new-cat-heading" className="md-title-large">
-                Nova Categoria
-              </h2>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => {
-                  setConfirmNewCategory(false);
-                  setNewCatError(null);
-                  setShowNewCategoryForm(false);
-                }}
-                aria-label="Fechar modal"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            </div>
-            {newCatError && (
-              <p className="md-body-small" style={{ color: "var(--md-sys-color-error)" }}>
-                {newCatError}
-              </p>
-            )}
-            {!confirmNewCategory ? (
-              <>
-                <div className="field">
-                  <label htmlFor="new-cat-title">
-                    Nome da categoria (mín. 5 caracteres)
-                  </label>
-                  <input
-                    id="new-cat-title"
-                    className="input"
-                    minLength={5}
-                    required
-                    autoFocus
-                    value={newCatTitle}
-                    onChange={(e) => {
-                      setNewCatTitle(e.target.value);
-                      if (newCatError) setNewCatError(null);
-                    }}
-                    placeholder="Ex.: Infraestrutura"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="new-cat-body">Descrição (opcional)</label>
-                  <input
-                    id="new-cat-body"
-                    className="input"
-                    value={newCatBody}
-                    onChange={(e) => setNewCatBody(e.target.value)}
-                    placeholder="Ex.: Obras, iluminação e manutenção"
-                  />
-                </div>
-                <div className="btn-row">
-                  <button
-                    type="submit"
-                    className="btn btn--primary"
-                    disabled={explorer.busy}
-                  >
-                    <MaterialIcon name="visibility" />
-                    <span>Revisar categoria</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--outlined"
-                    onClick={() => {
-                      setConfirmNewCategory(false);
-                      setNewCatError(null);
-                      setShowNewCategoryForm(false);
-                    }}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="confirm-publish-box">
-                <h3 className="md-title-small">Confirmar publicação da categoria</h3>
-                <p className="md-body-small">
-                  Depois de publicada na rede, a categoria não pode ser apagada.
-                </p>
-                <ul className="confirm-publish-list">
-                  <li>
-                    <strong>Nome:</strong> {newCatTitle.trim()}
-                  </li>
-                  {newCatBody.trim() && (
-                    <li>
-                      <strong>Descrição:</strong> {newCatBody.trim()}
-                    </li>
-                  )}
-                </ul>
-                <div className="btn-row">
-                  <button
-                    type="submit"
-                    className="btn btn--primary"
-                    disabled={explorer.busy}
-                  >
-                    <MaterialIcon name="send" />
-                    <span>Confirmar e publicar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--outlined"
-                    onClick={() => setConfirmNewCategory(false)}
-                  >
-                    Voltar para editar
-                  </button>
-                </div>
-              </div>
-            )}
-          </form>
+          </main>
         </div>
-      )}
-    </div>
+
+        {/* Modal limpo para criação de nova categoria */}
+        {showNewCategoryForm && explorer.selectedCommunity && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-cat-heading"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setShowNewCategoryForm(false);
+              }
+            }}
+          >
+            <form className="modal-card" onSubmit={(e) => void handleCreateCategorySubmit(e)}>
+              <div className="composer-card__header">
+                <h2 id="new-cat-heading" className="md-title-large">
+                  Nova Categoria
+                </h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => {
+                    setConfirmNewCategory(false);
+                    setNewCatError(null);
+                    setShowNewCategoryForm(false);
+                  }}
+                  aria-label="Fechar modal"
+                >
+                  <MaterialIcon name="close" />
+                </button>
+              </div>
+              {newCatError && (
+                <p className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
+                  {newCatError}
+                </p>
+              )}
+              {!confirmNewCategory ? (
+                <>
+                  <div className="field">
+                    <label htmlFor="new-cat-title">Nome da categoria (mín. 5 caracteres)</label>
+                    <input
+                      id="new-cat-title"
+                      className="input"
+                      minLength={5}
+                      required
+                      autoFocus
+                      value={newCatTitle}
+                      onChange={(e) => {
+                        setNewCatTitle(e.target.value);
+                        if (newCatError) setNewCatError(null);
+                      }}
+                      placeholder="Ex.: Infraestrutura"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="new-cat-body">Descrição (opcional)</label>
+                    <input
+                      id="new-cat-body"
+                      className="input"
+                      value={newCatBody}
+                      onChange={(e) => setNewCatBody(e.target.value)}
+                      placeholder="Ex.: Obras, iluminação e manutenção"
+                    />
+                  </div>
+                  <div className="btn-row">
+                    <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
+                      <MaterialIcon name="visibility" />
+                      <span>Revisar categoria</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--outlined"
+                      onClick={() => {
+                        setConfirmNewCategory(false);
+                        setNewCatError(null);
+                        setShowNewCategoryForm(false);
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="confirm-publish-box">
+                  <h3 className="md-title-small">Confirmar publicação da categoria</h3>
+                  <p className="md-body-small">
+                    Depois de publicada na rede, a categoria não pode ser apagada.
+                  </p>
+                  <ul className="confirm-publish-list">
+                    <li>
+                      <strong>Nome:</strong> {newCatTitle.trim()}
+                    </li>
+                    {newCatBody.trim() && (
+                      <li>
+                        <strong>Descrição:</strong> {newCatBody.trim()}
+                      </li>
+                    )}
+                  </ul>
+                  <div className="btn-row">
+                    <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
+                      <MaterialIcon name="send" />
+                      <span>Confirmar e publicar</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--outlined"
+                      onClick={() => setConfirmNewCategory(false)}
+                    >
+                      Voltar para editar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+        )}
+      </div>
     </MediaRuntimeProvider>
   );
 }

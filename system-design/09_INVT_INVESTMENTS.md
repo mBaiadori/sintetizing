@@ -7,7 +7,7 @@
 ## 1. Filosofia e Princípios
 
 1. **Estrutura mínima no código, acordos livres nas pessoas:**
-   O protocolo não impõe regras jurídicas rígidas de conversão monetária, saída ou sucessão dentro de código engessado. As definições do que vale `1 unidade`, como pagar em caso de saída, o que fazer em caso de falecimento e se mudanças futuras no estatuto valem *na data do aporte* ou *sempre pela regra atual* ficam escritas e aprovadas no **estatuto da comunidade (`.cmnt`)** — relacionáveis pelas datas e hashes dos documentos.
+   O protocolo não impõe regras jurídicas rígidas de conversão monetária, saída ou sucessão dentro de código engessado. As definições do que vale `1 unidade`, como pagar em caso de saída, o que fazer em caso de falecimento e se mudanças futuras no estatuto valem _na data do aporte_ ou _sempre pela regra atual_ ficam escritas e aprovadas no **estatuto da comunidade (`.cmnt`)** — relacionáveis pelas datas e hashes dos documentos.
 2. **Opcional por comunidade:**
    A vertente `.invt` é habilitada opcionalmente no `.cmnt` (v1 na criação ou v2+ por quórum). Comunidades que não precisam registrar investimentos não ativam o módulo e continuam operando normalmente.
 3. **Sem proprietário (Governança ≠ Participação Econômica):**
@@ -24,10 +24,10 @@ Utiliza exatamente o mesmo envelope binário de **102 bytes de cabeçalho + fita
 
 ### 2.1. Novo Universo e Tipos de Documento (`docType`)
 
-| Constante | Valor | `DocUniverse` | Papel | `seq` |
-| :--- | :---: | :---: | :--- | :--- |
-| `DocType.INVESTMENT` | `11` | `"invt"` | Registro de **Aporte** (`+`) ou **Resgate/Baixa** (`-`) em unidades inteiras | `1` (revisões pré-aprovação usam `PARENT_HASH`) |
-| `DocType.INVESTMENT_PICK` | `12` | `"memb"` | Apoio (ou retirada de apoio) de membro ativo a um documento `.invt` | Monotônico crescente (`>= 1`) via `store.getNextSeq` |
+| Constante                 | Valor | `DocUniverse` | Papel                                                                        | `seq`                                                |
+| :------------------------ | :---: | :-----------: | :--------------------------------------------------------------------------- | :--------------------------------------------------- |
+| `DocType.INVESTMENT`      | `11`  |   `"invt"`    | Registro de **Aporte** (`+`) ou **Resgate/Baixa** (`-`) em unidades inteiras | `1` (revisões pré-aprovação usam `PARENT_HASH`)      |
+| `DocType.INVESTMENT_PICK` | `12`  |   `"memb"`    | Apoio (ou retirada de apoio) de membro ativo a um documento `.invt`          | Monotônico crescente (`>= 1`) via `store.getNextSeq` |
 
 > **Por que `INVESTMENT_PICK` (`12`) separado de `PICK` (`2`)?**
 > No `.stze`, o `PICK` é exclusivo entre propostas concorrentes de um mesmo assunto. No `.invt`, membros precisam poder apoiar **vários aportes e resgates distintos simultaneamente**, mantendo exclusividade apenas entre revisões encadeadas (`PARENT_HASH`) de um mesmo registro.
@@ -36,37 +36,37 @@ Utiliza exatamente o mesmo envelope binário de **102 bytes de cabeçalho + fita
 
 #### A. Configuração opcional no `.cmnt` (`DocType.CONFIG` com `CONFIG_KIND = 1`)
 
-| Tag | Nome | Formato Binário | Limites / Padrão | Descrição |
-| :---: | :--- | :--- | :--- | :--- |
-| `37` | `INVT_ENABLED` | `Uint8` (`1B`) | `0` (desabilitado) ou `1` (habilitado) | Habilita ou desabilita a vertente `.invt` na comunidade |
-| `38` | `INVT_QUORUM_PCT` | `Uint8` (`1B`) | `1..100` (opcional; herda `QUORUM_PCT` do `.cmnt`) | Quórum específico opcional para aprovar registros `.invt` |
+| Tag  | Nome              | Formato Binário | Limites / Padrão                                   | Descrição                                                 |
+| :--: | :---------------- | :-------------- | :------------------------------------------------- | :-------------------------------------------------------- |
+| `37` | `INVT_ENABLED`    | `Uint8` (`1B`)  | `0` (desabilitado) ou `1` (habilitado)             | Habilita ou desabilita a vertente `.invt` na comunidade   |
+| `38` | `INVT_QUORUM_PCT` | `Uint8` (`1B`)  | `1..100` (opcional; herda `QUORUM_PCT` do `.cmnt`) | Quórum específico opcional para aprovar registros `.invt` |
 
 #### B. Blocos do documento `DocType.INVESTMENT (11)`
 
-| Tag | Nome | Obrigatório | Formato / Limites | Descrição |
-| :---: | :--- | :---: | :--- | :--- |
-| `1` | `SCOPE` | Sim | UTF-8 `3..128B` | Sempre `communityId` (livro único da comunidade) |
-| `2` | `PARENT_HASH` | Não | `32B` (SHA-256) | Revisão anterior *enquanto nenhuma versão da cadeia foi aprovada* |
-| `3` | `TIMESTAMP` | Sim | `Uint64BE` (`8B`) | Timestamp UTC em milissegundos |
-| `10` | `TITLE` | Sim | UTF-8 `5..160B` | Título do registro (ex.: `"Tornearia CNC X"`, `"Resgate João"`) |
-| `11` | `BODY` | Não | UTF-8 `1..4000B` | Descrição livre: explicação do bem/valor, conversão usada, referências a `.stze` ou comprovantes |
-| `13` | `DEADLINE` | Não | `Uint32BE` (`4B`) | Prazo limite opcional (Unix seconds) para atingir quórum (se omitido, herda o TTL padrão de época/comunidade conforme [11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)) |
-| `15` | `AUTHOR_NAME` | Não | UTF-8 `1..64B` | Nome legível do autor do documento |
-| `39` | `INVT_OPERATION` | Sim | `Uint8` (`1B`) | `1 = CONTRIBUTION` (Aporte `+`) ou `2 = REDEMPTION` (Resgate/Baixa `-`) |
-| `40` | `INVT_UNITS` | Sim | `Uint64BE` (`8B`) | Quantidade inteira positiva de unidades (`1..Number.MAX_SAFE_INTEGER`) |
-| `41` | `INVT_INVESTOR_PUB` | Não | `32B` | Chave Ed25519 do investidor titular afetado (padrão = `authorPub`). Permite formalizar baixa/sucessão/ajuste em terceiro mediante quórum comunitário |
-| `26, 27, 28, 29` | `FIELD_TEXT`, `FIELD_VALUE`, `FIELD_LINK`, `FIELD_TABLE` | Não | Conforme `validators.ts` | Blocos estruturados opcionais já existentes (links, tabelas, valores informativos) |
+|       Tag        | Nome                                                     | Obrigatório | Formato / Limites        | Descrição                                                                                                                                                                       |
+| :--------------: | :------------------------------------------------------- | :---------: | :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+|       `1`        | `SCOPE`                                                  |     Sim     | UTF-8 `3..128B`          | Sempre `communityId` (livro único da comunidade)                                                                                                                                |
+|       `2`        | `PARENT_HASH`                                            |     Não     | `32B` (SHA-256)          | Revisão anterior _enquanto nenhuma versão da cadeia foi aprovada_                                                                                                               |
+|       `3`        | `TIMESTAMP`                                              |     Sim     | `Uint64BE` (`8B`)        | Timestamp UTC em milissegundos                                                                                                                                                  |
+|       `10`       | `TITLE`                                                  |     Sim     | UTF-8 `5..160B`          | Título do registro (ex.: `"Tornearia CNC X"`, `"Resgate João"`)                                                                                                                 |
+|       `11`       | `BODY`                                                   |     Não     | UTF-8 `1..4000B`         | Descrição livre: explicação do bem/valor, conversão usada, referências a `.stze` ou comprovantes                                                                                |
+|       `13`       | `DEADLINE`                                               |     Não     | `Uint32BE` (`4B`)        | Prazo limite opcional (Unix seconds) para atingir quórum (se omitido, herda o TTL padrão de época/comunidade conforme [11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)) |
+|       `15`       | `AUTHOR_NAME`                                            |     Não     | UTF-8 `1..64B`           | Nome legível do autor do documento                                                                                                                                              |
+|       `39`       | `INVT_OPERATION`                                         |     Sim     | `Uint8` (`1B`)           | `1 = CONTRIBUTION` (Aporte `+`) ou `2 = REDEMPTION` (Resgate/Baixa `-`)                                                                                                         |
+|       `40`       | `INVT_UNITS`                                             |     Sim     | `Uint64BE` (`8B`)        | Quantidade inteira positiva de unidades (`1..Number.MAX_SAFE_INTEGER`)                                                                                                          |
+|       `41`       | `INVT_INVESTOR_PUB`                                      |     Não     | `32B`                    | Chave Ed25519 do investidor titular afetado (padrão = `authorPub`). Permite formalizar baixa/sucessão/ajuste em terceiro mediante quórum comunitário                            |
+| `26, 27, 28, 29` | `FIELD_TEXT`, `FIELD_VALUE`, `FIELD_LINK`, `FIELD_TABLE` |     Não     | Conforme `validators.ts` | Blocos estruturados opcionais já existentes (links, tabelas, valores informativos)                                                                                              |
 
 #### C. Blocos do documento `DocType.INVESTMENT_PICK (12)`
 
-| Tag | Nome | Obrigatório | Formato / Limites | Descrição |
-| :---: | :--- | :---: | :--- | :--- |
-| `1` | `SCOPE` | Sim | UTF-8 `3..128B` | `communityId` |
-| `20` | `PICK_TARGET` | Sim | `32B` (SHA-256) | Hash real do `.invt` alvo (sempre `32B` não nulos) |
-| `42` | `INVT_PICK_ACTION` | Não | `Uint8` (`1B`) | `1 = SUPPORT` (padrão se omitido) ou `2 = WITHDRAW` (retirada de apoio ao alvo) |
-| `2` | `PARENT_HASH` | Não | `32B` (SHA-256) | Encadeamento opcional do evento anterior do membro |
-| `3` | `TIMESTAMP` | Sim | `Uint64BE` (`8B`) | Timestamp UTC em milissegundos |
-| `15` | `AUTHOR_NAME` | Não | UTF-8 `1..64B` | Nome legível do apoiador |
+| Tag  | Nome               | Obrigatório | Formato / Limites | Descrição                                                                       |
+| :--: | :----------------- | :---------: | :---------------- | :------------------------------------------------------------------------------ |
+| `1`  | `SCOPE`            |     Sim     | UTF-8 `3..128B`   | `communityId`                                                                   |
+| `20` | `PICK_TARGET`      |     Sim     | `32B` (SHA-256)   | Hash real do `.invt` alvo (sempre `32B` não nulos)                              |
+| `42` | `INVT_PICK_ACTION` |     Não     | `Uint8` (`1B`)    | `1 = SUPPORT` (padrão se omitido) ou `2 = WITHDRAW` (retirada de apoio ao alvo) |
+| `2`  | `PARENT_HASH`      |     Não     | `32B` (SHA-256)   | Encadeamento opcional do evento anterior do membro                              |
+| `3`  | `TIMESTAMP`        |     Sim     | `Uint64BE` (`8B`) | Timestamp UTC em milissegundos                                                  |
+| `15` | `AUTHOR_NAME`      |     Não     | UTF-8 `1..64B`    | Nome legível do apoiador                                                        |
 
 ---
 
@@ -82,14 +82,16 @@ flowchart LR
 ```
 
 ### 3.1. Casos Práticos Cobertos Sem Burocracia
-* **Pré-combinação opcional:** Se alguém quiser combinar um valor antes de gastar, pode abrir um Assunto/Proposta normal em `.stze` — mas o `.invt` **não exige** vínculo obrigatório com `.stze`. Se houver erro ou desacordo depois, basta um `.invt` de **Resgate/Baixa** aprovado pela comunidade.
-* **Transferência de participação (A → B):** **A** (ou a comunidade) submete um `.invt` de **Resgate** de `X` unidades e **B** submete um `.invt` de **Aporte** de `X` unidades. Aprovados ambos, a troca fica formalizada e auditável.
-* **Saída ou falecimento do investidor:** A chave ausente/falecida não trava o livro. Qualquer membro ativo submete um `.invt` de **Resgate** apontando `INVT_INVESTOR_PUB` para a chave do participante (e, se aplicável segundo o estatuto `.cmnt`, um herdeiro/sucessor submete o **Aporte** equivalente). Só entra em vigor com o quórum da comunidade.
-* **Inatividade na governança:** Um investidor que fica `INACTIVE` (ou sai com `MEMB_LEAVE`) **mantém** sua participação econômica até que exista um `.invt` de Resgate aprovado dando baixa nas suas unidades.
+
+- **Pré-combinação opcional:** Se alguém quiser combinar um valor antes de gastar, pode abrir um Assunto/Proposta normal em `.stze` — mas o `.invt` **não exige** vínculo obrigatório com `.stze`. Se houver erro ou desacordo depois, basta um `.invt` de **Resgate/Baixa** aprovado pela comunidade.
+- **Transferência de participação (A → B):** **A** (ou a comunidade) submete um `.invt` de **Resgate** de `X` unidades e **B** submete um `.invt` de **Aporte** de `X` unidades. Aprovados ambos, a troca fica formalizada e auditável.
+- **Saída ou falecimento do investidor:** A chave ausente/falecida não trava o livro. Qualquer membro ativo submete um `.invt` de **Resgate** apontando `INVT_INVESTOR_PUB` para a chave do participante (e, se aplicável segundo o estatuto `.cmnt`, um herdeiro/sucessor submete o **Aporte** equivalente). Só entra em vigor com o quórum da comunidade.
+- **Inatividade na governança:** Um investidor que fica `INACTIVE` (ou sai com `MEMB_LEAVE`) **mantém** sua participação econômica até que exista um `.invt` de Resgate aprovado dando baixa nas suas unidades.
 
 ### 3.2. Invariantes de Segurança, Causalidade e Consistência Histórica
+
 1. **Validação contextual apenas no `domain` (`Wire -> Domain`):**
-   - `@sintetizing/wire` permanece *stateless* (valida formato TLV, tipos inteiros e assinatura Ed25519).
+   - `@sintetizing/wire` permanece _stateless_ (valida formato TLV, tipos inteiros e assinatura Ed25519).
    - `@sintetizing/domain` verifica `SCOPE === communityId`, se `INVT_ENABLED === 1` no `.cmnt` vigente na data `timestampMs`, se `authorPub` era membro ativo naquela data e se `timestampMs <= nowMs + MAX_CLOCK_SKEW_MS`.
    - Documentos `.invt` ou `INVESTMENT_PICK` rejeitados pelo domínio **não** alimentam `activityTimestamps` do membro (não mascaram inatividade).
 2. **Causalidade no replay de aprovação:**
@@ -102,23 +104,23 @@ flowchart LR
    - Para garantir integridade matemática dos percentuais, um `REDEMPTION` (Resgate) só é efetivado se, no ponto em que é aplicado nessa ordem canônica, o saldo líquido atual do `investorPubHex` for `>= units` (`balanceAfter >= 0`). Caso contrário, é marcado como `INVALID_REDEMPTION` / não aplicado, preservando o rastro de auditoria sem gerar saldos negativos.
 5. **Matemática inteira exata:**
    - Todas as somas e subtrações usam inteiros exatos (`BigInt` sobre `INVT_UNITS`, validado em `1..Number.MAX_SAFE_INTEGER`).
-   - Para exibição percentual: `sharePct = (Number(netUnits) / Number(totalNetUnits)) * 100`, acompanhado de distribuição exata em *basis points* (`0..10000`) para fechamento tabular em `100,00%`.
+   - Para exibição percentual: `sharePct = (Number(netUnits) / Number(totalNetUnits)) * 100`, acompanhado de distribuição exata em _basis points_ (`0..10000`) para fechamento tabular em `100,00%`.
 
 ---
 
 ## 4. Integração nas Demais Camadas
 
-* **Storage (`@sintetizing/storage`):**
+- **Storage (`@sintetizing/storage`):**
   - `DocUniverse` inclui `"invt"`; `SintetizeLocalStore` já persiste e indexa pacotes por `(communityId, universe)` sem migração destrutiva.
   - Política de `.snap` e anti-flood ([11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)): pedidos `.invt` obedecem à cota por autor por época configurada no `.cmnt` e, enquanto `DocType.SNAPSHOT` não consolidar saldos líquidos de `.invt`, nós com `.invt` habilitado sincronizam o universo `"invt"` completo desde a gênese. Após consolidados no `.snap`, registros `EXPIRED` sem tração saem do sync padrão via `PRUNED_MERKLE_ROOT`.
-* **Network (`@sintetizing/network`):**
+- **Network (`@sintetizing/network`):**
   - `INVESTMENT (11)` trafega em `SINTETIZE_NOSTR_KIND = 4545` com tags `["t", communityId]`, `["u", "invt"]`, `["h", docIdHex]`.
   - `INVESTMENT_PICK (12)` trafega em `kind 4545` com tags `["t", communityId]`, `["u", "memb"]`, `["h", docIdHex]`.
-* **Interface (`apps/web`):**
-  - **`.cmnt` (`CommunitiesView`):** Checkbox opcional *"Habilitar registro de investimentos (.invt)"* e quórum opcional de investimentos ao criar comunidade ou propor `.cmnt v2+` (orientando no placeholder do estatuto o registro de critérios de unidade, saída e falecimento).
+- **Interface (`apps/web`):**
+  - **`.cmnt` (`CommunitiesView`):** Checkbox opcional _"Habilitar registro de investimentos (.invt)"_ e quórum opcional de investimentos ao criar comunidade ou propor `.cmnt v2+` (orientando no placeholder do estatuto o registro de critérios de unidade, saída e falecimento).
   - **Rota `/c/:communityId/investments` (`InvestmentsView`):** Visível no `NavigationRail` apenas quando `activeConfig?.invtEnabled === true`, com:
     1. **Participações Atuais:** Total acumulado da comunidade (em unidades), tabela/barras de participação `%` por investidor e evolução histórica de diluição;
-    2. **Em Apoio (`PENDING`) e Não Aprovados (`EXPIRED`):** Cards com operação (`Aporte +` / `Resgate -`), unidades, descrição completa, barra de quórum, botões *"Apoiar" / "Retirar apoio"* e *"Propor revisão"* (antes da aprovação);
+    2. **Em Apoio (`PENDING`) e Não Aprovados (`EXPIRED`):** Cards com operação (`Aporte +` / `Resgate -`), unidades, descrição completa, barra de quórum, botões _"Apoiar" / "Retirar apoio"_ e _"Propor revisão"_ (antes da aprovação);
     3. **Histórico Oficial & Auditoria (`APPROVED`):** Lista cronológica imutável com detalhamento expansível (autor, investidor afetado, versão `.cmnt` vigente na data vs. atual, timestamps de submissão/aprovação, apoiadores e `docIdHex`);
     4. **Formulário de Novo Registro `.invt`:** Escolher `Aporte (+)` ou `Resgate (-)`, quantidade inteira de unidades, titular (padrão = você, com opção de indicar outro membro) e descrição livre.
   - **`LocalStorageView`:** Adicionar filtro e badge para o universo `.invt`.

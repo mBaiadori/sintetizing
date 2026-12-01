@@ -1,12 +1,12 @@
-import type { DocUniverse } from "@sintetizing/wire";
+import type { DocUniverse } from '@sintetizing/wire';
 
-export const GENERAL_CATEGORY_ID = "__general__";
+export const GENERAL_CATEGORY_ID = '__general__';
 
 export function shortHex(hex: string): string {
   return hex.length > 14 ? `${hex.slice(0, 8)}...${hex.slice(-4)}` : hex;
 }
 
-export function getInitials(label: string | null | undefined, fallback = "SZ"): string {
+export function getInitials(label: string | null | undefined, fallback = 'SZ'): string {
   if (!label) {
     return fallback;
   }
@@ -17,36 +17,36 @@ export function getInitials(label: string | null | undefined, fallback = "SZ"): 
   if (parts.length === 1) {
     return parts[0]!.slice(0, 2).toUpperCase();
   }
-  return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
 }
 
 export function formatDateMs(ms: number | null): string {
   if (!ms) {
-    return "sem data";
+    return 'sem data';
   }
-  return new Date(ms).toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+  return new Date(ms).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
 export function universeChipClass(universe: DocUniverse): string {
   switch (universe) {
-    case "cmnt":
-      return "chip chip--cmnt";
-    case "memb":
-      return "chip chip--memb";
-    case "stze":
-      return "chip chip--stze";
-    case "snap":
-      return "chip chip--snap";
-    case "chat":
-      return "chip chip--cmnt";
-    case "invt":
-      return "chip chip--stze";
+    case 'cmnt':
+      return 'chip chip--cmnt';
+    case 'memb':
+      return 'chip chip--memb';
+    case 'stze':
+      return 'chip chip--stze';
+    case 'snap':
+      return 'chip chip--snap';
+    case 'chat':
+      return 'chip chip--cmnt';
+    case 'invt':
+      return 'chip chip--stze';
   }
 }
 
@@ -66,7 +66,7 @@ export function computeHeatInfo(pickCount: number, requiredVotes: number): HeatI
 
 export function formatValueAmount(amountCents: number, unit: string): string {
   const amount = amountCents / 100;
-  const formatted = amount.toLocaleString("pt-BR", {
+  const formatted = amount.toLocaleString('pt-BR', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

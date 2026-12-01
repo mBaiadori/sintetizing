@@ -1,21 +1,15 @@
-import type { CommunityProjection } from "@sintetizing/domain";
-import {
-  decodeInviteCode,
-  DEFAULT_PUBLIC_NOSTR_RELAYS,
-} from "@sintetizing/network";
-import type { CommunityRecord } from "@sintetizing/storage";
-import { InvitePolicy, InvitePolicyValue } from "@sintetizing/wire";
-import { FormEvent, useEffect, useState } from "react";
-import type {
-  CreateCommunityInput,
-  ProposeConfigVersionInput,
-} from "../hooks/useExplorer.js";
-import { getInitialDefaultRelays } from "../hooks/useExplorer.js";
-import type { SeedScale } from "../utils/seed-generator.js";
-import { formatDateMs, getInitials, shortHex } from "../utils/format.js";
-import { MaterialIcon } from "./MaterialIcon.js";
+import type { CommunityProjection } from '@sintetizing/domain';
+import { decodeInviteCode, DEFAULT_PUBLIC_NOSTR_RELAYS } from '@sintetizing/network';
+import type { CommunityRecord } from '@sintetizing/storage';
+import { InvitePolicy, InvitePolicyValue } from '@sintetizing/wire';
+import { FormEvent, useEffect, useState } from 'react';
+import type { CreateCommunityInput, ProposeConfigVersionInput } from '../hooks/useExplorer.js';
+import { getInitialDefaultRelays } from '../hooks/useExplorer.js';
+import type { SeedScale } from '../utils/seed-generator.js';
+import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { MaterialIcon } from './MaterialIcon.js';
 
-export type CommunitiesTab = "overview" | "members" | "relays" | "add";
+export type CommunitiesTab = 'overview' | 'members' | 'relays' | 'add';
 
 export interface CommunitiesViewProps {
   readonly myPubHex: string;
@@ -58,42 +52,40 @@ export function CommunitiesView({
   onLeaveCommunity,
   onSeedDataset,
 }: CommunitiesViewProps) {
-  const [addMode, setAddMode] = useState<"create" | "join">("create");
+  const [addMode, setAddMode] = useState<'create' | 'join'>('create');
   const [showProposeV2Form, setShowProposeV2Form] = useState(false);
 
-  const [newCommTitle, setNewCommTitle] = useState("");
-  const [newCommBody, setNewCommBody] = useState("");
+  const [newCommTitle, setNewCommTitle] = useState('');
+  const [newCommBody, setNewCommBody] = useState('');
   const [newCommQuorum, setNewCommQuorum] = useState(51);
   const [newCommInactivity, setNewCommInactivity] = useState(30);
   const [newCommPolicy, setNewCommPolicy] = useState<InvitePolicyValue>(
-    InvitePolicy.ANY_ACTIVE_MEMBER
+    InvitePolicy.ANY_ACTIVE_MEMBER,
   );
   const [newCommInvtEnabled, setNewCommInvtEnabled] = useState(false);
-  const [newCommInvtQuorum, setNewCommInvtQuorum] = useState("");
-  const [newCommMediaUrl, setNewCommMediaUrl] = useState("");
+  const [newCommInvtQuorum, setNewCommInvtQuorum] = useState('');
+  const [newCommMediaUrl, setNewCommMediaUrl] = useState('');
   const [newCommMediaOrphanDays, setNewCommMediaOrphanDays] = useState(15);
 
-  const [inviteInput, setInviteInput] = useState("");
-  const [endorseInput, setEndorseInput] = useState("");
-  const [relaysDraft, setRelaysDraft] = useState("");
-  const [memberSearchQuery, setMemberSearchQuery] = useState("");
+  const [inviteInput, setInviteInput] = useState('');
+  const [endorseInput, setEndorseInput] = useState('');
+  const [relaysDraft, setRelaysDraft] = useState('');
+  const [memberSearchQuery, setMemberSearchQuery] = useState('');
 
-  const [v2Title, setV2Title] = useState("");
-  const [v2Body, setV2Body] = useState("");
+  const [v2Title, setV2Title] = useState('');
+  const [v2Body, setV2Body] = useState('');
   const [v2Quorum, setV2Quorum] = useState(51);
   const [v2Inactivity, setV2Inactivity] = useState(30);
-  const [v2Policy, setV2Policy] = useState<InvitePolicyValue>(
-    InvitePolicy.ANY_ACTIVE_MEMBER
-  );
+  const [v2Policy, setV2Policy] = useState<InvitePolicyValue>(InvitePolicy.ANY_ACTIVE_MEMBER);
   const [v2InvtEnabled, setV2InvtEnabled] = useState(false);
-  const [v2InvtQuorum, setV2InvtQuorum] = useState("");
-  const [v2MediaUrl, setV2MediaUrl] = useState("");
+  const [v2InvtQuorum, setV2InvtQuorum] = useState('');
+  const [v2MediaUrl, setV2MediaUrl] = useState('');
   const [v2MediaOrphanDays, setV2MediaOrphanDays] = useState(15);
 
   useEffect(() => {
-    setRelaysDraft(selectedCommunity ? selectedCommunity.relays.join("\n") : "");
+    setRelaysDraft(selectedCommunity ? selectedCommunity.relays.join('\n') : '');
     setShowProposeV2Form(false);
-    setMemberSearchQuery("");
+    setMemberSearchQuery('');
   }, [selectedCommunity]);
 
   useEffect(() => {
@@ -105,8 +97,8 @@ export function CommunitiesView({
       setV2Inactivity(active.inactivityDays);
       setV2Policy(active.invitePolicy);
       setV2InvtEnabled(active.invtEnabled);
-      setV2InvtQuorum(active.invtQuorumPct !== null ? String(active.invtQuorumPct) : "");
-      setV2MediaUrl(active.mediaServerUrl ?? "");
+      setV2InvtQuorum(active.invtQuorumPct !== null ? String(active.invtQuorumPct) : '');
+      setV2MediaUrl(active.mediaServerUrl ?? '');
       setV2MediaOrphanDays(active.mediaOrphanDays);
     }
   }, [projection?.activeConfig?.docIdHex]);
@@ -142,11 +134,11 @@ export function CommunitiesView({
       mediaOrphanDays: newCommMediaOrphanDays,
       relays: getInitialDefaultRelays(),
     });
-    setNewCommTitle("");
-    setNewCommBody("");
+    setNewCommTitle('');
+    setNewCommBody('');
     setNewCommInvtEnabled(false);
-    setNewCommInvtQuorum("");
-    setNewCommMediaUrl("");
+    setNewCommInvtQuorum('');
+    setNewCommMediaUrl('');
     setNewCommMediaOrphanDays(15);
   };
 
@@ -156,7 +148,7 @@ export function CommunitiesView({
       return;
     }
     await onJoinWithInvite(inviteInput);
-    setInviteInput("");
+    setInviteInput('');
   };
 
   const handleEndorseInvite = async (e: FormEvent) => {
@@ -165,7 +157,7 @@ export function CommunitiesView({
       return;
     }
     await onEndorseInvite(endorseInput);
-    setEndorseInput("");
+    setEndorseInput('');
   };
 
   const invitePreview:
@@ -185,7 +177,7 @@ export function CommunitiesView({
     } catch (err: unknown) {
       return {
         valid: false,
-        error: err instanceof Error ? err.message : "Código de convite inválido.",
+        error: err instanceof Error ? err.message : 'Código de convite inválido.',
       };
     }
   })();
@@ -205,7 +197,7 @@ export function CommunitiesView({
       .map((s) => s.trim())
       .filter(Boolean);
     if (!existing.includes(url)) {
-      setRelaysDraft([...existing, url].join("\n"));
+      setRelaysDraft([...existing, url].join('\n'));
     }
   };
 
@@ -214,7 +206,7 @@ export function CommunitiesView({
   };
 
   // Modo Adicionar Comunidade (estilo modal/tela "Add a Server" do Discord)
-  if (activeTab === "add" || !selectedCommunity) {
+  if (activeTab === 'add' || !selectedCommunity) {
     return (
       <div className="add-server-wrap">
         <section className="card add-server-card">
@@ -229,7 +221,7 @@ export function CommunitiesView({
               <button
                 type="button"
                 className="btn btn--sm btn--outlined"
-                onClick={() => onChangeTab("overview")}
+                onClick={() => onChangeTab('overview')}
               >
                 <MaterialIcon name="arrow_back" />
                 <span>Voltar</span>
@@ -241,13 +233,11 @@ export function CommunitiesView({
             <button
               type="button"
               role="tab"
-              aria-selected={addMode === "create"}
+              aria-selected={addMode === 'create'}
               className={
-                addMode === "create"
-                  ? "segmented-tab segmented-tab--active"
-                  : "segmented-tab"
+                addMode === 'create' ? 'segmented-tab segmented-tab--active' : 'segmented-tab'
               }
-              onClick={() => setAddMode("create")}
+              onClick={() => setAddMode('create')}
             >
               <MaterialIcon name="add" />
               <span>Criar comunidade</span>
@@ -255,25 +245,21 @@ export function CommunitiesView({
             <button
               type="button"
               role="tab"
-              aria-selected={addMode === "join"}
+              aria-selected={addMode === 'join'}
               className={
-                addMode === "join"
-                  ? "segmented-tab segmented-tab--active"
-                  : "segmented-tab"
+                addMode === 'join' ? 'segmented-tab segmented-tab--active' : 'segmented-tab'
               }
-              onClick={() => setAddMode("join")}
+              onClick={() => setAddMode('join')}
             >
               <MaterialIcon name="person_add" />
               <span>Entrar com convite</span>
             </button>
           </div>
 
-          {addMode === "create" ? (
+          {addMode === 'create' ? (
             <form onSubmit={(e) => void handleCreateCommunity(e)}>
               <div className="field">
-                <label htmlFor="comm-title">
-                  Nome da comunidade (mín. 5 caracteres)
-                </label>
+                <label htmlFor="comm-title">Nome da comunidade (mín. 5 caracteres)</label>
                 <input
                   id="comm-title"
                   className="input"
@@ -326,20 +312,22 @@ export function CommunitiesView({
                   id="comm-policy"
                   className="select"
                   value={newCommPolicy}
-                  onChange={(e) =>
-                    setNewCommPolicy(Number(e.target.value) as InvitePolicyValue)
-                  }
+                  onChange={(e) => setNewCommPolicy(Number(e.target.value) as InvitePolicyValue)}
                 >
-                  <option value={InvitePolicy.ANY_ACTIVE_MEMBER}>
-                    Qualquer membro ativo
-                  </option>
+                  <option value={InvitePolicy.ANY_ACTIVE_MEMBER}>Qualquer membro ativo</option>
                   <option value={InvitePolicy.FOUNDER_ONLY}>Somente fundador</option>
                 </select>
               </div>
               <div className="kv-box" style={{ marginBottom: 14 }}>
                 <label
                   htmlFor="comm-invt-enabled"
-                  style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 500 }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    cursor: 'pointer',
+                    fontWeight: 500,
+                  }}
                 >
                   <input
                     id="comm-invt-enabled"
@@ -350,7 +338,8 @@ export function CommunitiesView({
                   <span>Habilitar registro opcional de investimentos (.invt)</span>
                 </label>
                 <span className="md-label-medium">
-                  Permite registrar aportes e resgates em unidades inteiras validados por quórum. Defina no estatuto acima o significado da unidade e regras de saída/sucessão.
+                  Permite registrar aportes e resgates em unidades inteiras validados por quórum.
+                  Defina no estatuto acima o significado da unidade e regras de saída/sucessão.
                 </span>
                 {newCommInvtEnabled && (
                   <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
@@ -395,11 +384,7 @@ export function CommunitiesView({
                   />
                 </div>
               </div>
-              <button
-                type="submit"
-                className="btn btn--primary"
-                disabled={busy}
-              >
+              <button type="submit" className="btn btn--primary" disabled={busy}>
                 <MaterialIcon name="send" />
                 <span>Criar comunidade</span>
               </button>
@@ -420,15 +405,11 @@ export function CommunitiesView({
 
               {invitePreview && (
                 <div
-                  className={
-                    invitePreview.valid ? "banner banner--info" : "banner banner--error"
-                  }
+                  className={invitePreview.valid ? 'banner banner--info' : 'banner banner--error'}
                   role="status"
                   style={{ marginBottom: 14 }}
                 >
-                  <MaterialIcon
-                    name={invitePreview.valid ? "verified_user" : "warning"}
-                  />
+                  <MaterialIcon name={invitePreview.valid ? 'verified_user' : 'warning'} />
                   <span>
                     {invitePreview.valid
                       ? invitePreview.hasEndorsement
@@ -459,8 +440,8 @@ export function CommunitiesView({
                 <h2 className="md-title-medium">Ambiente de Teste (Seed Rápido)</h2>
               </div>
               <p className="md-body-medium" style={{ marginTop: 4 }}>
-                Popule rapidamente 4 comunidades, 140 membros, 24 categorias, 96
-                assuntos e ~320 propostas locais sem enviar spam para relays.
+                Popule rapidamente 4 comunidades, 140 membros, 24 categorias, 96 assuntos e ~320
+                propostas locais sem enviar spam para relays.
               </p>
             </div>
           </div>
@@ -475,14 +456,10 @@ export function CommunitiesView({
             type="button"
             className="btn btn--tonal"
             disabled={busy}
-            onClick={() => void onSeedDataset("large")}
+            onClick={() => void onSeedDataset('large')}
           >
             <MaterialIcon name="dataset" />
-            <span>
-              {busy && seedProgress
-                ? "Gerando seed..."
-                : "Gerar Seed de Grande Porte"}
-            </span>
+            <span>{busy && seedProgress ? 'Gerando seed...' : 'Gerar Seed de Grande Porte'}</span>
           </button>
         </section>
       </div>
@@ -497,13 +474,9 @@ export function CommunitiesView({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "overview"}
-            className={
-              activeTab === "overview"
-                ? "discord-tab discord-tab--active"
-                : "discord-tab"
-            }
-            onClick={() => onChangeTab("overview")}
+            aria-selected={activeTab === 'overview'}
+            className={activeTab === 'overview' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+            onClick={() => onChangeTab('overview')}
           >
             <MaterialIcon name="description" />
             <span>Regras e Estatuto</span>
@@ -512,13 +485,9 @@ export function CommunitiesView({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "members"}
-            className={
-              activeTab === "members"
-                ? "discord-tab discord-tab--active"
-                : "discord-tab"
-            }
-            onClick={() => onChangeTab("members")}
+            aria-selected={activeTab === 'members'}
+            className={activeTab === 'members' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+            onClick={() => onChangeTab('members')}
           >
             <MaterialIcon name="groups" />
             <span>Membros ({projection?.members.length ?? 0})</span>
@@ -527,31 +496,23 @@ export function CommunitiesView({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "relays"}
-            className={
-              activeTab === "relays"
-                ? "discord-tab discord-tab--active"
-                : "discord-tab"
-            }
-            onClick={() => onChangeTab("relays")}
+            aria-selected={activeTab === 'relays'}
+            className={activeTab === 'relays' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+            onClick={() => onChangeTab('relays')}
           >
             <MaterialIcon name="sync" />
             <span>Sincronização ({selectedCommunity.relays.length})</span>
           </button>
         </div>
 
-        <button
-          type="button"
-          className="btn btn--sm btn--tonal"
-          onClick={onGoToWorkspace}
-        >
+        <button type="button" className="btn btn--sm btn--tonal" onClick={onGoToWorkspace}>
           <MaterialIcon name="category" />
           <span>Ir para categorias</span>
         </button>
       </div>
 
       {/* Aba 1: Regras e Estatuto */}
-      {activeTab === "overview" && (
+      {activeTab === 'overview' && (
         <section className="card">
           <div className="card__header">
             <div>
@@ -571,8 +532,8 @@ export function CommunitiesView({
                 className="btn btn--sm btn--tonal"
                 onClick={() => setShowProposeV2Form((prev) => !prev)}
               >
-                <MaterialIcon name={showProposeV2Form ? "close" : "edit"} />
-                <span>{showProposeV2Form ? "Cancelar" : "Propor alteração"}</span>
+                <MaterialIcon name={showProposeV2Form ? 'close' : 'edit'} />
+                <span>{showProposeV2Form ? 'Cancelar' : 'Propor alteração'}</span>
               </button>
             )}
           </div>
@@ -585,8 +546,8 @@ export function CommunitiesView({
                 <div className="kv-box">
                   <span className="md-label-medium">Quórum para mudar regras</span>
                   <strong className="md-title-medium gov-tabular">
-                    {projection.activeConfig.quorumPct}% (
-                    {projection.activeConfig.requiredSupports} de {activeMembersCount})
+                    {projection.activeConfig.quorumPct}% ({projection.activeConfig.requiredSupports}{' '}
+                    de {activeMembersCount})
                   </strong>
                 </div>
                 <div className="kv-box">
@@ -599,8 +560,8 @@ export function CommunitiesView({
                   <span className="md-label-medium">Política de convites</span>
                   <strong className="md-title-medium">
                     {projection.activeConfig.invitePolicy === InvitePolicy.FOUNDER_ONLY
-                      ? "Somente fundador"
-                      : "Qualquer membro ativo"}
+                      ? 'Somente fundador'
+                      : 'Qualquer membro ativo'}
                   </strong>
                 </div>
                 <div className="kv-box">
@@ -608,7 +569,7 @@ export function CommunitiesView({
                   <strong className="md-title-medium">
                     {projection.activeConfig.invtEnabled
                       ? `Habilitado (quórum ${projection.activeConfig.invtQuorumPct ?? projection.activeConfig.quorumPct}%)`
-                      : "Desabilitado"}
+                      : 'Desabilitado'}
                   </strong>
                 </div>
                 <div className="kv-box">
@@ -617,7 +578,7 @@ export function CommunitiesView({
                     {projection.activeConfig.mediaOrphanDays} dias
                     {projection.activeConfig.mediaServerUrl
                       ? ` · ${projection.activeConfig.mediaServerUrl}`
-                      : " · Padrão da plataforma"}
+                      : ' · Padrão da plataforma'}
                   </strong>
                 </div>
               </div>
@@ -697,20 +658,22 @@ export function CommunitiesView({
                       id="v2-policy"
                       className="select"
                       value={v2Policy}
-                      onChange={(e) =>
-                        setV2Policy(Number(e.target.value) as InvitePolicyValue)
-                      }
+                      onChange={(e) => setV2Policy(Number(e.target.value) as InvitePolicyValue)}
                     >
-                      <option value={InvitePolicy.ANY_ACTIVE_MEMBER}>
-                        Qualquer membro ativo
-                      </option>
+                      <option value={InvitePolicy.ANY_ACTIVE_MEMBER}>Qualquer membro ativo</option>
                       <option value={InvitePolicy.FOUNDER_ONLY}>Somente fundador</option>
                     </select>
                   </div>
                   <div className="kv-box" style={{ marginBottom: 12 }}>
                     <label
                       htmlFor="v2-invt-enabled"
-                      style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontWeight: 500 }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        cursor: 'pointer',
+                        fontWeight: 500,
+                      }}
                     >
                       <input
                         id="v2-invt-enabled"
@@ -763,51 +726,44 @@ export function CommunitiesView({
                       />
                     </div>
                   </div>
-                  <button
-                    type="submit"
-                    className="btn btn--primary btn--sm"
-                    disabled={busy}
-                  >
+                  <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>
                     <MaterialIcon name="send" />
                     <span>Publicar proposta de regra</span>
                   </button>
                 </form>
               )}
 
-              {projection.configVersions.filter((v) => v.status !== "ACTIVE").length >
-                0 && (
+              {projection.configVersions.filter((v) => v.status !== 'ACTIVE').length > 0 && (
                 <div className="doc-list" style={{ marginTop: 18 }}>
                   <h3 className="md-title-medium">Versões propostas / anteriores</h3>
                   {projection.configVersions
-                    .filter((v) => v.status !== "ACTIVE")
+                    .filter((v) => v.status !== 'ACTIVE')
                     .map((ver) => {
                       const supportedByMe = ver.supporterPubs.includes(myPubHex);
                       return (
                         <article
                           key={ver.docIdHex}
                           className={
-                            supportedByMe
-                              ? "proposal-row proposal-row--picked"
-                              : "proposal-row"
+                            supportedByMe ? 'proposal-row proposal-row--picked' : 'proposal-row'
                           }
                         >
                           <div className="proposal-row__top">
                             <div>
                               <div className="btn-row">
                                 <span className="chip chip--cmnt">
-                                  {ver.status === "SUPERSEDED"
+                                  {ver.status === 'SUPERSEDED'
                                     ? `Superada (v${ver.versionIndex})`
-                                    : "Pendente de quórum"}
+                                    : 'Pendente de quórum'}
                                 </span>
                                 <strong className="md-title-medium">{ver.title}</strong>
                               </div>
                               <p className="md-body-medium" style={{ marginTop: 4 }}>
-                                Quórum {ver.quorumPct}% · Inatividade{" "}
-                                {ver.inactivityDays} dias — {ver.body}
+                                Quórum {ver.quorumPct}% · Inatividade {ver.inactivityDays} dias —{' '}
+                                {ver.body}
                               </p>
                             </div>
 
-                            {ver.status === "PENDING" &&
+                            {ver.status === 'PENDING' &&
                               (supportedByMe ? (
                                 <button
                                   type="button"
@@ -816,8 +772,7 @@ export function CommunitiesView({
                                 >
                                   <MaterialIcon name="check_circle" filled />
                                   <span className="gov-tabular">
-                                    Apoiado ({ver.supportCount}/
-                                    {ver.requiredSupports})
+                                    Apoiado ({ver.supportCount}/{ver.requiredSupports})
                                   </span>
                                 </button>
                               ) : (
@@ -829,8 +784,7 @@ export function CommunitiesView({
                                 >
                                   <MaterialIcon name="how_to_vote" />
                                   <span className="gov-tabular">
-                                    Apoiar ({ver.supportCount}/
-                                    {ver.requiredSupports})
+                                    Apoiar ({ver.supportCount}/{ver.requiredSupports})
                                   </span>
                                 </button>
                               ))}
@@ -846,299 +800,288 @@ export function CommunitiesView({
       )}
 
       {/* Aba 2: Membros & Convites */}
-      {activeTab === "members" && (() => {
-        const inviteRules = projection?.inviteRules;
-        const myMember = projection?.members.find((m) => m.pubHex === myPubHex) ?? null;
-        const isMyMemberActive = myMember?.status === "ACTIVE";
-        const isFounderOnly =
-          projection?.activeConfig?.invitePolicy === InvitePolicy.FOUNDER_ONLY;
-        const isFounderBlocked = Boolean(isFounderOnly && !myMember?.isFounder);
-        const isInCooldown =
-          inviteRules?.cooldownInviterPubs.includes(myPubHex) ?? false;
-        const canGenerateInvite = Boolean(
-          projection && isMyMemberActive && !isFounderBlocked && !isInCooldown
-        );
-        const cooldownNames = (inviteRules?.cooldownInviterPubs ?? []).map(
-          (hex) =>
-            projection?.members.find((m) => m.pubHex === hex)?.displayName ??
-            shortHex(hex)
-        );
-        const generatedHasEndorsement = (() => {
-          if (!generatedInviteCode) {
-            return false;
-          }
-          try {
-            return decodeInviteCode(generatedInviteCode).endorsementBytes !== undefined;
-          } catch {
-            return false;
-          }
-        })();
+      {activeTab === 'members' &&
+        (() => {
+          const inviteRules = projection?.inviteRules;
+          const myMember = projection?.members.find((m) => m.pubHex === myPubHex) ?? null;
+          const isMyMemberActive = myMember?.status === 'ACTIVE';
+          const isFounderOnly =
+            projection?.activeConfig?.invitePolicy === InvitePolicy.FOUNDER_ONLY;
+          const isFounderBlocked = Boolean(isFounderOnly && !myMember?.isFounder);
+          const isInCooldown = inviteRules?.cooldownInviterPubs.includes(myPubHex) ?? false;
+          const canGenerateInvite = Boolean(
+            projection && isMyMemberActive && !isFounderBlocked && !isInCooldown,
+          );
+          const cooldownNames = (inviteRules?.cooldownInviterPubs ?? []).map(
+            (hex) =>
+              projection?.members.find((m) => m.pubHex === hex)?.displayName ?? shortHex(hex),
+          );
+          const generatedHasEndorsement = (() => {
+            if (!generatedInviteCode) {
+              return false;
+            }
+            try {
+              return decodeInviteCode(generatedInviteCode).endorsementBytes !== undefined;
+            } catch {
+              return false;
+            }
+          })();
 
-        return (
-          <section className="card">
-            <div className="card__header">
-              <div>
-                <h2 className="md-title-large">
-                  Membros ({projection?.members.length ?? 0})
-                </h2>
-                <p className="md-body-medium">
-                  {activeMembersCount} ativo(s) contabilizado(s) para quórum
-                </p>
-              </div>
-
-              <div className="btn-row">
-                <button
-                  type="button"
-                  className="btn btn--sm btn--primary"
-                  onClick={() => void onGenerateInvite()}
-                  disabled={busy || !canGenerateInvite}
-                  title={
-                    isInCooldown
-                      ? "Aguardando rotação: outro membro precisa convidar antes de você."
-                      : isFounderBlocked
-                        ? "A política atual permite convites somente do fundador."
-                        : undefined
-                  }
-                >
-                  <MaterialIcon name="link" />
-                  <span>Gerar convite</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--sm btn--danger"
-                  onClick={() => void onLeaveCommunity()}
-                  disabled={busy}
-                >
-                  <MaterialIcon name="logout" />
-                  <span>Sair da comunidade</span>
-                </button>
-              </div>
-            </div>
-
-            {projection && inviteRules && (
-              <div className="kv-grid" style={{ marginBottom: 16 }}>
-                <div className="kv-box">
-                  <span className="md-label-medium">Segurança de convites</span>
-                  <strong className="md-title-medium">
-                    {isFounderOnly
-                      ? "Somente fundador"
-                      : inviteRules.requiresEndorsement
-                        ? `Protegida (N > ${inviteRules.bootstrapMaxMembers}) · Padrinho + Endossante`
-                        : `Bootstrap (${activeMembersCount}/${inviteRules.bootstrapMaxMembers}) · 1 assinatura`}
-                  </strong>
-                  {inviteRules.requiresEndorsement && (
-                    <span className="md-label-medium" style={{ marginTop: 4 }}>
-                      Janela de rotação: {inviteRules.rotationWindowSize} ingresso(s)
-                      {cooldownNames.length > 0
-                        ? ` · Em espera: ${cooldownNames.join(", ")}`
-                        : ""}
-                    </span>
-                  )}
+          return (
+            <section className="card">
+              <div className="card__header">
+                <div>
+                  <h2 className="md-title-large">Membros ({projection?.members.length ?? 0})</h2>
+                  <p className="md-body-medium">
+                    {activeMembersCount} ativo(s) contabilizado(s) para quórum
+                  </p>
                 </div>
 
-                <div className="kv-box">
-                  <span className="md-label-medium">Sua elegibilidade</span>
-                  <strong className="md-title-medium">
-                    {!isMyMemberActive
-                      ? "Apenas membros ativos podem convidar"
-                      : isFounderBlocked
-                        ? "Restrito ao fundador"
-                        : isInCooldown
-                          ? "Em espera na rotação"
-                          : "Elegível para apadrinhar"}
-                  </strong>
-                  <span className="md-label-medium" style={{ marginTop: 4 }}>
-                    {isInCooldown
-                      ? "Aguarde outro membro convidar ou co-assine um convite abaixo."
-                      : inviteRules.requiresEndorsement
-                        ? "Após gerar, outro membro ativo deve co-assinar o código."
-                        : "Convite pronto após 1 assinatura."}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {generatedInviteCode && (
-              <div className="inline-form" style={{ marginTop: 0, marginBottom: 16 }}>
-                <div className="card__header">
-                  <span className="md-title-medium">
-                    {generatedHasEndorsement
-                      ? "Convite endossado (2 assinaturas) pronto"
-                      : inviteRules?.requiresEndorsement
-                        ? "Convite gerado (1 de 2 assinaturas) — envie para outro membro endossar"
-                        : "Convite assinado pronto"}
-                  </span>
+                <div className="btn-row">
                   <button
                     type="button"
-                    className="btn btn--sm btn--tonal"
-                    onClick={() => copyText(generatedInviteCode)}
+                    className="btn btn--sm btn--primary"
+                    onClick={() => void onGenerateInvite()}
+                    disabled={busy || !canGenerateInvite}
+                    title={
+                      isInCooldown
+                        ? 'Aguardando rotação: outro membro precisa convidar antes de você.'
+                        : isFounderBlocked
+                          ? 'A política atual permite convites somente do fundador.'
+                          : undefined
+                    }
                   >
-                    <MaterialIcon name="content_copy" />
-                    <span>Copiar código</span>
+                    <MaterialIcon name="link" />
+                    <span>Gerar convite</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--danger"
+                    onClick={() => void onLeaveCommunity()}
+                    disabled={busy}
+                  >
+                    <MaterialIcon name="logout" />
+                    <span>Sair da comunidade</span>
                   </button>
                 </div>
-                <p className="mono">{generatedInviteCode}</p>
               </div>
-            )}
 
-            {projection && isMyMemberActive && !isFounderOnly && (
-              <form
-                className="inline-form"
-                style={{ marginTop: 0, marginBottom: 16 }}
-                onSubmit={(e) => void handleEndorseInvite(e)}
-              >
-                <div className="field" style={{ marginBottom: 10 }}>
-                  <label htmlFor="endorse-invite-code">
-                    Endossar convite de outro membro
-                  </label>
-                  <p className="md-label-medium" style={{ marginBottom: 6 }}>
-                    Quando a comunidade passa de 5 membros ativos, cole o código{" "}
-                    <span className="mono">stze-inv:...</span> gerado pelo padrinho para
-                    co-assiná-lo com sua chave.
-                  </p>
-                  <textarea
-                    id="endorse-invite-code"
-                    className="textarea mono"
-                    value={endorseInput}
-                    onChange={(e) => setEndorseInput(e.target.value)}
-                    placeholder="Cole aqui o código stze-inv:... enviado pelo padrinho"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="btn btn--sm btn--tonal"
-                  disabled={busy || !endorseInput.trim()}
-                >
-                  <MaterialIcon name="verified_user" />
-                  <span>Co-assinar convite</span>
-                </button>
-              </form>
-            )}
-
-            {!projection || projection.members.length === 0 ? (
-              <p className="md-body-medium">Nenhum membro registrado ainda.</p>
-            ) : (() => {
-              const normalizedMemberQuery = memberSearchQuery.trim().toLowerCase();
-              const filteredMembers = normalizedMemberQuery
-                ? projection.members.filter((m) => {
-                    const name = (m.displayName ?? "Membro").toLowerCase();
-                    return (
-                      name.includes(normalizedMemberQuery) ||
-                      m.pubHex.toLowerCase().includes(normalizedMemberQuery)
-                    );
-                  })
-                : projection.members;
-
-              return (
-                <>
-                  <div className="feed-search" style={{ marginBottom: 12 }}>
-                    <MaterialIcon name="search" />
-                    <input
-                      type="search"
-                      className="feed-search__input"
-                      value={memberSearchQuery}
-                      onChange={(e) => setMemberSearchQuery(e.target.value)}
-                      placeholder="Buscar membro por nome ou chave..."
-                      aria-label="Buscar membro"
-                    />
-                    {memberSearchQuery && (
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn--xs"
-                        onClick={() => setMemberSearchQuery("")}
-                        aria-label="Limpar busca de membros"
-                      >
-                        <MaterialIcon name="close" />
-                      </button>
+              {projection && inviteRules && (
+                <div className="kv-grid" style={{ marginBottom: 16 }}>
+                  <div className="kv-box">
+                    <span className="md-label-medium">Segurança de convites</span>
+                    <strong className="md-title-medium">
+                      {isFounderOnly
+                        ? 'Somente fundador'
+                        : inviteRules.requiresEndorsement
+                          ? `Protegida (N > ${inviteRules.bootstrapMaxMembers}) · Padrinho + Endossante`
+                          : `Bootstrap (${activeMembersCount}/${inviteRules.bootstrapMaxMembers}) · 1 assinatura`}
+                    </strong>
+                    {inviteRules.requiresEndorsement && (
+                      <span className="md-label-medium" style={{ marginTop: 4 }}>
+                        Janela de rotação: {inviteRules.rotationWindowSize} ingresso(s)
+                        {cooldownNames.length > 0
+                          ? ` · Em espera: ${cooldownNames.join(', ')}`
+                          : ''}
+                      </span>
                     )}
                   </div>
 
-                  {filteredMembers.length === 0 ? (
-                    <p className="md-body-medium">
-                      Nenhum membro encontrado para &ldquo;{memberSearchQuery}&rdquo;.
+                  <div className="kv-box">
+                    <span className="md-label-medium">Sua elegibilidade</span>
+                    <strong className="md-title-medium">
+                      {!isMyMemberActive
+                        ? 'Apenas membros ativos podem convidar'
+                        : isFounderBlocked
+                          ? 'Restrito ao fundador'
+                          : isInCooldown
+                            ? 'Em espera na rotação'
+                            : 'Elegível para apadrinhar'}
+                    </strong>
+                    <span className="md-label-medium" style={{ marginTop: 4 }}>
+                      {isInCooldown
+                        ? 'Aguarde outro membro convidar ou co-assine um convite abaixo.'
+                        : inviteRules.requiresEndorsement
+                          ? 'Após gerar, outro membro ativo deve co-assinar o código.'
+                          : 'Convite pronto após 1 assinatura.'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {generatedInviteCode && (
+                <div className="inline-form" style={{ marginTop: 0, marginBottom: 16 }}>
+                  <div className="card__header">
+                    <span className="md-title-medium">
+                      {generatedHasEndorsement
+                        ? 'Convite endossado (2 assinaturas) pronto'
+                        : inviteRules?.requiresEndorsement
+                          ? 'Convite gerado (1 de 2 assinaturas) — envie para outro membro endossar'
+                          : 'Convite assinado pronto'}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn--sm btn--tonal"
+                      onClick={() => copyText(generatedInviteCode)}
+                    >
+                      <MaterialIcon name="content_copy" />
+                      <span>Copiar código</span>
+                    </button>
+                  </div>
+                  <p className="mono">{generatedInviteCode}</p>
+                </div>
+              )}
+
+              {projection && isMyMemberActive && !isFounderOnly && (
+                <form
+                  className="inline-form"
+                  style={{ marginTop: 0, marginBottom: 16 }}
+                  onSubmit={(e) => void handleEndorseInvite(e)}
+                >
+                  <div className="field" style={{ marginBottom: 10 }}>
+                    <label htmlFor="endorse-invite-code">Endossar convite de outro membro</label>
+                    <p className="md-label-medium" style={{ marginBottom: 6 }}>
+                      Quando a comunidade passa de 5 membros ativos, cole o código{' '}
+                      <span className="mono">stze-inv:...</span> gerado pelo padrinho para
+                      co-assiná-lo com sua chave.
                     </p>
-                  ) : (
-                    <div className="member-list">
-                      {filteredMembers.map((m) => {
-                        const inviterName = m.invitedByPubHex
-                          ? (projection.members.find(
-                              (x) => x.pubHex === m.invitedByPubHex
-                            )?.displayName ?? shortHex(m.invitedByPubHex))
-                          : null;
-                        const endorserName = m.endorsedByPubHex
-                          ? (projection.members.find(
-                              (x) => x.pubHex === m.endorsedByPubHex
-                            )?.displayName ?? shortHex(m.endorsedByPubHex))
-                          : null;
-                        const isMemberInCooldown =
-                          inviteRules?.cooldownInviterPubs.includes(m.pubHex) ?? false;
-                        const displayName = m.displayName ?? "Membro";
+                    <textarea
+                      id="endorse-invite-code"
+                      className="textarea mono"
+                      value={endorseInput}
+                      onChange={(e) => setEndorseInput(e.target.value)}
+                      placeholder="Cole aqui o código stze-inv:... enviado pelo padrinho"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="btn btn--sm btn--tonal"
+                    disabled={busy || !endorseInput.trim()}
+                  >
+                    <MaterialIcon name="verified_user" />
+                    <span>Co-assinar convite</span>
+                  </button>
+                </form>
+              )}
 
+              {!projection || projection.members.length === 0 ? (
+                <p className="md-body-medium">Nenhum membro registrado ainda.</p>
+              ) : (
+                (() => {
+                  const normalizedMemberQuery = memberSearchQuery.trim().toLowerCase();
+                  const filteredMembers = normalizedMemberQuery
+                    ? projection.members.filter((m) => {
+                        const name = (m.displayName ?? 'Membro').toLowerCase();
                         return (
-                          <article key={m.pubHex} className="member-row">
-                            <div className="member-row__left">
-                              <span className="author-avatar">
-                                {getInitials(displayName, "M")}
-                              </span>
-                              <div className="member-row__text">
-                                <div className="btn-row">
-                                  <strong className="md-title-medium">{displayName}</strong>
-                                  <span
-                                    className={
-                                      m.status === "ACTIVE"
-                                        ? "chip chip--memb"
-                                        : m.status === "LEFT"
-                                          ? "chip chip--left"
-                                          : "chip chip--stze"
-                                    }
-                                  >
-                                    {m.status === "ACTIVE"
-                                      ? "Ativo"
-                                      : m.status === "LEFT"
-                                        ? "Saiu"
-                                        : "Inativo"}
-                                  </span>
-                                  <span className="chip">
-                                    {m.isFounder
-                                      ? "Fundador"
-                                      : inviterName
-                                        ? `Convidado por ${inviterName}`
-                                        : "Convidado"}
-                                  </span>
-                                  {endorserName && (
-                                    <span className="chip">
-                                      Endossado por {endorserName}
-                                    </span>
-                                  )}
-                                  {isMemberInCooldown && (
-                                    <span className="chip chip--stze">
-                                      Em espera (rotação)
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="md-label-medium">
-                                  Última atividade: {formatDateMs(m.lastActivityMs)}
-                                </span>
-                              </div>
-                            </div>
-
-                            <span className="chip gov-tabular">
-                              {m.pickCount} apoio(s)
-                            </span>
-                          </article>
+                          name.includes(normalizedMemberQuery) ||
+                          m.pubHex.toLowerCase().includes(normalizedMemberQuery)
                         );
-                      })}
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </section>
-        );
-      })()}
+                      })
+                    : projection.members;
+
+                  return (
+                    <>
+                      <div className="feed-search" style={{ marginBottom: 12 }}>
+                        <MaterialIcon name="search" />
+                        <input
+                          type="search"
+                          className="feed-search__input"
+                          value={memberSearchQuery}
+                          onChange={(e) => setMemberSearchQuery(e.target.value)}
+                          placeholder="Buscar membro por nome ou chave..."
+                          aria-label="Buscar membro"
+                        />
+                        {memberSearchQuery && (
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn--xs"
+                            onClick={() => setMemberSearchQuery('')}
+                            aria-label="Limpar busca de membros"
+                          >
+                            <MaterialIcon name="close" />
+                          </button>
+                        )}
+                      </div>
+
+                      {filteredMembers.length === 0 ? (
+                        <p className="md-body-medium">
+                          Nenhum membro encontrado para &ldquo;{memberSearchQuery}&rdquo;.
+                        </p>
+                      ) : (
+                        <div className="member-list">
+                          {filteredMembers.map((m) => {
+                            const inviterName = m.invitedByPubHex
+                              ? (projection.members.find((x) => x.pubHex === m.invitedByPubHex)
+                                  ?.displayName ?? shortHex(m.invitedByPubHex))
+                              : null;
+                            const endorserName = m.endorsedByPubHex
+                              ? (projection.members.find((x) => x.pubHex === m.endorsedByPubHex)
+                                  ?.displayName ?? shortHex(m.endorsedByPubHex))
+                              : null;
+                            const isMemberInCooldown =
+                              inviteRules?.cooldownInviterPubs.includes(m.pubHex) ?? false;
+                            const displayName = m.displayName ?? 'Membro';
+
+                            return (
+                              <article key={m.pubHex} className="member-row">
+                                <div className="member-row__left">
+                                  <span className="author-avatar">
+                                    {getInitials(displayName, 'M')}
+                                  </span>
+                                  <div className="member-row__text">
+                                    <div className="btn-row">
+                                      <strong className="md-title-medium">{displayName}</strong>
+                                      <span
+                                        className={
+                                          m.status === 'ACTIVE'
+                                            ? 'chip chip--memb'
+                                            : m.status === 'LEFT'
+                                              ? 'chip chip--left'
+                                              : 'chip chip--stze'
+                                        }
+                                      >
+                                        {m.status === 'ACTIVE'
+                                          ? 'Ativo'
+                                          : m.status === 'LEFT'
+                                            ? 'Saiu'
+                                            : 'Inativo'}
+                                      </span>
+                                      <span className="chip">
+                                        {m.isFounder
+                                          ? 'Fundador'
+                                          : inviterName
+                                            ? `Convidado por ${inviterName}`
+                                            : 'Convidado'}
+                                      </span>
+                                      {endorserName && (
+                                        <span className="chip">Endossado por {endorserName}</span>
+                                      )}
+                                      {isMemberInCooldown && (
+                                        <span className="chip chip--stze">Em espera (rotação)</span>
+                                      )}
+                                    </div>
+                                    <span className="md-label-medium">
+                                      Última atividade: {formatDateMs(m.lastActivityMs)}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <span className="chip gov-tabular">{m.pickCount} apoio(s)</span>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()
+              )}
+            </section>
+          );
+        })()}
 
       {/* Aba 3: Relays de Sincronização */}
-      {activeTab === "relays" && (
+      {activeTab === 'relays' && (
         <section className="card">
           <div className="card__header">
             <div>
@@ -1164,7 +1107,7 @@ export function CommunitiesView({
               <button
                 type="button"
                 className="chip chip--button"
-                onClick={() => appendRelayPreset("ws://localhost:8080")}
+                onClick={() => appendRelayPreset('ws://localhost:8080')}
               >
                 + ws://localhost:8080
               </button>
@@ -1180,11 +1123,7 @@ export function CommunitiesView({
               ))}
             </div>
 
-            <button
-              type="submit"
-              className="btn btn--primary btn--sm"
-              disabled={busy}
-            >
+            <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>
               <MaterialIcon name="sync" />
               <span>Salvar relays</span>
             </button>

@@ -1,4 +1,4 @@
-import { MEDIA_MIME_MAX_BYTES, WIRE_CONSTANTS } from "./types.js";
+import { MEDIA_MIME_MAX_BYTES, WIRE_CONSTANTS } from './types.js';
 
 /**
  * Camada 1 — Invariantes do protocolo binário (imutáveis por comunidade).
@@ -49,83 +49,83 @@ export interface AdvancedParamSpec<K extends string = string> {
 export const COMMUNITY_ADVANCED_DEFAULTS = {
   maxClockSkewSec: {
     id: AdvancedParamId.MAX_CLOCK_SKEW_SEC,
-    key: "maxClockSkewSec",
+    key: 'maxClockSkewSec',
     defaultValue: 300,
     min: 60,
     max: 3_600,
-    unit: "s",
+    unit: 's',
   },
   epochDays: {
     id: AdvancedParamId.EPOCH_DAYS,
-    key: "epochDays",
+    key: 'epochDays',
     defaultValue: 30,
     min: 7,
     max: 365,
-    unit: "dias",
+    unit: 'dias',
   },
   snapshotGraceDays: {
     id: AdvancedParamId.SNAPSHOT_GRACE_DAYS,
-    key: "snapshotGraceDays",
+    key: 'snapshotGraceDays',
     defaultValue: 3,
     min: 1,
     max: 14,
-    unit: "dias",
+    unit: 'dias',
   },
   maxSubjectsPerEpoch: {
     id: AdvancedParamId.MAX_SUBJECTS_PER_EPOCH,
-    key: "maxSubjectsPerEpoch",
+    key: 'maxSubjectsPerEpoch',
     defaultValue: 20,
     min: 1,
     max: 200,
-    unit: "assuntos/época",
+    unit: 'assuntos/época',
   },
   maxProposalsPerEpoch: {
     id: AdvancedParamId.MAX_PROPOSALS_PER_EPOCH,
-    key: "maxProposalsPerEpoch",
+    key: 'maxProposalsPerEpoch',
     defaultValue: 60,
     min: 5,
     max: 500,
-    unit: "propostas/época",
+    unit: 'propostas/época',
   },
   maxInvtPerEpoch: {
     id: AdvancedParamId.MAX_INVT_PER_EPOCH,
-    key: "maxInvtPerEpoch",
+    key: 'maxInvtPerEpoch',
     defaultValue: 20,
     min: 1,
     max: 200,
-    unit: "pedidos/época",
+    unit: 'pedidos/época',
   },
   bootstrapMaxMembers: {
     id: AdvancedParamId.BOOTSTRAP_MAX_MEMBERS,
-    key: "bootstrapMaxMembers",
+    key: 'bootstrapMaxMembers',
     defaultValue: 5,
     min: 2,
     max: 20,
-    unit: "membros",
+    unit: 'membros',
   },
   inviteRotationWindow: {
     id: AdvancedParamId.INVITE_ROTATION_WINDOW,
-    key: "inviteRotationWindow",
+    key: 'inviteRotationWindow',
     defaultValue: 3,
     min: 1,
     max: 50,
-    unit: "entradas",
+    unit: 'entradas',
   },
   mediaOrphanDays: {
     id: AdvancedParamId.MEDIA_ORPHAN_DAYS,
-    key: "mediaOrphanDays",
+    key: 'mediaOrphanDays',
     defaultValue: 30,
     min: 1,
     max: 365,
-    unit: "dias",
+    unit: 'dias',
   },
   maxMediaBytesPerFile: {
     id: AdvancedParamId.MAX_MEDIA_BYTES_PER_FILE,
-    key: "maxMediaBytesPerFile",
+    key: 'maxMediaBytesPerFile',
     defaultValue: PROTOCOL_INVARIANTS.MAX_GLOBAL_MEDIA_BYTES,
     min: 65_536,
     max: PROTOCOL_INVARIANTS.MAX_GLOBAL_MEDIA_BYTES,
-    unit: "bytes",
+    unit: 'bytes',
   },
 } as const satisfies Record<string, AdvancedParamSpec>;
 
@@ -141,17 +141,17 @@ const ADVANCED_PARAM_SPECS_LIST: readonly AdvancedParamSpec<CommunityAdvancedPar
   Object.values(COMMUNITY_ADVANCED_DEFAULTS);
 
 const SPEC_BY_ID = new Map<number, AdvancedParamSpec<CommunityAdvancedParamKey>>(
-  ADVANCED_PARAM_SPECS_LIST.map((spec) => [spec.id, spec])
+  ADVANCED_PARAM_SPECS_LIST.map((spec) => [spec.id, spec]),
 );
 
 export function getAdvancedParamSpecById(
-  paramId: number
+  paramId: number,
 ): AdvancedParamSpec<CommunityAdvancedParamKey> | null {
   return SPEC_BY_ID.get(paramId) ?? null;
 }
 
 export function getAdvancedParamSpecByKey(
-  key: CommunityAdvancedParamKey
+  key: CommunityAdvancedParamKey,
 ): AdvancedParamSpec<CommunityAdvancedParamKey> {
   return COMMUNITY_ADVANCED_DEFAULTS[key];
 }
@@ -180,13 +180,13 @@ export function getDefaultCommunityAdvancedParams(): CommunityAdvancedParams {
  */
 export function resolveCommunityAdvancedParams(
   base: CommunityAdvancedParams,
-  patch: CommunityAdvancedParamsPatch
+  patch: CommunityAdvancedParamsPatch,
 ): CommunityAdvancedParams {
   const next: Record<CommunityAdvancedParamKey, number> = { ...base };
   for (const spec of ADVANCED_PARAM_SPECS_LIST) {
     const candidate = patch[spec.key];
     if (
-      typeof candidate === "number" &&
+      typeof candidate === 'number' &&
       Number.isInteger(candidate) &&
       candidate >= spec.min &&
       candidate <= spec.max

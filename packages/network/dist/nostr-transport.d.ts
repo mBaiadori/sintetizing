@@ -1,8 +1,8 @@
-import { DocUniverse } from "@sintetizing/wire";
+import { DocUniverse } from '@sintetizing/wire';
 export interface SubscriptionCloser {
     readonly close: (reason?: string) => void;
 }
-import { DecodedNostrPacket } from "./nostr-codec.js";
+import { DecodedNostrPacket } from './nostr-codec.js';
 export declare const DEFAULT_PUBLIC_NOSTR_RELAYS: readonly ["wss://relay.damus.io", "wss://nos.lol"];
 export interface PublishResult {
     readonly eventId: string;

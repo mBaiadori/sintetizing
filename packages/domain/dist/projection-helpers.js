@@ -1,4 +1,4 @@
-import { COMMUNITY_ADVANCED_DEFAULTS, readCurrencyBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readLawArticleBlock, Tag, } from "@sintetizing/wire";
+import { COMMUNITY_ADVANCED_DEFAULTS, readCurrencyBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readLawArticleBlock, Tag, } from '@sintetizing/wire';
 export const DAY_MS = 86_400_000;
 export const MAX_CLOCK_SKEW_MS = COMMUNITY_ADVANCED_DEFAULTS.maxClockSkewSec.defaultValue * 1000;
 /**
@@ -94,38 +94,38 @@ export function extractProposalFields(doc, rawBody) {
     for (const block of doc.blocks) {
         switch (block.tag) {
             case Tag.FIELD_SUBTITLE:
-                fields.push({ kind: "SUBTITLE", ...readFieldSubtitleBlock(block) });
+                fields.push({ kind: 'SUBTITLE', ...readFieldSubtitleBlock(block) });
                 break;
             case Tag.FIELD_TEXT:
-                fields.push({ kind: "TEXT", ...readFieldTextBlock(block) });
+                fields.push({ kind: 'TEXT', ...readFieldTextBlock(block) });
                 break;
             case Tag.FIELD_VALUE:
-                fields.push({ kind: "VALUE", ...readFieldValueBlock(block) });
+                fields.push({ kind: 'VALUE', ...readFieldValueBlock(block) });
                 break;
             case Tag.CURRENCY: {
                 const c = readCurrencyBlock(block);
                 fields.push({
-                    kind: "VALUE",
+                    kind: 'VALUE',
                     fieldId: `currency-${idx}`,
                     label: c.label,
                     amountCents: c.cents,
-                    unit: "BRL",
+                    unit: 'BRL',
                 });
                 break;
             }
             case Tag.FIELD_LINK:
-                fields.push({ kind: "LINK", ...readFieldLinkBlock(block) });
+                fields.push({ kind: 'LINK', ...readFieldLinkBlock(block) });
                 break;
             case Tag.FIELD_MEDIA:
-                fields.push({ kind: "MEDIA", ...readFieldMediaBlock(block) });
+                fields.push({ kind: 'MEDIA', ...readFieldMediaBlock(block) });
                 break;
             case Tag.FIELD_TABLE:
-                fields.push({ kind: "TABLE", ...readFieldTableBlock(block) });
+                fields.push({ kind: 'TABLE', ...readFieldTableBlock(block) });
                 break;
             case Tag.LAW_ARTICLE: {
                 const a = readLawArticleBlock(block);
                 fields.push({
-                    kind: "ARTICLE",
+                    kind: 'ARTICLE',
                     fieldId: `article-${a.articleNum}-${idx}`,
                     label: `Art. ${a.articleNum}`,
                     articleNum: a.articleNum,
@@ -140,9 +140,9 @@ export function extractProposalFields(doc, rawBody) {
     }
     if (fields.length === 0 && rawBody.length > 0) {
         fields.push({
-            kind: "TEXT",
-            fieldId: "body",
-            label: "Descrição",
+            kind: 'TEXT',
+            fieldId: 'body',
+            label: 'Descrição',
             text: rawBody,
         });
     }
