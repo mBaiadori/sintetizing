@@ -28,6 +28,7 @@ export function ProfileView({
 }: ProfileViewProps) {
   const [seedScale, setSeedScale] = useState<SeedScale>('large');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [seedToolsOpen, setSeedToolsOpen] = useState(false);
   const myPubHex = identity.publicKeyHex;
   const myMember = projection?.members.find((m) => m.pubHex === myPubHex) ?? null;
   const myPicks = projection?.pickHistory.filter((p) => p.authorPubHex === myPubHex) ?? [];
@@ -38,7 +39,7 @@ export function ProfileView({
 
   return (
     <div className="stack">
-      {/* Cartão unificado estilo perfil de usuário do Discord */}
+      {/* Cartão unificado de perfil */}
       <section className="card profile-hero-card">
         <div className="profile-hero-top">
           <div className="profile-hero-identity">
@@ -64,20 +65,34 @@ export function ProfileView({
                   </span>
                 )}
               </div>
-              <p className="md-body-medium mono" style={{ marginTop: 2 }}>
-                {shortHex(myPubHex)}
-                {selectedCommunityTitle ? ` · ${selectedCommunityTitle}` : ''}
-              </p>
+              {selectedCommunityTitle && (
+                <p className="md-body-medium" style={{ marginTop: 2 }}>
+                  {selectedCommunityTitle}
+                </p>
+              )}
             </div>
           </div>
 
-          <button type="button" className="btn btn--sm btn--outlined" onClick={copyPub}>
-            <MaterialIcon name="content_copy" />
-            <span>Copiar chave pública</span>
-          </button>
+          <div className="btn-row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="btn btn--sm btn--outlined" onClick={copyPub}>
+              <MaterialIcon name="content_copy" />
+              <span>Copiar identificador</span>
+            </button>
+            <details>
+              <summary
+                className="md-label-medium"
+                style={{ cursor: 'pointer', padding: '6px 4px', userSelect: 'none' }}
+              >
+                Identificador técnico
+              </summary>
+              <span className="md-label-medium mono" style={{ display: 'block', paddingTop: 4 }}>
+                {shortHex(myPubHex)}
+              </span>
+            </details>
+          </div>
         </div>
 
-        <div className="kv-grid" style={{ marginTop: 16, marginBottom: 0 }}>
+        <div className="kv-strip" style={{ marginTop: 16 }}>
           <div className="kv-box">
             <span className="md-label-medium">Identidade criada</span>
             <strong className="md-title-medium">{formatDateMs(identity.createdAtMs)}</strong>
@@ -92,12 +107,6 @@ export function ProfileView({
             <span className="md-label-medium">Última atividade</span>
             <strong className="md-title-medium">
               {myMember ? formatDateMs(myMember.lastActivityMs) : '—'}
-            </strong>
-          </div>
-          <div className="kv-box">
-            <span className="md-label-medium">Total de apoios</span>
-            <strong className="md-title-medium gov-tabular">
-              {myMember ? myMember.pickCount : 0}
             </strong>
           </div>
         </div>
@@ -146,7 +155,7 @@ export function ProfileView({
                           ? 'Modelo'
                           : pick.kind === 'INVESTMENT'
                             ? pick.action === 'WITHDRAW'
-                              ? 'Retirada (.invt)'
+                              ? 'Retirada de investimento'
                               : 'Investimento'
                             : 'Regras'}
                     </span>
@@ -179,95 +188,99 @@ export function ProfileView({
         </section>
       )}
 
-      {/* Ambiente de Teste: Seed de Grande Porte e Reset Total */}
-      <section className="card">
-        <div className="card__header">
-          <div>
-            <div className="btn-row">
-              <MaterialIcon name="science" />
-              <h2 className="md-title-medium">Ambiente de Teste (Seed e Reset)</h2>
-            </div>
-            <p className="md-body-medium" style={{ marginTop: 4 }}>
-              Gere comunidades, membros com chaves Ed25519 próprias, categorias, assuntos, propostas
-              e apoios locais para testar performance e UX.
-            </p>
-          </div>
-        </div>
+      {/* Ferramentas de teste e reset local */}
+      <details
+        className="progressive-details"
+        onToggle={(e) => setSeedToolsOpen(e.currentTarget.open)}
+      >
+        <summary>
+          <span className="btn-row">
+            <MaterialIcon name="science" />
+            <span>Ferramentas de teste e reset local</span>
+          </span>
+          <MaterialIcon name={seedToolsOpen ? 'expand_less' : 'expand_more'} />
+        </summary>
 
-        <div className="field">
-          <label htmlFor="seed-scale-select">Escala do Seed</label>
-          <select
-            id="seed-scale-select"
-            className="select"
-            value={seedScale}
-            onChange={(e) => setSeedScale(e.target.value as SeedScale)}
-            disabled={busy}
-          >
-            {(Object.keys(SEED_SCALE_CONFIGS) as SeedScale[]).map((key) => (
-              <option key={key} value={key}>
-                {SEED_SCALE_CONFIGS[key].label} — {SEED_SCALE_CONFIGS[key].description}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {seedProgress && (
-          <p className="md-body-medium" style={{ marginBottom: 12 }}>
-            {seedProgress}
+        <div className="progressive-details__body">
+          <p className="md-body-medium">
+            Gere comunidades, membros, categorias, assuntos, propostas e apoios locais para testar
+            desempenho e navegação.
           </p>
-        )}
 
-        <div className="btn-row" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <button
-            type="button"
-            className="btn btn--tonal"
-            disabled={busy}
-            onClick={() => void onSeedDataset(seedScale)}
-          >
-            <MaterialIcon name="dataset" />
-            <span>
-              {busy && seedProgress
-                ? 'Gerando seed...'
-                : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="seed-scale-select">Escala do Seed</label>
+            <select
+              id="seed-scale-select"
+              className="select"
+              value={seedScale}
+              onChange={(e) => setSeedScale(e.target.value as SeedScale)}
+              disabled={busy}
+            >
+              {(Object.keys(SEED_SCALE_CONFIGS) as SeedScale[]).map((key) => (
+                <option key={key} value={key}>
+                  {SEED_SCALE_CONFIGS[key].label}
+                </option>
+              ))}
+            </select>
+            <span className="md-label-medium" style={{ display: 'block', marginTop: 4 }}>
+              {SEED_SCALE_CONFIGS[seedScale].description}
             </span>
-          </button>
+          </div>
 
-          {!confirmReset ? (
+          {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
+
+          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 10 }}>
             <button
               type="button"
-              className="btn btn--danger"
+              className="btn btn--tonal"
               disabled={busy}
-              onClick={() => setConfirmReset(true)}
+              onClick={() => void onSeedDataset(seedScale)}
             >
-              <MaterialIcon name="delete_forever" />
-              <span>Resetar todos os dados</span>
+              <MaterialIcon name="dataset" />
+              <span>
+                {busy && seedProgress
+                  ? 'Gerando seed...'
+                  : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
+              </span>
             </button>
-          ) : (
-            <div className="btn-row">
+
+            {!confirmReset ? (
               <button
                 type="button"
                 className="btn btn--danger"
                 disabled={busy}
-                onClick={() => {
-                  setConfirmReset(false);
-                  void onResetAllData();
-                }}
+                onClick={() => setConfirmReset(true)}
               >
-                <MaterialIcon name="warning" />
-                <span>Confirmar Reset Total</span>
+                <MaterialIcon name="delete_forever" />
+                <span>Resetar todos os dados</span>
               </button>
-              <button
-                type="button"
-                className="btn btn--outlined"
-                disabled={busy}
-                onClick={() => setConfirmReset(false)}
-              >
-                <span>Cancelar</span>
-              </button>
-            </div>
-          )}
+            ) : (
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn btn--danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmReset(false);
+                    void onResetAllData();
+                  }}
+                >
+                  <MaterialIcon name="warning" />
+                  <span>Confirmar Reset Total</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--outlined"
+                  disabled={busy}
+                  onClick={() => setConfirmReset(false)}
+                >
+                  <span>Cancelar</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </section>
+      </details>
     </div>
   );
 }

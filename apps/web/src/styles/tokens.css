@@ -46,6 +46,24 @@
   --gov-channel-topbar-height: 56px;
   --gov-sidebar-width: 268px;
   --gov-drawer-width: 440px;
+
+  /* Semantic surfaces & borders */
+  --surface-page: var(--md-sys-color-surface);
+  --surface-paper: var(--md-sys-color-surface-container-lowest);
+  --surface-subtle: var(--md-sys-color-surface-container);
+  --gov-border-subtle: rgba(26, 28, 30, 0.08);
+  --gov-border-default: var(--md-sys-color-outline-variant);
+
+  /* Error & compatibility aliases */
+  --md-sys-color-error: var(--gov-removal);
+  --error: var(--gov-removal);
+  --outline-variant: var(--md-sys-color-outline-variant);
+  --surface-container-low: var(--md-sys-color-surface-container);
+
+  /* Reading & mobile layout */
+  --gov-reading-measure: 65ch;
+  --gov-reading-line-height: 1.65;
+  --gov-bottom-nav-height: 60px;
 }
 
 *,
@@ -137,12 +155,35 @@ body {
   letter-spacing: 0.01em;
 }
 
+.md-title-small {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
 .md-body-medium {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.45;
   color: var(--md-sys-color-on-surface-variant);
+}
+
+.md-body-small {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.md-label-large {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
 }
 
 .md-label-medium {

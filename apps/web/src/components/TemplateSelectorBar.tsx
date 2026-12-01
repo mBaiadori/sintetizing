@@ -1,5 +1,5 @@
 import type { ProposalTemplateSummaryView, TemplateCategorySummaryView } from '@sintetizing/domain';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { MaterialIcon } from './MaterialIcon.js';
 
 export interface TemplateSelectorBarProps {
@@ -13,10 +13,12 @@ export function TemplateSelectorBar({
   templates,
   onApplyTemplate,
 }: TemplateSelectorBarProps) {
+  const [expanded, setExpanded] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
     () => templates[0]?.docIdHex ?? '',
   );
   const [clearExamples, setClearExamples] = useState(false);
+  const selectId = useId();
 
   useEffect(() => {
     if (templates.length > 0 && !templates.some((t) => t.docIdHex === selectedTemplateId)) {
@@ -32,22 +34,22 @@ export function TemplateSelectorBar({
     templates.find((t) => t.docIdHex === selectedTemplateId) ?? templates[0]!;
 
   return (
-    <div className="composer-block-card" style={{ marginBottom: 4 }}>
-      <div className="composer-block-card__head" style={{ marginBottom: 6 }}>
-        <div className="btn-row">
+    <details className="progressive-details" onToggle={(e) => setExpanded(e.currentTarget.open)}>
+      <summary>
+        <span className="btn-row">
           <MaterialIcon name="edit_note" />
-          <strong className="md-label-large">Usar Modelo (Template)</strong>
-        </div>
-        {selectedTemplate.isTopInCategory && (
-          <span className="chip chip--memb">Preferido da categoria</span>
-        )}
-      </div>
+          <span>Usar um modelo de proposta</span>
+        </span>
+        <MaterialIcon name={expanded ? 'expand_less' : 'expand_more'} />
+      </summary>
 
-      <div className="row-2" style={{ alignItems: 'end' }}>
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label htmlFor="template-picker-select">Escolha um modelo por categoria</label>
+      <div className="progressive-details__body">
+        <div className="stack-xs">
+          <label htmlFor={selectId} className="md-label-medium">
+            Escolha um modelo por categoria
+          </label>
           <select
-            id="template-picker-select"
+            id={selectId}
             className="select"
             value={selectedTemplate.docIdHex}
             onChange={(e) => setSelectedTemplateId(e.target.value)}
@@ -59,25 +61,33 @@ export function TemplateSelectorBar({
               }
               return (
                 <optgroup key={cat.docIdHex} label={cat.title}>
-                  {catTemplates.map((tpl) => {
-                    const badge = tpl.isTopInCategory
-                      ? '★ Preferido'
-                      : tpl.isBuiltIn
-                        ? 'Inicial'
-                        : `${tpl.pickCount} apoio(s)`;
-                    return (
-                      <option key={tpl.docIdHex} value={tpl.docIdHex}>
-                        {tpl.title} ({badge})
-                      </option>
-                    );
-                  })}
+                  {catTemplates.map((tpl) => (
+                    <option key={tpl.docIdHex} value={tpl.docIdHex}>
+                      {tpl.isTopInCategory ? `${tpl.title} ★` : tpl.title}
+                    </option>
+                  ))}
                 </optgroup>
               );
             })}
           </select>
         </div>
 
-        <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
+        {selectedTemplate.body && (
+          <p className="md-body-small">
+            {selectedTemplate.body} ({selectedTemplate.fields.length} campo(s))
+          </p>
+        )}
+
+        <label className="btn-row md-body-small">
+          <input
+            type="checkbox"
+            checked={clearExamples}
+            onChange={(e) => setClearExamples(e.target.checked)}
+          />
+          <span>Limpar textos de exemplo ao aplicar (manter apenas estrutura)</span>
+        </label>
+
+        <div className="btn-row">
           <button
             type="button"
             className="btn btn--tonal btn--sm"
@@ -88,21 +98,6 @@ export function TemplateSelectorBar({
           </button>
         </div>
       </div>
-
-      {selectedTemplate.body && (
-        <p className="md-body-small" style={{ marginTop: 8 }}>
-          {selectedTemplate.body} ({selectedTemplate.fields.length} campo(s))
-        </p>
-      )}
-
-      <label className="btn-row" style={{ marginTop: 8, cursor: 'pointer', fontSize: '0.8125rem' }}>
-        <input
-          type="checkbox"
-          checked={clearExamples}
-          onChange={(e) => setClearExamples(e.target.checked)}
-        />
-        <span>Limpar textos de exemplo ao aplicar (manter apenas estrutura)</span>
-      </label>
-    </div>
+    </details>
   );
 }

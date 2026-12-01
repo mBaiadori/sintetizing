@@ -1,5 +1,5 @@
 import type { MemberView } from '@sintetizing/domain';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 
@@ -9,6 +9,8 @@ export interface SupportersCollapsibleProps {
   readonly myPubHex: string;
   readonly defaultExpanded?: boolean;
 }
+
+const INITIAL_VISIBLE_LIMIT = 20;
 
 interface ResolvedSupporter {
   readonly pubHex: string;
@@ -36,6 +38,10 @@ export function SupportersCollapsible({
 }: SupportersCollapsibleProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const bodyId = useId();
+
+  const showSearch = supporterPubs.length > 6;
 
   const resolvedSupporters = useMemo<readonly ResolvedSupporter[]>(() => {
     const items = supporterPubs.map((pubHex) => ({
@@ -53,7 +59,7 @@ export function SupportersCollapsible({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const visibleSupporters = useMemo(() => {
-    if (!normalizedQuery) {
+    if (!showSearch || !normalizedQuery) {
       return resolvedSupporters;
     }
     return resolvedSupporters.filter(
@@ -61,19 +67,25 @@ export function SupportersCollapsible({
         item.label.toLowerCase().includes(normalizedQuery) ||
         item.pubHex.toLowerCase().includes(normalizedQuery),
     );
-  }, [resolvedSupporters, normalizedQuery]);
+  }, [resolvedSupporters, showSearch, normalizedQuery]);
 
   if (supporterPubs.length === 0) {
     return null;
   }
 
+  const hasMore = !showAll && visibleSupporters.length > INITIAL_VISIBLE_LIMIT;
+  const displayedSupporters = hasMore
+    ? visibleSupporters.slice(0, INITIAL_VISIBLE_LIMIT)
+    : visibleSupporters;
+
   return (
-    <div className="supporters-collapsible">
+    <div className="supporters-collapsible surface-flat">
       <button
         type="button"
         className="supporters-collapsible__toggle"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
+        aria-controls={bodyId}
       >
         <span className="supporters-collapsible__title">
           <MaterialIcon name="groups" />
@@ -83,44 +95,59 @@ export function SupportersCollapsible({
       </button>
 
       {expanded && (
-        <div className="supporters-collapsible__body">
-          <div className="supporters-collapsible__search">
-            <MaterialIcon name="search" />
-            <input
-              type="search"
-              className="supporters-collapsible__input"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar apoiador..."
-              aria-label="Buscar apoiador"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="icon-btn icon-btn--xs"
-                onClick={() => setSearchQuery('')}
-                aria-label="Limpar busca de apoiador"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            )}
-          </div>
+        <div id={bodyId} className="supporters-collapsible__body">
+          {showSearch && (
+            <div className="supporters-collapsible__search">
+              <MaterialIcon name="search" />
+              <input
+                type="search"
+                className="supporters-collapsible__input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar apoiador..."
+                aria-label="Buscar apoiador"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="icon-btn icon-btn--xs"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpar busca de apoiador"
+                >
+                  <MaterialIcon name="close" />
+                </button>
+              )}
+            </div>
+          )}
 
           {visibleSupporters.length === 0 ? (
             <p className="supporters-collapsible__empty">
               Nenhum apoiador encontrado para "{searchQuery}".
             </p>
           ) : (
-            <div className="supporter-list">
-              {visibleSupporters.map((item) => (
-                <span
-                  key={item.pubHex}
-                  className={item.isMe ? 'supporter-chip supporter-chip--me' : 'supporter-chip'}
-                >
-                  {item.label}
-                </span>
-              ))}
-            </div>
+            <>
+              <div className="supporter-list">
+                {displayedSupporters.map((item) => (
+                  <span
+                    key={item.pubHex}
+                    className={item.isMe ? 'supporter-chip supporter-chip--me' : 'supporter-chip'}
+                  >
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+              {hasMore && (
+                <div className="btn-row">
+                  <button
+                    type="button"
+                    className="btn btn--sm surface-flat"
+                    onClick={() => setShowAll(true)}
+                  >
+                    Mostrar todos ({visibleSupporters.length})
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

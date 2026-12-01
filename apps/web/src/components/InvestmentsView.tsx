@@ -200,7 +200,7 @@ export function InvestmentsView({
           </button>
           <div className="channel-title-wrap">
             <MaterialIcon name="account_balance_wallet" />
-            <h1 className="channel-title">Investimentos (.invt)</h1>
+            <h1 className="channel-title">Investimentos</h1>
           </div>
           <span className="channel-topbar__divider" aria-hidden="true" />
           <p className="channel-topbar__topic">{communityTitle}</p>
@@ -215,7 +215,7 @@ export function InvestmentsView({
               onClick={() => (showCreateForm ? setShowCreateForm(false) : openNewForm())}
             >
               <MaterialIcon name={showCreateForm ? 'close' : 'add'} />
-              <span>{showCreateForm ? 'Fechar' : 'Novo registro .invt'}</span>
+              <span>{showCreateForm ? 'Fechar' : 'Novo registro'}</span>
             </button>
           )}
         </div>
@@ -227,7 +227,8 @@ export function InvestmentsView({
             <div className="banner banner--info" role="status">
               <MaterialIcon name="info" />
               <span>
-                O módulo .invt está desabilitado na versão atual do estatuto (.cmnt).{' '}
+                O módulo de investimentos está desabilitado na versão atual do estatuto da
+                comunidade.{' '}
                 <button
                   type="button"
                   className="inline-expand-btn"
@@ -245,7 +246,7 @@ export function InvestmentsView({
               <div>
                 <h2 className="md-title-large">Participações da Comunidade</h2>
                 <p className="md-body-medium">
-                  Participações calculadas sobre registros .invt oficializados por quórum.
+                  Participações calculadas sobre registros de investimento oficializados por quórum.
                   Governança permanece 1 membro ativo = 1 apoio (sem proprietário).
                 </p>
               </div>
@@ -261,7 +262,7 @@ export function InvestmentsView({
               )}
             </div>
 
-            <div className="kv-grid">
+            <div className="kv-strip">
               <div className="kv-box">
                 <span className="md-label-medium">Total acumulado líquido</span>
                 <strong className="md-title-medium gov-tabular">
@@ -333,13 +334,16 @@ export function InvestmentsView({
                                 </span>
                               )}
                             </div>
-                            <span className="md-label-medium mono">
-                              {shortHex(share.investorPubHex)} · {share.approvedCount} registro(s)
+                            <span className="md-label-medium">
+                              {share.approvedCount}{' '}
+                              {share.approvedCount === 1
+                                ? 'registro oficializado'
+                                : 'registros oficializados'}
                             </span>
                           </div>
                         </div>
 
-                        <div style={{ textAlign: 'right' }}>
+                        <div>
                           <strong className="md-title-medium gov-tabular">{pctDisplay}</strong>
                           <div className="md-label-medium gov-tabular">
                             {share.netUnits.toLocaleString('pt-BR')} unidades
@@ -397,7 +401,7 @@ export function InvestmentsView({
                   <h2 className="md-title-large">
                     {revisingTarget
                       ? `Propor revisão para "${revisingTarget.title}"`
-                      : 'Registrar Investimento ou Resgate (.invt)'}
+                      : 'Registrar Investimento ou Resgate'}
                   </h2>
                   <p className="md-body-medium">
                     O documento será distribuído para análise e entra no cálculo após atingir o
@@ -487,7 +491,11 @@ export function InvestmentsView({
                         <option key={m.pubHex} value={m.pubHex}>
                           {m.displayName ?? shortHex(m.pubHex)}
                           {m.pubHex === myPubHex ? ' (Você)' : ''}
-                          {m.status !== 'ACTIVE' ? ` [${m.status}]` : ''}
+                          {m.status === 'LEFT'
+                            ? ' (Saiu)'
+                            : m.status === 'INACTIVE'
+                              ? ' (Inativo)'
+                              : ''}
                         </option>
                       ))}
                     </select>
@@ -525,9 +533,7 @@ export function InvestmentsView({
                 <div className="btn-row">
                   <button type="submit" className="btn btn--primary" disabled={busy}>
                     <MaterialIcon name="send" />
-                    <span>
-                      {revisingTarget ? 'Publicar revisão .invt' : 'Submeter .invt para apoio'}
-                    </span>
+                    <span>{revisingTarget ? 'Publicar revisão' : 'Submeter para apoio'}</span>
                   </button>
                   <button
                     type="button"
@@ -559,7 +565,7 @@ export function InvestmentsView({
             {pendingInvestments.length === 0 ? (
               <div className="empty-box">
                 <p className="md-body-medium">
-                  Nenhum registro .invt aguardando aprovação no momento.
+                  Nenhum registro de investimento aguardando aprovação no momento.
                 </p>
               </div>
             ) : (
@@ -595,16 +601,16 @@ export function InvestmentsView({
                               }
                             >
                               {item.operation === 'CONTRIBUTION'
-                                ? `Aporte +${item.units} un.`
-                                : `Resgate -${item.units} un.`}
+                                ? `+${item.units} un.`
+                                : `-${item.units} un.`}
                             </span>
                             <span className="chip chip--stze">Em apoio</span>
-                            {item.parentHashHex && <span className="chip">Revisão</span>}
                           </div>
                           <h3 className="md-title-medium" style={{ marginTop: 6 }}>
                             {item.title}
                           </h3>
                           <p className="md-label-medium">
+                            {item.parentHashHex ? 'Revisão · ' : ''}
                             Titular: <strong>{investorName}</strong>
                             {item.authorPubHex !== item.investorPubHex
                               ? ` · Submetido por ${authorName}`
@@ -675,7 +681,6 @@ export function InvestmentsView({
                             Apoios: {item.pickCount} de {item.requiredVotes} necessários (
                             {item.quorumPct}%)
                           </span>
-                          <span className="md-label-medium mono">{shortHex(item.docIdHex)}</span>
                         </div>
                         <div className="progress-track">
                           <div className="progress-fill" style={{ width: `${pct}%` }} />
@@ -739,21 +744,18 @@ export function InvestmentsView({
                                 ? `+${item.units} un.`
                                 : `-${item.units} un.`}
                             </span>
-                            <span className="chip chip--cmnt">
-                              {item.pickCount} apoio(s) na aprovação
-                            </span>
-                            {item.policyAtApprovalVersionIndex !== null && (
-                              <span className="chip">
-                                Estatuto v{item.policyAtApprovalVersionIndex} na data
-                              </span>
-                            )}
+                            <span className="chip chip--memb">Aprovado</span>
                           </div>
                           <h3 className="md-title-medium" style={{ marginTop: 6 }}>
                             {item.title}
                           </h3>
                           <p className="md-label-medium">
                             Titular: <strong>{resolveName(item.investorPubHex)}</strong> ·
-                            Oficializado em {formatDateMs(item.approvedAtMs)}
+                            Oficializado em {formatDateMs(item.approvedAtMs)} · {item.pickCount}{' '}
+                            {item.pickCount === 1 ? 'apoio' : 'apoios'}
+                            {item.policyAtApprovalVersionIndex !== null
+                              ? ` · Estatuto v${item.policyAtApprovalVersionIndex}`
+                              : ''}
                           </p>
                         </div>
 
@@ -774,8 +776,18 @@ export function InvestmentsView({
                       )}
 
                       {isExpanded && (
-                        <div className="kv-box" style={{ marginTop: 10 }}>
-                          <div className="md-label-medium mono">docId (.invt): {item.docIdHex}</div>
+                        <div
+                          style={{
+                            marginTop: 8,
+                            padding: '12px 14px',
+                            borderTop: '1px solid var(--gov-border-subtle)',
+                            borderRadius: 'var(--md-sys-shape-corner-small)',
+                            background: 'var(--surface-subtle)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 10,
+                          }}
+                        >
                           <div className="md-label-medium">
                             Submetido por:{' '}
                             <strong>{resolveName(item.authorPubHex, item.authorName)}</strong> em{' '}
@@ -786,25 +798,47 @@ export function InvestmentsView({
                             {item.approvalRequiredVotes ?? item.requiredVotes} de{' '}
                             {item.approvalActiveMembersCount ?? '?'} membros ativos)
                           </div>
-                          {item.policyAtApprovalDocIdHex && (
-                            <div className="md-label-medium mono">
-                              .cmnt vigente na aprovação: v
-                              {item.policyAtApprovalVersionIndex ?? '?'} (
-                              {shortHex(item.policyAtApprovalDocIdHex)})
-                            </div>
-                          )}
-                          <div className="doc-list" style={{ marginTop: 8 }}>
+
+                          <div className="doc-list" style={{ marginTop: 2 }}>
                             <strong className="md-label-medium">
                               Trilha de apoios registrados:
                             </strong>
                             {item.approverEvents.map((ev) => (
-                              <div key={ev.pickDocIdHex} className="md-label-medium mono">
-                                • {ev.action === 'SUPPORT' ? 'APOIADO' : 'RETIRADO'} por{' '}
-                                {resolveName(ev.authorPubHex, ev.authorName)} · seq #{ev.seq} ·{' '}
-                                {formatDateMs(ev.timestampMs)} ({shortHex(ev.pickDocIdHex)})
+                              <div key={ev.pickDocIdHex} className="md-label-medium">
+                                • {ev.action === 'SUPPORT' ? 'Apoiado' : 'Retirado'} por{' '}
+                                {resolveName(ev.authorPubHex, ev.authorName)} ·{' '}
+                                {formatDateMs(ev.timestampMs)}
                               </div>
                             ))}
                           </div>
+
+                          <details
+                            className="progressive-details surface-flat"
+                            style={{ background: 'var(--surface-paper)' }}
+                          >
+                            <summary>
+                              <span>Detalhes técnicos</span>
+                              <MaterialIcon name="expand_more" />
+                            </summary>
+                            <div className="progressive-details__body">
+                              <div className="md-label-medium mono">docId: {item.docIdHex}</div>
+                              {item.policyAtApprovalVersionIndex !== null && (
+                                <div className="md-label-medium mono">
+                                  Estatuto vigente na aprovação: v
+                                  {item.policyAtApprovalVersionIndex}
+                                  {item.policyAtApprovalDocIdHex
+                                    ? ` (${shortHex(item.policyAtApprovalDocIdHex)})`
+                                    : ''}
+                                </div>
+                              )}
+                              {item.approverEvents.map((ev) => (
+                                <div key={ev.pickDocIdHex} className="md-label-medium mono">
+                                  • {ev.action === 'SUPPORT' ? 'APOIADO' : 'RETIRADO'} · seq #
+                                  {ev.seq} · {shortHex(ev.pickDocIdHex)}
+                                </div>
+                              ))}
+                            </div>
+                          </details>
                         </div>
                       )}
                     </article>

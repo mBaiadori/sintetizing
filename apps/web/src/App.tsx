@@ -15,6 +15,7 @@ import { CommunityTemplatesView } from './components/CommunityTemplatesView.js';
 import { InvestmentsView } from './components/InvestmentsView.js';
 import { LocalStorageView } from './components/LocalStorageView.js';
 import { MaterialIcon } from './components/MaterialIcon.js';
+import { MobileBottomNav } from './components/MobileBottomNav.js';
 import { AppViewMode, NavigationRail } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
 import { WorkspaceColumns } from './components/WorkspaceColumns.js';
@@ -68,11 +69,27 @@ export function App() {
   const [newCatError, setNewCatError] = useState<string | null>(null);
   const [newCatTitle, setNewCatTitle] = useState('');
   const [newCatBody, setNewCatBody] = useState('');
+  const [dismissedStatus, setDismissedStatus] = useState(false);
+  const [dismissedError, setDismissedError] = useState(false);
   const [pendingTemplateLaunch, setPendingTemplateLaunch] = useState<{
     readonly subjectScope: string;
     readonly fields: readonly ProposalFieldView[];
     readonly titleHint: string;
   } | null>(null);
+
+  const closeNewCategoryModal = useCallback(() => {
+    setShowNewCategoryForm(false);
+    setConfirmNewCategory(false);
+    setNewCatError(null);
+  }, []);
+
+  useEffect(() => {
+    setDismissedStatus(false);
+  }, [explorer.statusMessage]);
+
+  useEffect(() => {
+    setDismissedError(false);
+  }, [explorer.errorMessage]);
 
   const routeCommunityId = 'communityId' in route ? route.communityId : null;
   const prevSelectedCommunityIdRef = useRef<string | null>(explorer.selectedCommunityId);
@@ -151,12 +168,12 @@ export function App() {
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowNewCategoryForm(false);
+        closeNewCategoryModal();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showNewCategoryForm]);
+  }, [closeNewCategoryModal, showNewCategoryForm]);
 
   const activeView: AppViewMode =
     route.kind === 'graph'
@@ -314,7 +331,9 @@ export function App() {
           </p>
           {explorer.errorMessage && (
             <div className="banner banner--error" role="alert" style={{ marginBottom: 14 }}>
-              <MaterialIcon name="close" />
+              <span className="material-symbols-rounded" aria-hidden="true">
+                error
+              </span>
               <span>{explorer.errorMessage}</span>
             </div>
           )}
@@ -564,6 +583,14 @@ export function App() {
     jumpToWorkspaceScope(scope, targetHashHex);
   };
 
+  const invtEnabled = Boolean(
+    projection?.activeConfig?.invtEnabled ||
+    (projection?.investmentLedger.investments.length ?? 0) > 0,
+  );
+  const pendingInvestmentCount = projection?.investmentLedger.pendingCount ?? 0;
+  const visibleStatusMessage = !dismissedStatus ? explorer.statusMessage : null;
+  const visibleErrorMessage = !dismissedError ? explorer.errorMessage : null;
+
   return (
     <MediaRuntimeProvider value={mediaRuntimeValue}>
       <div className="explorer-shell">
@@ -583,11 +610,8 @@ export function App() {
             selectedCategoryId={selectedCategoryId}
             selectedSubjectScope={selectedSubjectScope}
             pendingSupportCount={pendingSupportCount}
-            invtEnabled={Boolean(
-              projection?.activeConfig?.invtEnabled ||
-              (projection?.investmentLedger.investments.length ?? 0) > 0,
-            )}
-            pendingInvestmentCount={projection?.investmentLedger.pendingCount ?? 0}
+            invtEnabled={invtEnabled}
+            pendingInvestmentCount={pendingInvestmentCount}
             hasCommunity={explorer.selectedCommunity !== null}
             collapsed={sidebarCollapsed}
             width={sidebarWidth}
@@ -603,19 +627,39 @@ export function App() {
           />
 
           <main className="app-content">
-            {(explorer.statusMessage || explorer.errorMessage) && (
+            {(visibleStatusMessage || visibleErrorMessage) && (
               <div className="app-banners">
-                {explorer.statusMessage && (
+                {visibleStatusMessage && (
                   <div className="banner banner--info" role="status">
                     <MaterialIcon name="info" />
-                    <span>{explorer.statusMessage}</span>
+                    <span style={{ flex: 1 }}>{visibleStatusMessage}</span>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--xs"
+                      onClick={() => setDismissedStatus(true)}
+                      aria-label="Fechar aviso"
+                      title="Fechar aviso"
+                    >
+                      <MaterialIcon name="close" />
+                    </button>
                   </div>
                 )}
 
-                {explorer.errorMessage && (
+                {visibleErrorMessage && (
                   <div className="banner banner--error" role="alert">
-                    <MaterialIcon name="close" />
-                    <span>{explorer.errorMessage}</span>
+                    <span className="material-symbols-rounded" aria-hidden="true">
+                      error
+                    </span>
+                    <span style={{ flex: 1 }}>{visibleErrorMessage}</span>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--xs"
+                      onClick={() => setDismissedError(true)}
+                      aria-label="Fechar aviso"
+                      title="Fechar aviso"
+                    >
+                      <MaterialIcon name="close" />
+                    </button>
                   </div>
                 )}
               </div>
@@ -713,6 +757,16 @@ export function App() {
                       <MaterialIcon name="person" />
                       <h1 className="channel-title">Meu Perfil e Apoios</h1>
                     </div>
+                  </div>
+                  <div className="channel-topbar__actions">
+                    <AppLink
+                      to={{ kind: 'storage' }}
+                      onNavigate={navigateAndClose}
+                      className="btn btn--sm btn--outlined"
+                    >
+                      <MaterialIcon name="dataset" />
+                      <span>Dados locais</span>
+                    </AppLink>
                   </div>
                 </header>
                 <div className="subview-scroll">
@@ -1061,6 +1115,17 @@ export function App() {
               />
             )}
           </main>
+
+          <MobileBottomNav
+            activeView={activeView}
+            hasCommunity={explorer.selectedCommunity !== null}
+            selectedCommunityId={explorer.selectedCommunityId}
+            pendingSupportCount={pendingSupportCount}
+            invtEnabled={invtEnabled}
+            pendingInvestmentCount={pendingInvestmentCount}
+            onNavigate={navigateAndClose}
+            onOpenDrawer={() => setSidebarCollapsed(false)}
+          />
         </div>
 
         {/* Modal limpo para criação de nova categoria */}
@@ -1072,7 +1137,7 @@ export function App() {
             aria-labelledby="new-cat-heading"
             onClick={(e) => {
               if (e.target === e.currentTarget) {
-                setShowNewCategoryForm(false);
+                closeNewCategoryModal();
               }
             }}
           >
@@ -1084,11 +1149,7 @@ export function App() {
                 <button
                   type="button"
                   className="icon-btn"
-                  onClick={() => {
-                    setConfirmNewCategory(false);
-                    setNewCatError(null);
-                    setShowNewCategoryForm(false);
-                  }}
+                  onClick={closeNewCategoryModal}
                   aria-label="Fechar modal"
                 >
                   <MaterialIcon name="close" />
@@ -1108,7 +1169,7 @@ export function App() {
                       className="input"
                       minLength={5}
                       required
-                      autoFocus
+                      autoFocus={!isCompactViewport()}
                       value={newCatTitle}
                       onChange={(e) => {
                         setNewCatTitle(e.target.value);
@@ -1135,11 +1196,7 @@ export function App() {
                     <button
                       type="button"
                       className="btn btn--outlined"
-                      onClick={() => {
-                        setConfirmNewCategory(false);
-                        setNewCatError(null);
-                        setShowNewCategoryForm(false);
-                      }}
+                      onClick={closeNewCategoryModal}
                     >
                       Cancelar
                     </button>
@@ -1149,7 +1206,7 @@ export function App() {
                 <div className="confirm-publish-box">
                   <h3 className="md-title-small">Confirmar publicação da categoria</h3>
                   <p className="md-body-small">
-                    Depois de publicada na rede, a categoria não pode ser apagada.
+                    Depois de criada, a categoria permanece no histórico da comunidade.
                   </p>
                   <ul className="confirm-publish-list">
                     <li>

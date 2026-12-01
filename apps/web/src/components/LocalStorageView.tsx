@@ -17,6 +17,9 @@ export interface LocalStorageViewProps {
   readonly loadAllChatFiles: () => Promise<StoredChatFileRecord[]>;
 }
 
+type LocalStorageTab = 'packets' | 'chats' | 'communities';
+const PACKETS_PAGE_SIZE = 30;
+
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`;
@@ -33,6 +36,8 @@ export function LocalStorageView({
   loadAllPackets,
   loadAllChatFiles,
 }: LocalStorageViewProps) {
+  const [activeTab, setActiveTab] = useState<LocalStorageTab>('packets');
+  const [identityOpen, setIdentityOpen] = useState(false);
   const [packets, setPackets] = useState<StoredPacketRecord[]>([]);
   const [chatFiles, setChatFiles] = useState<StoredChatFileRecord[]>([]);
   const [expandedChatScope, setExpandedChatScope] = useState<string | null>(null);
@@ -44,6 +49,7 @@ export function LocalStorageView({
   const [communityFilter, setCommunityFilter] = useState<string>('all');
   const [universeFilter, setUniverseFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [visiblePacketCount, setVisiblePacketCount] = useState(PACKETS_PAGE_SIZE);
   const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
   const [decodedByDocId, setDecodedByDocId] = useState<Readonly<Record<string, InspectedDocument>>>(
     {},
@@ -59,6 +65,7 @@ export function LocalStorageView({
       const [rows, chats] = await Promise.all([loadAllPackets(), loadAllChatFiles()]);
       setPackets(rows);
       setChatFiles(chats);
+      setVisiblePacketCount(PACKETS_PAGE_SIZE);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -69,6 +76,10 @@ export function LocalStorageView({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    setVisiblePacketCount(PACKETS_PAGE_SIZE);
+  }, [communityFilter, universeFilter, searchQuery]);
 
   const communityTitleById = useMemo(() => {
     const map = new Map<string, string>();
@@ -152,15 +163,19 @@ export function LocalStorageView({
     [chatFiles],
   );
 
+  const visiblePackets = useMemo(
+    () => filteredPackets.slice(0, visiblePacketCount),
+    [filteredPackets, visiblePacketCount],
+  );
+  const hasMorePackets = visiblePackets.length < filteredPackets.length;
+
   return (
     <div className="stack">
       <section className="card">
         <div className="card__header">
           <div className="btn-row">
             <MaterialIcon name="dataset" />
-            <h2 className="md-title-medium">
-              Resumo do Banco Local (IndexedDB: sintetize-nostr-v3)
-            </h2>
+            <h2 className="md-title-medium">Resumo do Armazenamento Local</h2>
           </div>
           <button
             type="button"
@@ -173,361 +188,463 @@ export function LocalStorageView({
           </button>
         </div>
 
-        <div className="kv-grid" style={{ marginBottom: 0 }}>
-          <div className="kv-box">
-            <span className="md-label-medium">Identidade neste nó</span>
-            <strong className="md-title-medium">{identity.displayName}</strong>
-            <span className="md-label-medium mono">{shortHex(identity.publicKeyHex)}</span>
-          </div>
+        <div className="kv-strip" style={{ marginBottom: 14 }}>
           <div className="kv-box">
             <span className="md-label-medium">Comunidades salvas</span>
             <strong className="md-title-medium gov-tabular">{communities.length}</strong>
           </div>
           <div className="kv-box">
-            <span className="md-label-medium">Pacotes TLV guardados</span>
+            <span className="md-label-medium">Pacotes armazenados</span>
             <strong className="md-title-medium gov-tabular">{packets.length}</strong>
           </div>
           <div className="kv-box">
-            <span className="md-label-medium">Arquivos .chat compactados</span>
+            <span className="md-label-medium">Conversas compactadas</span>
             <strong className="md-title-medium gov-tabular">
               {chatFiles.length} ({formatByteSize(totalChatBytes)})
             </strong>
           </div>
           <div className="kv-box">
-            <span className="md-label-medium">Tamanho bruto total (governança)</span>
+            <span className="md-label-medium">Tamanho bruto total</span>
             <strong className="md-title-medium gov-tabular">{formatByteSize(totalBytes)}</strong>
           </div>
         </div>
-      </section>
 
-      <section className="card">
-        <div className="card__header">
-          <div className="btn-row">
-            <MaterialIcon name="key" />
-            <h2 className="md-title-medium">Store: identity</h2>
-          </div>
-        </div>
-        <div className="kv-grid" style={{ marginBottom: 0 }}>
-          <div className="kv-box">
-            <span className="md-label-medium">Chave Pública (Ed25519)</span>
-            <span className="md-body-medium mono" style={{ wordBreak: 'break-all' }}>
-              {identity.publicKeyHex}
+        <details
+          className="progressive-details"
+          onToggle={(e) => setIdentityOpen(e.currentTarget.open)}
+        >
+          <summary>
+            <span className="btn-row">
+              <MaterialIcon name="key" />
+              <span>Identidade deste nó · {identity.displayName}</span>
             </span>
+            <MaterialIcon name={identityOpen ? 'expand_less' : 'expand_more'} />
+          </summary>
+          <div className="progressive-details__body">
+            <div className="stack-xs">
+              <span className="md-label-medium">Chave Pública (Ed25519)</span>
+              <span className="md-body-medium mono" style={{ wordBreak: 'break-all' }}>
+                {identity.publicKeyHex}
+              </span>
+            </div>
+            <div className="stack-xs">
+              <span className="md-label-medium">Chave Privada</span>
+              <span className="md-body-medium">
+                Armazenada localmente (32 bytes, nunca enviada à rede)
+              </span>
+            </div>
+            <div className="stack-xs">
+              <span className="md-label-medium">Criada em</span>
+              <span className="md-body-medium">{formatDateMs(identity.createdAtMs)}</span>
+            </div>
           </div>
-          <div className="kv-box">
-            <span className="md-label-medium">Chave Privada</span>
-            <span className="md-body-medium">
-              Armazenada localmente (32 bytes, nunca enviada à rede)
-            </span>
-          </div>
-          <div className="kv-box">
-            <span className="md-label-medium">Criada em</span>
-            <span className="md-body-medium">{formatDateMs(identity.createdAtMs)}</span>
-          </div>
-        </div>
+        </details>
       </section>
 
-      <section className="card">
-        <div className="card__header">
-          <div className="btn-row">
-            <MaterialIcon name="groups" />
-            <h2 className="md-title-medium">Store: communities ({communities.length})</h2>
+      <div
+        className="discord-tabs tabs-scroll"
+        role="tablist"
+        aria-label="Dados armazenados localmente"
+        style={{ minWidth: 0, maxWidth: '100%' }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'packets'}
+          className={activeTab === 'packets' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+          onClick={() => setActiveTab('packets')}
+        >
+          <MaterialIcon name="inventory_2" />
+          <span>Pacotes ({packets.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'chats'}
+          className={activeTab === 'chats' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+          onClick={() => setActiveTab('chats')}
+        >
+          <MaterialIcon name="chat" />
+          <span>Conversas ({chatFiles.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'communities'}
+          className={
+            activeTab === 'communities' ? 'discord-tab discord-tab--active' : 'discord-tab'
+          }
+          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+          onClick={() => setActiveTab('communities')}
+        >
+          <MaterialIcon name="groups" />
+          <span>Comunidades ({communities.length})</span>
+        </button>
+      </div>
+
+      {activeTab === 'packets' && (
+        <section className="card">
+          <div className="card__header">
+            <div className="btn-row">
+              <MaterialIcon name="inventory_2" />
+              <h2 className="md-title-medium">
+                Pacotes armazenados ({filteredPackets.length}
+                {filteredPackets.length !== packets.length ? ` de ${packets.length}` : ''})
+              </h2>
+            </div>
           </div>
-        </div>
 
-        {communities.length === 0 ? (
-          <div className="empty-box">
-            <p className="md-body-medium">Nenhuma comunidade salva neste nó.</p>
+          <div className="stack-xs" style={{ marginBottom: 12 }}>
+            <div className="row-2">
+              <select
+                className="select"
+                aria-label="Filtrar por comunidade"
+                value={communityFilter}
+                onChange={(e) => setCommunityFilter(e.target.value)}
+              >
+                <option value="all">Todas as comunidades</option>
+                {communities.map((c) => (
+                  <option key={c.communityId} value={c.communityId}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="select"
+                aria-label="Filtrar por universo"
+                value={universeFilter}
+                onChange={(e) => setUniverseFilter(e.target.value)}
+              >
+                <option value="all">Todos universos</option>
+                <option value="cmnt">.cmnt</option>
+                <option value="memb">.memb</option>
+                <option value="stze">.stze</option>
+                <option value="invt">.invt</option>
+                <option value="snap">.snap</option>
+              </select>
+            </div>
+
+            <input
+              type="search"
+              className="input"
+              aria-label="Buscar por docId, autor ou tipo"
+              placeholder="Buscar por docId, autor ou tipo..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
-        ) : (
-          <div className="member-list">
-            {communities.map((comm) => (
-              <article key={comm.communityId} className="member-row">
-                <div className="member-row__left">
-                  <div className="member-row__text">
-                    <strong className="md-title-medium">{comm.title}</strong>
-                    <span className="md-label-medium mono">{comm.communityId}</span>
-                    <span className="md-label-medium">
-                      Relays: {comm.relays.length > 0 ? comm.relays.join(', ') : 'nenhum'}
-                    </span>
-                  </div>
-                </div>
-                <span className="md-label-medium">{formatDateMs(comm.createdAtMs)}</span>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
 
-      <section className="card">
-        <div className="card__header">
-          <div className="btn-row">
-            <MaterialIcon name="inventory_2" />
-            <h2 className="md-title-medium">
-              Store: packets ({filteredPackets.length}
-              {filteredPackets.length !== packets.length ? ` de ${packets.length}` : ''})
-            </h2>
-          </div>
-        </div>
+          {error && (
+            <div className="banner banner--error" role="alert" style={{ marginBottom: 12 }}>
+              <MaterialIcon name="warning" />
+              <span>{error}</span>
+            </div>
+          )}
 
-        <div className="btn-row" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-          <select
-            className="input"
-            style={{ width: 'auto', minWidth: 180 }}
-            aria-label="Filtrar por comunidade"
-            value={communityFilter}
-            onChange={(e) => setCommunityFilter(e.target.value)}
-          >
-            <option value="all">Todas as comunidades</option>
-            {communities.map((c) => (
-              <option key={c.communityId} value={c.communityId}>
-                {c.title}
-              </option>
-            ))}
-          </select>
+          {loading ? (
+            <div className="empty-box">
+              <p className="md-body-medium">Lendo pacotes locais...</p>
+            </div>
+          ) : filteredPackets.length === 0 ? (
+            <div className="empty-box">
+              <p className="md-body-medium">Nenhum pacote encontrado com os filtros atuais.</p>
+            </div>
+          ) : (
+            <>
+              <div className="member-list">
+                {visiblePackets.map((pkt) => {
+                  const isExpanded = expandedDocId === pkt.docIdHex;
+                  const decoded = decodedByDocId[pkt.docIdHex];
+                  const decodeError = decodeErrorByDocId[pkt.docIdHex];
+                  const commTitle = communityTitleById.get(pkt.communityId) ?? pkt.communityId;
 
-          <select
-            className="input"
-            style={{ width: 'auto', minWidth: 140 }}
-            aria-label="Filtrar por universo"
-            value={universeFilter}
-            onChange={(e) => setUniverseFilter(e.target.value)}
-          >
-            <option value="all">Todos universos</option>
-            <option value="cmnt">.cmnt</option>
-            <option value="memb">.memb</option>
-            <option value="stze">.stze</option>
-            <option value="invt">.invt</option>
-            <option value="snap">.snap</option>
-          </select>
+                  return (
+                    <article
+                      key={pkt.docIdHex}
+                      className="member-row"
+                      style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 12,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div className="member-row__left">
+                          <span className={universeChipClass(pkt.universe)}>{pkt.universe}</span>
+                          <div className="member-row__text">
+                            <strong className="md-title-medium">
+                              {getDocTypeName(pkt.docType)} · seq #{pkt.seq}
+                            </strong>
+                            <span className="md-label-medium mono">
+                              docId: {shortHex(pkt.docIdHex)} · autor: {shortHex(pkt.authorPubHex)}{' '}
+                              · {pkt.rawBytes.length} B
+                            </span>
+                            <span className="md-label-medium">
+                              {commTitle} · salvo em {formatDateMs(pkt.storedAtMs)}
+                            </span>
+                          </div>
+                        </div>
 
-          <input
-            className="input"
-            style={{ flex: '1 1 220px' }}
-            placeholder="Buscar por docId, autor ou tipo..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
-        {error && (
-          <div className="banner banner--error" role="alert" style={{ marginBottom: 12 }}>
-            <MaterialIcon name="close" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {loading ? (
-          <div className="empty-box">
-            <p className="md-body-medium">Lendo pacotes do IndexedDB...</p>
-          </div>
-        ) : filteredPackets.length === 0 ? (
-          <div className="empty-box">
-            <p className="md-body-medium">Nenhum pacote encontrado com os filtros atuais.</p>
-          </div>
-        ) : (
-          <div className="member-list">
-            {filteredPackets.map((pkt) => {
-              const isExpanded = expandedDocId === pkt.docIdHex;
-              const decoded = decodedByDocId[pkt.docIdHex];
-              const decodeError = decodeErrorByDocId[pkt.docIdHex];
-              const commTitle = communityTitleById.get(pkt.communityId) ?? pkt.communityId;
-
-              return (
-                <article
-                  key={pkt.docIdHex}
-                  className="member-row"
-                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 12,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div className="member-row__left">
-                      <span className={universeChipClass(pkt.universe)}>{pkt.universe}</span>
-                      <div className="member-row__text">
-                        <strong className="md-title-medium">
-                          {getDocTypeName(pkt.docType)} · seq #{pkt.seq}
-                        </strong>
-                        <span className="md-label-medium mono">
-                          docId: {shortHex(pkt.docIdHex)} · autor: {shortHex(pkt.authorPubHex)} ·{' '}
-                          {pkt.rawBytes.length} B
-                        </span>
-                        <span className="md-label-medium">
-                          {commTitle} · salvo em {formatDateMs(pkt.storedAtMs)}
-                        </span>
+                        <button
+                          type="button"
+                          className="btn btn--sm btn--outlined"
+                          onClick={() => void handleToggleInspect(pkt)}
+                        >
+                          <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
+                          <span>{isExpanded ? 'Ocultar TLV' : 'Inspecionar TLV'}</span>
+                        </button>
                       </div>
+
+                      {isExpanded && (
+                        <div
+                          style={{
+                            marginTop: 4,
+                            padding: '10px 12px',
+                            borderTop: '1px solid var(--gov-border-subtle)',
+                            background: 'var(--surface-subtle)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          {decodeError ? (
+                            <span className="md-body-medium">
+                              Erro ao decodificar pacote: {decodeError}
+                            </span>
+                          ) : !decoded ? (
+                            <span className="md-body-medium">Decodificando blocos TLV...</span>
+                          ) : (
+                            <>
+                              <div
+                                className="md-label-medium mono"
+                                style={{ wordBreak: 'break-all' }}
+                              >
+                                <strong>docIdHex:</strong> {decoded.docIdHex}
+                              </div>
+                              <div
+                                className="md-label-medium mono"
+                                style={{ wordBreak: 'break-all' }}
+                              >
+                                <strong>authorPubHex:</strong> {decoded.authorPubHex}
+                              </div>
+                              {decoded.scope && (
+                                <div className="md-label-medium mono">
+                                  <strong>scope:</strong> {decoded.scope}
+                                </div>
+                              )}
+                              {decoded.parentHashHex && (
+                                <div
+                                  className="md-label-medium mono"
+                                  style={{ wordBreak: 'break-all' }}
+                                >
+                                  <strong>parentHashHex:</strong> {decoded.parentHashHex}
+                                </div>
+                              )}
+                              <div className="md-label-medium" style={{ marginTop: 4 }}>
+                                <strong>Blocos TLV ({decoded.blocks.length}):</strong>
+                              </div>
+                              {decoded.blocks.map((blk, idx) => (
+                                <div
+                                  key={`${blk.tag}-${idx}`}
+                                  className="md-body-medium"
+                                  style={{
+                                    paddingLeft: 10,
+                                    borderLeft: '2px solid var(--gov-border-default)',
+                                    wordBreak: 'break-word',
+                                  }}
+                                >
+                                  <span className="mono md-label-medium">
+                                    [{blk.tagName} ({blk.byteLength} B)]
+                                  </span>{' '}
+                                  {blk.displayValue}
+                                </div>
+                              ))}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+
+              {hasMorePackets && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span className="md-label-medium gov-tabular">
+                    Exibindo {visiblePackets.length} de {filteredPackets.length} pacotes
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--outlined"
+                    onClick={() => setVisiblePacketCount((prev) => prev + PACKETS_PAGE_SIZE)}
+                  >
+                    <MaterialIcon name="expand_more" />
+                    <span>Carregar mais (+30)</span>
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'chats' && (
+        <section className="card">
+          <div className="card__header">
+            <div className="btn-row">
+              <MaterialIcon name="chat" />
+              <h2 className="md-title-medium">Conversas compactadas ({chatFiles.length})</h2>
+            </div>
+          </div>
+
+          {chatFiles.length === 0 ? (
+            <div className="empty-box">
+              <p className="md-body-medium">Nenhuma conversa compactada salva neste nó.</p>
+            </div>
+          ) : (
+            <div className="member-list">
+              {chatFiles.map((cf) => {
+                const isExpanded = expandedChatScope === cf.subjectScope;
+                const inspected = decodedChatByScope[cf.subjectScope];
+                const commTitle = communityTitleById.get(cf.communityId) ?? cf.communityId;
+
+                return (
+                  <article
+                    key={cf.subjectScope}
+                    className="member-row"
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div className="member-row__left">
+                        <span className="chip chip--cmnt">.chat</span>
+                        <div className="member-row__text">
+                          <strong className="md-title-medium mono">{cf.subjectScope}</strong>
+                          <span className="md-label-medium gov-tabular">
+                            {cf.messageCount} msg(s) · {cf.activeDraftCount} rascunho(s) ativo(s) ·{' '}
+                            {formatByteSize(cf.rawChatBytes.length)}
+                          </span>
+                          <span className="md-label-medium">
+                            {commTitle} · compactado em {formatDateMs(cf.updatedAtMs)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--outlined"
+                        onClick={() => void handleToggleInspectChatFile(cf)}
+                      >
+                        <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
+                        <span>{isExpanded ? 'Ocultar detalhes' : 'Inspecionar'}</span>
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--outlined"
-                      onClick={() => void handleToggleInspect(pkt)}
-                    >
-                      <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
-                      <span>{isExpanded ? 'Ocultar TLV' : 'Inspecionar TLV'}</span>
-                    </button>
-                  </div>
-
-                  {isExpanded && (
-                    <div className="kv-box" style={{ marginTop: 4, gap: 8 }}>
-                      {decodeError ? (
-                        <span className="md-body-medium">
-                          Erro ao decodificar pacote: {decodeError}
-                        </span>
-                      ) : !decoded ? (
-                        <span className="md-body-medium">Decodificando blocos TLV...</span>
-                      ) : (
-                        <>
-                          <div className="md-label-medium mono" style={{ wordBreak: 'break-all' }}>
-                            <strong>docIdHex:</strong> {decoded.docIdHex}
-                          </div>
-                          <div className="md-label-medium mono" style={{ wordBreak: 'break-all' }}>
-                            <strong>authorPubHex:</strong> {decoded.authorPubHex}
-                          </div>
-                          {decoded.scope && (
-                            <div className="md-label-medium mono">
-                              <strong>scope:</strong> {decoded.scope}
-                            </div>
-                          )}
-                          {decoded.parentHashHex && (
+                    {isExpanded && (
+                      <div
+                        style={{
+                          marginTop: 4,
+                          padding: '10px 12px',
+                          borderTop: '1px solid var(--gov-border-subtle)',
+                          background: 'var(--surface-subtle)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                        }}
+                      >
+                        {!inspected ? (
+                          <span className="md-body-medium">Decodificando conversa...</span>
+                        ) : inspected.length === 0 ? (
+                          <span className="md-body-medium">Conversa vazia.</span>
+                        ) : (
+                          inspected.map((item) => (
                             <div
-                              className="md-label-medium mono"
-                              style={{ wordBreak: 'break-all' }}
-                            >
-                              <strong>parentHashHex:</strong> {decoded.parentHashHex}
-                            </div>
-                          )}
-                          <div className="md-label-medium" style={{ marginTop: 4 }}>
-                            <strong>Blocos TLV ({decoded.blocks.length}):</strong>
-                          </div>
-                          {decoded.blocks.map((blk, idx) => (
-                            <div
-                              key={`${blk.tag}-${idx}`}
+                              key={item.docIdHex}
                               className="md-body-medium"
                               style={{
                                 paddingLeft: 10,
-                                borderLeft: '2px solid var(--md-outline-variant, #444)',
-                                wordBreak: 'break-word',
+                                borderLeft: '2px solid var(--gov-border-default)',
                               }}
                             >
+                              <strong className="mono md-label-medium">
+                                [{item.docTypeLabel} · seq #{item.seq} · {item.byteLength} B]
+                              </strong>{' '}
                               <span className="mono md-label-medium">
-                                [{blk.tagName} ({blk.byteLength} B)]
-                              </span>{' '}
-                              {blk.displayValue}
+                                {shortHex(item.authorPubHex)}
+                              </span>
+                              {' · '}
+                              {item.blocks.map((b) => `${b.tagName}=${b.displayValue}`).join(' | ')}
                             </div>
-                          ))}
-                        </>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="card">
-        <div className="card__header">
-          <div className="btn-row">
-            <MaterialIcon name="chat" />
-            <h2 className="md-title-medium">
-              Store: chat_files (Arquivos .chat compactados por assunto: {chatFiles.length})
-            </h2>
-          </div>
-        </div>
-
-        {chatFiles.length === 0 ? (
-          <div className="empty-box">
-            <p className="md-body-medium">Nenhum arquivo .chat salvo neste nó.</p>
-          </div>
-        ) : (
-          <div className="member-list">
-            {chatFiles.map((cf) => {
-              const isExpanded = expandedChatScope === cf.subjectScope;
-              const inspected = decodedChatByScope[cf.subjectScope];
-              const commTitle = communityTitleById.get(cf.communityId) ?? cf.communityId;
-
-              return (
-                <article
-                  key={cf.subjectScope}
-                  className="member-row"
-                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 12,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div className="member-row__left">
-                      <span className="chip chip--cmnt">.chat</span>
-                      <div className="member-row__text">
-                        <strong className="md-title-medium mono">{cf.subjectScope}</strong>
-                        <span className="md-label-medium gov-tabular">
-                          {cf.messageCount} msg(s) · {cf.activeDraftCount} rascunho(s) ativo(s) ·{' '}
-                          {formatByteSize(cf.rawChatBytes.length)}
-                        </span>
-                        <span className="md-label-medium">
-                          {commTitle} · compactado em {formatDateMs(cf.updatedAtMs)}
-                        </span>
+                          ))
+                        )}
                       </div>
-                    </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--outlined"
-                      onClick={() => void handleToggleInspectChatFile(cf)}
-                    >
-                      <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
-                      <span>{isExpanded ? 'Ocultar .chat' : 'Inspecionar .chat'}</span>
-                    </button>
-                  </div>
-
-                  {isExpanded && (
-                    <div className="kv-box" style={{ marginTop: 4, gap: 8 }}>
-                      {!inspected ? (
-                        <span className="md-body-medium">Decodificando pacotes .chat...</span>
-                      ) : inspected.length === 0 ? (
-                        <span className="md-body-medium">Arquivo .chat vazio.</span>
-                      ) : (
-                        inspected.map((item) => (
-                          <div
-                            key={item.docIdHex}
-                            className="md-body-medium"
-                            style={{
-                              paddingLeft: 10,
-                              borderLeft: '2px solid var(--md-outline-variant, #444)',
-                            }}
-                          >
-                            <strong className="mono md-label-medium">
-                              [{item.docTypeLabel} · seq #{item.seq} · {item.byteLength} B]
-                            </strong>{' '}
-                            <span className="mono md-label-medium">
-                              {shortHex(item.authorPubHex)}
-                            </span>
-                            {' · '}
-                            {item.blocks.map((b) => `${b.tagName}=${b.displayValue}`).join(' | ')}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+      {activeTab === 'communities' && (
+        <section className="card">
+          <div className="card__header">
+            <div className="btn-row">
+              <MaterialIcon name="groups" />
+              <h2 className="md-title-medium">Comunidades salvas ({communities.length})</h2>
+            </div>
           </div>
-        )}
-      </section>
+
+          {communities.length === 0 ? (
+            <div className="empty-box">
+              <p className="md-body-medium">Nenhuma comunidade salva neste nó.</p>
+            </div>
+          ) : (
+            <div className="member-list">
+              {communities.map((comm) => (
+                <article key={comm.communityId} className="member-row">
+                  <div className="member-row__left">
+                    <div className="member-row__text">
+                      <strong className="md-title-medium">{comm.title}</strong>
+                      <span className="md-label-medium mono">{comm.communityId}</span>
+                      <span className="md-label-medium">
+                        Relays: {comm.relays.length > 0 ? comm.relays.join(', ') : 'nenhum'}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="md-label-medium">{formatDateMs(comm.createdAtMs)}</span>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

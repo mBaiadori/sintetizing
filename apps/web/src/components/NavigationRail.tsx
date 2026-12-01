@@ -479,31 +479,13 @@ export function NavigationRail({
           style={{ width: `${effectiveWidth}px` }}
           aria-label="Assuntos da comunidade"
         >
-          {/* Topo: Nome da comunidade + Configurações do servidor + Recolher */}
+          {/* Topo: Nome da comunidade + Recolher */}
           <div className="sidebar-header">
-            {hasCommunity && selectedCommunityId ? (
-              <AppLink
-                to={{ kind: 'community-settings', communityId: selectedCommunityId }}
-                onNavigate={onNavigate}
-                className="sidebar-community-btn"
-                title="Regras, membros e sincronização da comunidade"
-              >
-                <span className="sidebar-community-title">
-                  {selectedCommunityTitle ?? 'Sintetize'}
-                </span>
-              </AppLink>
-            ) : (
-              <button
-                type="button"
-                className="sidebar-community-btn"
-                disabled
-                title="Selecione ou adicione uma comunidade"
-              >
-                <span className="sidebar-community-title">
-                  {selectedCommunityTitle ?? 'Sintetize'}
-                </span>
-              </button>
-            )}
+            <div className="sidebar-community-btn" title={selectedCommunityTitle ?? 'Sintetize'}>
+              <span className="sidebar-community-title">
+                {selectedCommunityTitle ?? 'Sintetize'}
+              </span>
+            </div>
 
             <div className="sidebar-header__actions">
               <button
@@ -621,7 +603,7 @@ export function NavigationRail({
                     {pendingInvestmentCount > 0 && (
                       <span
                         className="tree-badge gov-tabular"
-                        title={`${pendingInvestmentCount} registro(s) .invt aguardando apoio`}
+                        title={`${pendingInvestmentCount} registro(s) aguardando apoio`}
                       >
                         {pendingInvestmentCount}
                       </span>
@@ -1004,8 +986,7 @@ export function NavigationRail({
             <div className="sidebar-tree">
               <div className="sidebar-empty-hint">
                 <p className="md-body-medium">
-                  Clique em <strong>+</strong> na barra à esquerda para criar uma comunidade ou
-                  entrar por convite.
+                  Use o botão <strong>+</strong> para criar ou entrar em uma comunidade.
                 </p>
               </div>
             </div>
@@ -1030,17 +1011,6 @@ export function NavigationRail({
                   <span>{syncLabel}</span>
                 </span>
               </span>
-            </AppLink>
-
-            <AppLink
-              to={{ kind: 'storage' }}
-              onNavigate={onNavigate}
-              className={activeView === 'storage' ? 'icon-btn icon-btn--active' : 'icon-btn'}
-              title="Dados locais deste nó (IndexedDB)"
-              aria-label="Dados locais deste nó (IndexedDB)"
-              aria-current={activeView === 'storage' ? 'page' : undefined}
-            >
-              <MaterialIcon name="dataset" filled={activeView === 'storage'} />
             </AppLink>
 
             <button

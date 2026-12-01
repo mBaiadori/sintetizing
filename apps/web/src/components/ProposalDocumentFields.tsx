@@ -15,6 +15,97 @@ import {
 import { useMediaRuntime } from '../utils/media-context.js';
 import { MaterialIcon } from './MaterialIcon.js';
 
+const FIELD_KIND_LABELS: Readonly<Record<ProposalFieldView['kind'], string>> = {
+  SUBTITLE: 'Subtítulo',
+  TEXT: 'Texto',
+  VALUE: 'Valor',
+  LINK: 'Link',
+  MEDIA: 'Anexo',
+  TABLE: 'Tabela',
+  ARTICLE: 'Artigo',
+};
+
+function formatMediaTypeLabel(mimeType: string): string {
+  if (mimeType.startsWith('image/')) {
+    return 'Imagem';
+  }
+  if (mimeType === 'application/pdf') {
+    return 'PDF';
+  }
+  if (mimeType === 'text/markdown') {
+    return 'Markdown';
+  }
+  if (mimeType === 'text/plain') {
+    return 'Texto';
+  }
+  if (mimeType === 'text/csv') {
+    return 'Planilha CSV';
+  }
+  if (mimeType.includes('spreadsheet') || mimeType.includes('excel')) {
+    return 'Planilha';
+  }
+  if (mimeType.includes('wordprocessing') || mimeType.includes('opendocument.text')) {
+    return 'Documento';
+  }
+  return 'Arquivo';
+}
+
+function isRedundantTextLabel(label: string, text: string): boolean {
+  const normalized = label.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+  if (normalized === 'descrição' || normalized === 'texto') {
+    return true;
+  }
+  return normalized === text.trim().toLowerCase();
+}
+
+function ValueAmountInput({
+  amountCents,
+  onChangeAmountCents,
+}: {
+  readonly amountCents: number;
+  readonly onChangeAmountCents: (nextCents: number) => void;
+}) {
+  const [raw, setRaw] = useState<string>(() =>
+    amountCents === 0 ? '' : (amountCents / 100).toFixed(2),
+  );
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setRaw(amountCents === 0 ? '' : (amountCents / 100).toFixed(2));
+    }
+  }, [amountCents, focused]);
+
+  return (
+    <input
+      className="input"
+      type="text"
+      inputMode="decimal"
+      aria-label="Quantia do valor"
+      value={raw}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        const normalized = raw.trim().replace(',', '.');
+        const parsed = normalized === '' ? 0 : Number(normalized);
+        const cents = Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+        setRaw(cents === 0 ? '' : (cents / 100).toFixed(2));
+      }}
+      onChange={(e) => {
+        const nextRaw = e.target.value;
+        setRaw(nextRaw);
+        const normalized = nextRaw.trim().replace(',', '.');
+        const parsed = normalized === '' ? 0 : Number(normalized);
+        onChangeAmountCents(Number.isFinite(parsed) ? Math.round(parsed * 100) : 0);
+      }}
+      placeholder="0.00"
+    />
+  );
+}
+
 function makeFieldId(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -184,13 +275,13 @@ function ProposalMediaFieldView({
   };
 
   return (
-    <div className="proposal-field-card stack-sm">
+    <div className="stack-sm">
       <div className="proposal-field-link">
         <MaterialIcon name={field.mimeType === 'application/pdf' ? 'picture_as_pdf' : 'image'} />
         <div className="proposal-field-link__main">
           <span className="proposal-field-link__label">{field.label || 'Arquivo'}</span>
           <span className="proposal-field-link__url gov-tabular">
-            #{field.sha256.slice(0, 12)} · {field.mimeType} ·{' '}
+            {formatMediaTypeLabel(field.mimeType)} ·{' '}
             {Math.max(1, Math.round(field.sizeBytes / 1024))} KB
           </span>
         </div>
@@ -200,7 +291,7 @@ function ProposalMediaFieldView({
             className="btn btn--outlined btn--sm"
             disabled={busy}
             onClick={() => void handleDownload()}
-            title="Baixar e conferir SHA-256"
+            title="Baixar arquivo"
           >
             <MaterialIcon name="download" />
             <span>{busy ? '...' : 'Baixar'}</span>
@@ -217,13 +308,13 @@ function ProposalMediaFieldView({
             maxHeight: 280,
             borderRadius: 8,
             objectFit: 'contain',
-            border: '1px solid var(--outline-variant)',
+            border: '1px solid var(--gov-border-default)',
           }}
         />
       )}
 
       {error && (
-        <span className="md-label-medium" style={{ color: 'var(--error)' }}>
+        <span className="md-label-medium" style={{ color: 'var(--md-sys-color-error)' }}>
           {error}
         </span>
       )}
@@ -309,6 +400,7 @@ function ProposalMediaFieldEditor({
       <div className="row-2">
         <input
           className="input"
+          aria-label="Legenda do arquivo"
           value={field.label}
           onChange={(e) => onChange({ ...field, label: e.target.value })}
           placeholder="Legenda / nome do arquivo"
@@ -348,7 +440,7 @@ function ProposalMediaFieldEditor({
             maxHeight: 180,
             borderRadius: 8,
             objectFit: 'contain',
-            border: '1px solid var(--outline-variant)',
+            border: '1px solid var(--gov-border-default)',
           }}
         />
       )}
@@ -356,6 +448,7 @@ function ProposalMediaFieldEditor({
       {communityMediaFiles.length > 0 && (
         <select
           className="select"
+          aria-label="Reutilizar arquivo da comunidade"
           value={communityMediaFiles.some((f) => f.sha256 === field.sha256) ? field.sha256 : ''}
           onChange={(e) => {
             const picked = communityMediaFiles.find((f) => f.sha256 === e.target.value);
@@ -395,7 +488,7 @@ function ProposalMediaFieldEditor({
         </span>
       )}
       {uploadError && (
-        <span className="md-label-medium" style={{ color: 'var(--error)' }}>
+        <span className="md-label-medium" style={{ color: 'var(--md-sys-color-error)' }}>
           {uploadError}
         </span>
       )}
@@ -427,7 +520,9 @@ export function ProposalFieldsRenderer({
           case 'TEXT':
             return (
               <section key={field.fieldId} className="proposal-field-card">
-                {field.label && <h3 className="proposal-field-card__label">{field.label}</h3>}
+                {!isRedundantTextLabel(field.label, field.text) && (
+                  <h3 className="proposal-field-card__label">{field.label}</h3>
+                )}
                 <p className="proposal-field-card__text">{field.text}</p>
               </section>
             );
@@ -492,7 +587,10 @@ export function ProposalFieldsRenderer({
             );
           case 'ARTICLE':
             return (
-              <section key={field.fieldId} className="proposal-field-card">
+              <section
+                key={field.fieldId}
+                className="proposal-field-card proposal-field-card--article"
+              >
                 <h3 className="proposal-field-card__label">Artigo {field.articleNum}</h3>
                 <p className="proposal-field-card__text">{field.text}</p>
               </section>
@@ -698,16 +796,53 @@ export function ProposalDocumentComposer({
 
   const previewDeadlineSec = localInputToUnixSeconds(deadlineInput) ?? null;
 
+  const renderDraftBanner = (draft: ProposalDraftRecord) => (
+    <div key={draft.draftId} className="draft-restore-banner">
+      <div className="draft-restore-banner__info">
+        <MaterialIcon name="save" />
+        <span>
+          {activeDraftId === draft.draftId ? 'Editando: ' : 'Rascunho: '}
+          {draft.title.trim() ? `“${draft.title.trim()}”` : 'Sem título'} ·{' '}
+          {formatDateMs(draft.updatedAtMs)}
+        </span>
+      </div>
+      <div className="btn-row">
+        <button
+          type="button"
+          className="btn btn--tonal btn--sm"
+          onClick={() => {
+            setActiveDraftId(draft.draftId);
+            onLoadDraft(draft);
+          }}
+        >
+          Carregar
+        </button>
+        <button
+          type="button"
+          className="btn btn--outlined btn--sm"
+          onClick={() => {
+            if (activeDraftId === draft.draftId) {
+              setActiveDraftId(null);
+            }
+            void onDeleteDraft(draft.draftId);
+          }}
+        >
+          Descartar
+        </button>
+      </div>
+    </div>
+  );
+
   if (confirming) {
     return (
       <div className="stack">
         <div className="confirm-publish-banner">
           <MaterialIcon name="verified_user" />
           <div>
-            <strong>Revisão antes de publicar na rede</strong>
+            <strong>Revisão antes de publicar</strong>
             <p className="md-body-medium">
-              Este documento será assinado com sua chave Ed25519 e propagado aos relays. Após
-              publicado, ele não pode ser apagado da rede (correções exigem um novo Fork).
+              Depois de publicada, esta proposta fica registrada no histórico da comunidade. Ajustes
+              futuros podem ser feitos criando uma nova síntese.
             </p>
           </div>
         </div>
@@ -740,7 +875,7 @@ export function ProposalDocumentComposer({
             onClick={() => void handleConfirmPublish()}
           >
             <MaterialIcon name={submitIcon} />
-            <span>Confirmar e publicar na rede</span>
+            <span>Confirmar e publicar</span>
           </button>
           <button
             type="button"
@@ -757,50 +892,22 @@ export function ProposalDocumentComposer({
 
   return (
     <form className="stack" onSubmit={handleEnterConfirm}>
-      {!hideLocalDraftActions && existingDrafts.length > 0 && (
-        <div className="stack" style={{ gap: '8px' }}>
-          {existingDrafts.map((draft) => (
-            <div key={draft.draftId} className="draft-restore-banner">
-              <div className="draft-restore-banner__info">
-                <MaterialIcon name="save" />
-                <span>
-                  {activeDraftId === draft.draftId ? 'Editando: ' : 'Rascunho: '}
-                  {draft.title.trim() ? `“${draft.title.trim()}”` : 'Sem título'} ·{' '}
-                  {formatDateMs(draft.updatedAtMs)}
-                </span>
-              </div>
-              <div className="btn-row">
-                <button
-                  type="button"
-                  className="btn btn--tonal btn--sm"
-                  onClick={() => {
-                    setActiveDraftId(draft.draftId);
-                    onLoadDraft(draft);
-                  }}
-                >
-                  Carregar
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--outlined btn--sm"
-                  onClick={() => {
-                    if (activeDraftId === draft.draftId) {
-                      setActiveDraftId(null);
-                    }
-                    void onDeleteDraft(draft.draftId);
-                  }}
-                >
-                  Descartar
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+      {!hideLocalDraftActions &&
+        existingDrafts.length === 1 &&
+        renderDraftBanner(existingDrafts[0]!)}
+      {!hideLocalDraftActions && existingDrafts.length > 1 && (
+        <details className="progressive-details">
+          <summary>
+            <span>Rascunhos salvos ({existingDrafts.length})</span>
+            <MaterialIcon name="expand_more" />
+          </summary>
+          <div className="progressive-details__body">{existingDrafts.map(renderDraftBanner)}</div>
+        </details>
       )}
 
       {validationError && (
         <div className="banner banner--error" role="alert">
-          <MaterialIcon name="close" />
+          <MaterialIcon name="warning" />
           <span>{validationError}</span>
         </div>
       )}
@@ -820,7 +927,7 @@ export function ProposalDocumentComposer({
             className="input"
             minLength={5}
             required
-            autoFocus
+            autoFocus={typeof window !== 'undefined' && window.innerWidth > 900}
             value={title}
             onChange={(e) => onChangeTitle(e.target.value)}
             placeholder={titlePlaceholder}
@@ -902,7 +1009,7 @@ export function ProposalDocumentComposer({
         {fields.map((field, idx) => (
           <div key={field.fieldId} className="composer-block-card">
             <div className="composer-block-card__head">
-              <span className="chip">{field.kind}</span>
+              <span className="chip">{FIELD_KIND_LABELS[field.kind]}</span>
               <div className="btn-row">
                 <button
                   type="button"
@@ -910,6 +1017,7 @@ export function ProposalDocumentComposer({
                   disabled={idx === 0}
                   onClick={() => moveField(idx, -1)}
                   title="Mover para cima"
+                  aria-label="Mover campo para cima"
                 >
                   <MaterialIcon name="arrow_upward" />
                 </button>
@@ -919,6 +1027,7 @@ export function ProposalDocumentComposer({
                   disabled={idx === fields.length - 1}
                   onClick={() => moveField(idx, 1)}
                   title="Mover para baixo"
+                  aria-label="Mover campo para baixo"
                 >
                   <MaterialIcon name="arrow_downward" />
                 </button>
@@ -927,6 +1036,7 @@ export function ProposalDocumentComposer({
                   className="icon-btn icon-btn--xs"
                   onClick={() => removeField(idx)}
                   title="Remover campo"
+                  aria-label="Remover campo"
                 >
                   <MaterialIcon name="delete" />
                 </button>
@@ -936,6 +1046,7 @@ export function ProposalDocumentComposer({
             {field.kind === 'SUBTITLE' && (
               <input
                 className="input"
+                aria-label="Título da seção"
                 value={field.label}
                 onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                 placeholder="Título da seção"
@@ -946,12 +1057,14 @@ export function ProposalDocumentComposer({
               <div className="stack-sm">
                 <input
                   className="input"
+                  aria-label="Rótulo do texto"
                   value={field.label}
                   onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Rótulo (ex.: Justificativa)"
                 />
                 <textarea
                   className="textarea"
+                  aria-label="Conteúdo do texto"
                   value={field.text}
                   onChange={(e) => updateFieldAt(idx, { ...field, text: e.target.value })}
                   placeholder="Texto da seção..."
@@ -963,26 +1076,20 @@ export function ProposalDocumentComposer({
               <div className="row-3">
                 <input
                   className="input"
+                  aria-label="Descrição do valor"
                   value={field.label}
                   onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Descrição do valor"
                 />
-                <input
-                  className="input"
-                  type="number"
-                  step="0.01"
-                  value={(field.amountCents / 100).toFixed(2)}
-                  onChange={(e) => {
-                    const parsed = Number(e.target.value);
-                    updateFieldAt(idx, {
-                      ...field,
-                      amountCents: Number.isFinite(parsed) ? Math.round(parsed * 100) : 0,
-                    });
-                  }}
-                  placeholder="0.00"
+                <ValueAmountInput
+                  amountCents={field.amountCents}
+                  onChangeAmountCents={(amountCents) =>
+                    updateFieldAt(idx, { ...field, amountCents })
+                  }
                 />
                 <input
                   className="input"
+                  aria-label="Moeda ou unidade"
                   maxLength={12}
                   value={field.unit}
                   onChange={(e) => updateFieldAt(idx, { ...field, unit: e.target.value })}
@@ -995,12 +1102,14 @@ export function ProposalDocumentComposer({
               <div className="row-2">
                 <input
                   className="input"
+                  aria-label="Rótulo do link"
                   value={field.label}
                   onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Rótulo do link"
                 />
                 <input
                   className="input"
+                  aria-label="URL do link"
                   type="url"
                   value={field.url}
                   onChange={(e) => updateFieldAt(idx, { ...field, url: e.target.value })}
@@ -1021,6 +1130,7 @@ export function ProposalDocumentComposer({
                 <div className="row-2">
                   <input
                     className="input"
+                    aria-label="Número do artigo"
                     type="number"
                     min={1}
                     value={field.articleNum}
@@ -1037,6 +1147,7 @@ export function ProposalDocumentComposer({
                 </div>
                 <textarea
                   className="textarea"
+                  aria-label="Texto do artigo"
                   value={field.text}
                   onChange={(e) => updateFieldAt(idx, { ...field, text: e.target.value })}
                   placeholder="Texto do artigo ou regra..."
@@ -1048,6 +1159,7 @@ export function ProposalDocumentComposer({
               <div className="stack-sm">
                 <input
                   className="input"
+                  aria-label="Título da tabela"
                   value={field.label}
                   onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
                   placeholder="Título da tabela"
@@ -1060,6 +1172,7 @@ export function ProposalDocumentComposer({
                           <th key={colIdx}>
                             <input
                               className="input input--xs"
+                              aria-label={`Nome da coluna ${colIdx + 1}`}
                               value={col}
                               onChange={(e) => {
                                 const cols = [...field.columns];
@@ -1079,6 +1192,9 @@ export function ProposalDocumentComposer({
                             <td key={colIdx}>
                               <input
                                 className="input input--xs"
+                                aria-label={`Linha ${rowIdx + 1}, ${
+                                  field.columns[colIdx] || `Coluna ${colIdx + 1}`
+                                }`}
                                 value={row[colIdx] ?? ''}
                                 onChange={(e) => {
                                   const nextRows = field.rows.map((r, rI) =>
@@ -1111,6 +1227,21 @@ export function ProposalDocumentComposer({
                   >
                     + Linha
                   </button>
+                  {field.rows.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      aria-label="Remover última linha"
+                      onClick={() =>
+                        updateFieldAt(idx, {
+                          ...field,
+                          rows: field.rows.slice(0, -1),
+                        })
+                      }
+                    >
+                      − Linha
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn--outlined btn--sm"
@@ -1124,6 +1255,22 @@ export function ProposalDocumentComposer({
                   >
                     + Coluna
                   </button>
+                  {field.columns.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      aria-label="Remover última coluna"
+                      onClick={() =>
+                        updateFieldAt(idx, {
+                          ...field,
+                          columns: field.columns.slice(0, -1),
+                          rows: field.rows.map((r) => r.slice(0, -1)),
+                        })
+                      }
+                    >
+                      − Coluna
+                    </button>
+                  )}
                 </div>
               </div>
             )}

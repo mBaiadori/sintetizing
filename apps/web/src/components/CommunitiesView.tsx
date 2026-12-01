@@ -54,6 +54,9 @@ export function CommunitiesView({
 }: CommunitiesViewProps) {
   const [addMode, setAddMode] = useState<'create' | 'join'>('create');
   const [showProposeV2Form, setShowProposeV2Form] = useState(false);
+  const [createAdvancedOpen, setCreateAdvancedOpen] = useState(false);
+  const [v2AdvancedOpen, setV2AdvancedOpen] = useState(false);
+  const [seedToolsOpen, setSeedToolsOpen] = useState(false);
 
   const [newCommTitle, setNewCommTitle] = useState('');
   const [newCommBody, setNewCommBody] = useState('');
@@ -211,12 +214,9 @@ export function CommunitiesView({
       <div className="add-server-wrap">
         <section className="card add-server-card">
           <div className="card__header">
-            <div>
-              <h2 className="md-title-large">Adicionar Comunidade</h2>
-              <p className="md-body-medium">
-                Crie um espaço coletivo novo ou participe usando um convite assinado.
-              </p>
-            </div>
+            <p className="md-body-medium">
+              Crie um espaço coletivo novo ou participe usando um convite assinado.
+            </p>
             {selectedCommunity && (
               <button
                 type="button"
@@ -318,72 +318,89 @@ export function CommunitiesView({
                   <option value={InvitePolicy.FOUNDER_ONLY}>Somente fundador</option>
                 </select>
               </div>
-              <div className="kv-box" style={{ marginBottom: 14 }}>
-                <label
-                  htmlFor="comm-invt-enabled"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    cursor: 'pointer',
-                    fontWeight: 500,
-                  }}
-                >
-                  <input
-                    id="comm-invt-enabled"
-                    type="checkbox"
-                    checked={newCommInvtEnabled}
-                    onChange={(e) => setNewCommInvtEnabled(e.target.checked)}
-                  />
-                  <span>Habilitar registro opcional de investimentos (.invt)</span>
-                </label>
-                <span className="md-label-medium">
-                  Permite registrar aportes e resgates em unidades inteiras validados por quórum.
-                  Defina no estatuto acima o significado da unidade e regras de saída/sucessão.
-                </span>
-                {newCommInvtEnabled && (
-                  <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
-                    <label htmlFor="comm-invt-quorum">
-                      Quórum específico para .invt (%, opcional — padrão: herda {newCommQuorum}%)
-                    </label>
-                    <input
-                      id="comm-invt-quorum"
-                      className="input"
-                      type="number"
-                      min={1}
-                      max={100}
-                      placeholder={`Padrão (${newCommQuorum}%)`}
-                      value={newCommInvtQuorum}
-                      onChange={(e) => setNewCommInvtQuorum(e.target.value)}
-                    />
+              <details
+                className="progressive-details"
+                style={{ marginBottom: 14 }}
+                onToggle={(e) => setCreateAdvancedOpen(e.currentTarget.open)}
+              >
+                <summary>
+                  <span className="btn-row">
+                    <MaterialIcon name="tune" />
+                    <span>Configurações avançadas</span>
+                  </span>
+                  <MaterialIcon name={createAdvancedOpen ? 'expand_less' : 'expand_more'} />
+                </summary>
+                <div className="progressive-details__body">
+                  <div className="row-2">
+                    <div className="field">
+                      <label htmlFor="comm-media-url">Mídia (servidor opcional)</label>
+                      <input
+                        id="comm-media-url"
+                        className="input"
+                        type="url"
+                        placeholder="Padrão da plataforma"
+                        value={newCommMediaUrl}
+                        onChange={(e) => setNewCommMediaUrl(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="comm-media-days">Retenção de arquivos (dias)</label>
+                      <input
+                        id="comm-media-days"
+                        className="input"
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={newCommMediaOrphanDays}
+                        onChange={(e) => setNewCommMediaOrphanDays(Number(e.target.value))}
+                      />
+                    </div>
                   </div>
-                )}
-              </div>
-              <div className="row-2">
-                <div className="field">
-                  <label htmlFor="comm-media-url">Servidor de mídia (opcional, R2/Blossom)</label>
-                  <input
-                    id="comm-media-url"
-                    className="input"
-                    type="url"
-                    placeholder="Padrão da plataforma"
-                    value={newCommMediaUrl}
-                    onChange={(e) => setNewCommMediaUrl(e.target.value)}
-                  />
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label
+                      htmlFor="comm-invt-enabled"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        cursor: 'pointer',
+                        fontWeight: 500,
+                      }}
+                    >
+                      <input
+                        id="comm-invt-enabled"
+                        type="checkbox"
+                        checked={newCommInvtEnabled}
+                        onChange={(e) => setNewCommInvtEnabled(e.target.checked)}
+                      />
+                      <span>Habilitar registro opcional de investimentos</span>
+                    </label>
+                    <span className="md-label-medium" style={{ display: 'block', marginTop: 4 }}>
+                      Permite registrar aportes e resgates em unidades inteiras validados por
+                      quórum. Defina no estatuto acima o significado da unidade e regras de
+                      saída/sucessão.
+                    </span>
+                    {newCommInvtEnabled && (
+                      <div className="field" style={{ marginTop: 10, marginBottom: 0 }}>
+                        <label htmlFor="comm-invt-quorum">
+                          Quórum específico para investimentos (%, opcional — padrão:{' '}
+                          {newCommQuorum}%)
+                        </label>
+                        <input
+                          id="comm-invt-quorum"
+                          className="input"
+                          type="number"
+                          min={1}
+                          max={100}
+                          placeholder={`Padrão (${newCommQuorum}%)`}
+                          value={newCommInvtQuorum}
+                          onChange={(e) => setNewCommInvtQuorum(e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="field">
-                  <label htmlFor="comm-media-days">Retenção de rascunhos/órfãos (dias)</label>
-                  <input
-                    id="comm-media-days"
-                    className="input"
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={newCommMediaOrphanDays}
-                    onChange={(e) => setNewCommMediaOrphanDays(Number(e.target.value))}
-                  />
-                </div>
-              </div>
+              </details>
               <button type="submit" className="btn btn--primary" disabled={busy}>
                 <MaterialIcon name="send" />
                 <span>Criar comunidade</span>
@@ -432,36 +449,38 @@ export function CommunitiesView({
           )}
         </section>
 
-        <section className="card">
-          <div className="card__header">
+        <details
+          className="progressive-details"
+          onToggle={(e) => setSeedToolsOpen(e.currentTarget.open)}
+        >
+          <summary>
+            <span className="btn-row">
+              <MaterialIcon name="science" />
+              <span>Ferramentas de teste / Seed</span>
+            </span>
+            <MaterialIcon name={seedToolsOpen ? 'expand_less' : 'expand_more'} />
+          </summary>
+          <div className="progressive-details__body">
+            <p className="md-body-medium">
+              Popule rapidamente 4 comunidades, 140 membros, 24 categorias, 96 assuntos e ~320
+              propostas locais sem enviar dados para a rede.
+            </p>
+            {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
             <div>
-              <div className="btn-row">
-                <MaterialIcon name="science" />
-                <h2 className="md-title-medium">Ambiente de Teste (Seed Rápido)</h2>
-              </div>
-              <p className="md-body-medium" style={{ marginTop: 4 }}>
-                Popule rapidamente 4 comunidades, 140 membros, 24 categorias, 96 assuntos e ~320
-                propostas locais sem enviar spam para relays.
-              </p>
+              <button
+                type="button"
+                className="btn btn--tonal"
+                disabled={busy}
+                onClick={() => void onSeedDataset('large')}
+              >
+                <MaterialIcon name="dataset" />
+                <span>
+                  {busy && seedProgress ? 'Gerando seed...' : 'Gerar Seed de Grande Porte'}
+                </span>
+              </button>
             </div>
           </div>
-
-          {seedProgress && (
-            <p className="md-body-medium" style={{ marginBottom: 12 }}>
-              {seedProgress}
-            </p>
-          )}
-
-          <button
-            type="button"
-            className="btn btn--tonal"
-            disabled={busy}
-            onClick={() => void onSeedDataset('large')}
-          >
-            <MaterialIcon name="dataset" />
-            <span>{busy && seedProgress ? 'Gerando seed...' : 'Gerar Seed de Grande Porte'}</span>
-          </button>
-        </section>
+        </details>
       </div>
     );
   }
@@ -470,12 +489,18 @@ export function CommunitiesView({
     <div className="stack">
       {/* Cabeçalho e Abas estilo Server Settings do Discord */}
       <div className="server-settings-header">
-        <div className="discord-tabs" role="tablist" aria-label="Seções da comunidade">
+        <div
+          className="discord-tabs tabs-scroll"
+          role="tablist"
+          aria-label="Seções da comunidade"
+          style={{ minWidth: 0, maxWidth: '100%' }}
+        >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'overview'}
             className={activeTab === 'overview' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+            style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
             onClick={() => onChangeTab('overview')}
           >
             <MaterialIcon name="description" />
@@ -487,6 +512,7 @@ export function CommunitiesView({
             role="tab"
             aria-selected={activeTab === 'members'}
             className={activeTab === 'members' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+            style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
             onClick={() => onChangeTab('members')}
           >
             <MaterialIcon name="groups" />
@@ -498,6 +524,7 @@ export function CommunitiesView({
             role="tab"
             aria-selected={activeTab === 'relays'}
             className={activeTab === 'relays' ? 'discord-tab discord-tab--active' : 'discord-tab'}
+            style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
             onClick={() => onChangeTab('relays')}
           >
             <MaterialIcon name="sync" />
@@ -516,13 +543,9 @@ export function CommunitiesView({
         <section className="card">
           <div className="card__header">
             <div>
-              <h2 className="md-title-large">
-                {projection?.activeConfig?.title ?? selectedCommunity.title}
-              </h2>
+              <h2 className="md-title-large">Estatuto vigente</h2>
               {projection?.activeConfig && (
-                <p className="md-body-medium">
-                  Estatuto vigente · Versão v{projection.activeConfig.versionIndex}
-                </p>
+                <p className="md-body-medium">Versão v{projection.activeConfig.versionIndex}</p>
               )}
             </div>
 
@@ -542,7 +565,7 @@ export function CommunitiesView({
             <p className="md-body-medium">Sincronizando regras da comunidade...</p>
           ) : (
             <>
-              <div className="kv-grid">
+              <div className="kv-strip" style={{ marginBottom: 14, alignItems: 'flex-start' }}>
                 <div className="kv-box">
                   <span className="md-label-medium">Quórum para mudar regras</span>
                   <strong className="md-title-medium gov-tabular">
@@ -565,7 +588,7 @@ export function CommunitiesView({
                   </strong>
                 </div>
                 <div className="kv-box">
-                  <span className="md-label-medium">Investimentos (.invt)</span>
+                  <span className="md-label-medium">Investimentos</span>
                   <strong className="md-title-medium">
                     {projection.activeConfig.invtEnabled
                       ? `Habilitado (quórum ${projection.activeConfig.invtQuorumPct ?? projection.activeConfig.quorumPct}%)`
@@ -573,7 +596,7 @@ export function CommunitiesView({
                   </strong>
                 </div>
                 <div className="kv-box">
-                  <span className="md-label-medium">Mídia &amp; Retenção de órfãos</span>
+                  <span className="md-label-medium">Mídia &amp; Retenção de arquivos</span>
                   <strong className="md-title-medium gov-tabular">
                     {projection.activeConfig.mediaOrphanDays} dias
                     {projection.activeConfig.mediaServerUrl
@@ -664,68 +687,84 @@ export function CommunitiesView({
                       <option value={InvitePolicy.FOUNDER_ONLY}>Somente fundador</option>
                     </select>
                   </div>
-                  <div className="kv-box" style={{ marginBottom: 12 }}>
-                    <label
-                      htmlFor="v2-invt-enabled"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        cursor: 'pointer',
-                        fontWeight: 500,
-                      }}
-                    >
-                      <input
-                        id="v2-invt-enabled"
-                        type="checkbox"
-                        checked={v2InvtEnabled}
-                        onChange={(e) => setV2InvtEnabled(e.target.checked)}
-                      />
-                      <span>Habilitar registro de investimentos (.invt)</span>
-                    </label>
-                    {v2InvtEnabled && (
-                      <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
-                        <label htmlFor="v2-invt-quorum">
-                          Quórum específico para .invt (%, opcional — padrão: {v2Quorum}%)
-                        </label>
-                        <input
-                          id="v2-invt-quorum"
-                          className="input"
-                          type="number"
-                          min={1}
-                          max={100}
-                          placeholder={`Padrão (${v2Quorum}%)`}
-                          value={v2InvtQuorum}
-                          onChange={(e) => setV2InvtQuorum(e.target.value)}
-                        />
+                  <details
+                    className="progressive-details"
+                    style={{ marginBottom: 14 }}
+                    onToggle={(e) => setV2AdvancedOpen(e.currentTarget.open)}
+                  >
+                    <summary>
+                      <span className="btn-row">
+                        <MaterialIcon name="tune" />
+                        <span>Configurações avançadas</span>
+                      </span>
+                      <MaterialIcon name={v2AdvancedOpen ? 'expand_less' : 'expand_more'} />
+                    </summary>
+                    <div className="progressive-details__body">
+                      <div className="row-2">
+                        <div className="field">
+                          <label htmlFor="v2-media-url">Mídia (servidor opcional)</label>
+                          <input
+                            id="v2-media-url"
+                            className="input"
+                            type="url"
+                            placeholder="Padrão da plataforma"
+                            value={v2MediaUrl}
+                            onChange={(e) => setV2MediaUrl(e.target.value)}
+                          />
+                        </div>
+                        <div className="field">
+                          <label htmlFor="v2-media-days">Retenção de arquivos (dias)</label>
+                          <input
+                            id="v2-media-days"
+                            className="input"
+                            type="number"
+                            min={1}
+                            max={365}
+                            value={v2MediaOrphanDays}
+                            onChange={(e) => setV2MediaOrphanDays(Number(e.target.value))}
+                          />
+                        </div>
                       </div>
-                    )}
-                  </div>
-                  <div className="row-2">
-                    <div className="field">
-                      <label htmlFor="v2-media-url">Servidor de mídia próprio (opcional)</label>
-                      <input
-                        id="v2-media-url"
-                        className="input"
-                        type="url"
-                        placeholder="Padrão da plataforma"
-                        value={v2MediaUrl}
-                        onChange={(e) => setV2MediaUrl(e.target.value)}
-                      />
+                      <div className="field" style={{ marginBottom: 0 }}>
+                        <label
+                          htmlFor="v2-invt-enabled"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                          }}
+                        >
+                          <input
+                            id="v2-invt-enabled"
+                            type="checkbox"
+                            checked={v2InvtEnabled}
+                            onChange={(e) => setV2InvtEnabled(e.target.checked)}
+                          />
+                          <span>Habilitar registro de investimentos</span>
+                        </label>
+                        {v2InvtEnabled && (
+                          <div className="field" style={{ marginTop: 10, marginBottom: 0 }}>
+                            <label htmlFor="v2-invt-quorum">
+                              Quórum específico para investimentos (%, opcional — padrão: {v2Quorum}
+                              %)
+                            </label>
+                            <input
+                              id="v2-invt-quorum"
+                              className="input"
+                              type="number"
+                              min={1}
+                              max={100}
+                              placeholder={`Padrão (${v2Quorum}%)`}
+                              value={v2InvtQuorum}
+                              onChange={(e) => setV2InvtQuorum(e.target.value)}
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div className="field">
-                      <label htmlFor="v2-media-days">Retenção de órfãos (dias)</label>
-                      <input
-                        id="v2-media-days"
-                        className="input"
-                        type="number"
-                        min={1}
-                        max={365}
-                        value={v2MediaOrphanDays}
-                        onChange={(e) => setV2MediaOrphanDays(Number(e.target.value))}
-                      />
-                    </div>
-                  </div>
+                  </details>
                   <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>
                     <MaterialIcon name="send" />
                     <span>Publicar proposta de regra</span>
@@ -867,15 +906,15 @@ export function CommunitiesView({
               </div>
 
               {projection && inviteRules && (
-                <div className="kv-grid" style={{ marginBottom: 16 }}>
+                <div className="kv-strip" style={{ marginBottom: 16, alignItems: 'flex-start' }}>
                   <div className="kv-box">
                     <span className="md-label-medium">Segurança de convites</span>
                     <strong className="md-title-medium">
                       {isFounderOnly
                         ? 'Somente fundador'
                         : inviteRules.requiresEndorsement
-                          ? `Protegida (N > ${inviteRules.bootstrapMaxMembers}) · Padrinho + Endossante`
-                          : `Bootstrap (${activeMembersCount}/${inviteRules.bootstrapMaxMembers}) · 1 assinatura`}
+                          ? `Dupla confirmação (acima de ${inviteRules.bootstrapMaxMembers} membros)`
+                          : `Fase inicial (${activeMembersCount} de ${inviteRules.bootstrapMaxMembers} membros) · 1 assinatura`}
                     </strong>
                     {inviteRules.requiresEndorsement && (
                       <span className="md-label-medium" style={{ marginTop: 4 }}>
@@ -925,10 +964,23 @@ export function CommunitiesView({
                       onClick={() => copyText(generatedInviteCode)}
                     >
                       <MaterialIcon name="content_copy" />
-                      <span>Copiar código</span>
+                      <span>Copiar convite</span>
                     </button>
                   </div>
-                  <p className="mono">{generatedInviteCode}</p>
+                  <p
+                    className="mono"
+                    style={{
+                      margin: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      wordBreak: 'break-all',
+                    }}
+                  >
+                    {generatedInviteCode}
+                  </p>
                 </div>
               )}
 
@@ -941,16 +993,15 @@ export function CommunitiesView({
                   <div className="field" style={{ marginBottom: 10 }}>
                     <label htmlFor="endorse-invite-code">Endossar convite de outro membro</label>
                     <p className="md-label-medium" style={{ marginBottom: 6 }}>
-                      Quando a comunidade passa de 5 membros ativos, cole o código{' '}
-                      <span className="mono">stze-inv:...</span> gerado pelo padrinho para
-                      co-assiná-lo com sua chave.
+                      Quando a comunidade passa de 5 membros ativos, cole o código de convite gerado
+                      pelo padrinho para co-assiná-lo.
                     </p>
                     <textarea
                       id="endorse-invite-code"
                       className="textarea mono"
                       value={endorseInput}
                       onChange={(e) => setEndorseInput(e.target.value)}
-                      placeholder="Cole aqui o código stze-inv:... enviado pelo padrinho"
+                      placeholder="Cole aqui o código de convite enviado pelo padrinho"
                     />
                   </div>
                   <button
@@ -1021,6 +1072,17 @@ export function CommunitiesView({
                             const isMemberInCooldown =
                               inviteRules?.cooldownInviterPubs.includes(m.pubHex) ?? false;
                             const displayName = m.displayName ?? 'Membro';
+                            const metaParts: string[] = [];
+                            if (!m.isFounder && inviterName) {
+                              metaParts.push(`Convidado por ${inviterName}`);
+                            }
+                            if (endorserName) {
+                              metaParts.push(`Endossado por ${endorserName}`);
+                            }
+                            if (isMemberInCooldown) {
+                              metaParts.push('Em espera na rotação');
+                            }
+                            metaParts.push(`Última atividade: ${formatDateMs(m.lastActivityMs)}`);
 
                             return (
                               <article key={m.pubHex} className="member-row">
@@ -1046,27 +1108,23 @@ export function CommunitiesView({
                                             ? 'Saiu'
                                             : 'Inativo'}
                                       </span>
-                                      <span className="chip">
-                                        {m.isFounder
-                                          ? 'Fundador'
-                                          : inviterName
-                                            ? `Convidado por ${inviterName}`
-                                            : 'Convidado'}
-                                      </span>
-                                      {endorserName && (
-                                        <span className="chip">Endossado por {endorserName}</span>
-                                      )}
-                                      {isMemberInCooldown && (
-                                        <span className="chip chip--stze">Em espera (rotação)</span>
+                                      {m.isFounder ? (
+                                        <span className="chip">Fundador</span>
+                                      ) : (
+                                        <span className="chip gov-tabular">
+                                          {m.pickCount} apoio(s)
+                                        </span>
                                       )}
                                     </div>
-                                    <span className="md-label-medium">
-                                      Última atividade: {formatDateMs(m.lastActivityMs)}
-                                    </span>
+                                    <span className="md-label-medium">{metaParts.join(' · ')}</span>
                                   </div>
                                 </div>
 
-                                <span className="chip gov-tabular">{m.pickCount} apoio(s)</span>
+                                {m.isFounder && (
+                                  <span className="md-label-medium gov-tabular">
+                                    {m.pickCount} apoio(s)
+                                  </span>
+                                )}
                               </article>
                             );
                           })}
