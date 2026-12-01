@@ -122,6 +122,7 @@ export const Tag = {
   FIELD_MEDIA: 43,
   MEDIA_SERVER_URL: 44,
   MEDIA_ORPHAN_DAYS: 45,
+  ADVANCED_PARAM: 46,
 } as const;
 
 export const MEDIA_MIME_MAX_BYTES = {

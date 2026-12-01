@@ -1,6 +1,8 @@
 import {
+  COMMUNITY_ADVANCED_DEFAULTS,
   ConfigKind,
   DocType,
+  extractAdvancedParamsPatch,
   MEDIA_MIME_MAX_BYTES,
   type MediaMimeType,
   readConfigKindBlock,
@@ -22,8 +24,8 @@ import {
 } from "./security.js";
 
 const DAY_MS = 86_400_000;
-const FALLBACK_DEFAULT_ORPHAN_DAYS = 15;
-const FALLBACK_SERVER_MAX_ORPHAN_DAYS = 30;
+const FALLBACK_DEFAULT_ORPHAN_DAYS = COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.defaultValue;
+const FALLBACK_SERVER_MAX_ORPHAN_DAYS = COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.max;
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 interface PendingRecord {
@@ -207,6 +209,7 @@ async function handleReadBlob(
       "Cache-Control": IMMUTABLE_CACHE_CONTROL,
       ETag: `"${sha256}"`,
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
       ...(isInlineSafe ? {} : { "Content-Disposition": "attachment" }),
       ...getCorsHeaders(env),
     },
@@ -371,9 +374,12 @@ async function handlePinPacket(
     const kindBlock = doc.blocks.find((b) => b.tag === Tag.CONFIG_KIND);
     const kind = kindBlock ? readConfigKindBlock(kindBlock) : ConfigKind.COMMUNITY;
     if (kind === ConfigKind.COMMUNITY) {
+      const advPatch = extractAdvancedParamsPatch(doc.blocks);
       const orphanBlock = doc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS);
-      if (orphanBlock) {
-        const orphanDays = readMediaOrphanDaysBlock(orphanBlock);
+      const orphanDays =
+        advPatch.mediaOrphanDays ??
+        (orphanBlock ? readMediaOrphanDaysBlock(orphanBlock) : null);
+      if (orphanDays !== null) {
         const policy: PolicyRecord = {
           communityId,
           orphanDays,

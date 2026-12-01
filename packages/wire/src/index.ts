@@ -1,4 +1,5 @@
 export * from "./types.js";
+export * from "./security-defaults.js";
 export * from "./tlv.js";
 export * from "./invite.js";
 export * from "./validators.js";

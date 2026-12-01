@@ -5,6 +5,7 @@ import {
   ConfigKind,
   DeliberationMode,
   DraftStatus,
+  getAdvancedParamSpecById,
   getDocTypeName,
   getDocumentUniverse,
   InvitePolicy,
@@ -13,6 +14,7 @@ import {
   parseInviteEndorsement,
   parseInviteProof,
   readActiveMembersTableBlock,
+  readAdvancedParamBlock,
   readConfigKindBlock,
   readCosignaturesBlock,
   readCurrencyBlock,
@@ -87,6 +89,7 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.FIELD_MEDIA]: "FIELD_MEDIA",
   [Tag.MEDIA_SERVER_URL]: "MEDIA_SERVER_URL",
   [Tag.MEDIA_ORPHAN_DAYS]: "MEDIA_ORPHAN_DAYS",
+  [Tag.ADVANCED_PARAM]: "ADVANCED_PARAM",
 };
 
 function shortHex(hex: string): string {
@@ -286,6 +289,17 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.MEDIA_ORPHAN_DAYS:
       displayValue = `${readMediaOrphanDaysBlock(block)} dia(s)`;
       break;
+
+    case Tag.ADVANCED_PARAM: {
+      const decoded = readAdvancedParamBlock(block);
+      if (decoded.key) {
+        const spec = getAdvancedParamSpecById(decoded.paramId);
+        displayValue = `${decoded.key}=${decoded.value}${spec ? ` ${spec.unit}` : ""}`;
+      } else {
+        displayValue = `param#${decoded.paramId}=${decoded.value}`;
+      }
+      break;
+    }
 
     default:
       displayValue = `0x${bytesToHex(block.value)}`;

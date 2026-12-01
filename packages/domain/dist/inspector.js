@@ -1,5 +1,5 @@
 import { bytesToHex } from "@noble/hashes/utils";
-import { calculateDocId, ConfigKind, DeliberationMode, DraftStatus, getDocTypeName, getDocumentUniverse, InvitePolicy, InvestmentOperation, InvestmentPickAction, parseInviteEndorsement, parseInviteProof, readActiveMembersTableBlock, readConfigKindBlock, readCosignaturesBlock, readCurrencyBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readInactivityDaysBlock, readInvitePolicyBlock, readInvtEnabledBlock, readInvtInvestorPubBlock, readInvtOperationBlock, readInvtPickActionBlock, readInvtQuorumPctBlock, readInvtUnitsBlock, readLawArticleBlock, readMediaOrphanDaysBlock, readMediaServerUrlBlock, readPickTargetBlock, readQuorumPctBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, } from "@sintetizing/wire";
+import { calculateDocId, ConfigKind, DeliberationMode, DraftStatus, getAdvancedParamSpecById, getDocTypeName, getDocumentUniverse, InvitePolicy, InvestmentOperation, InvestmentPickAction, parseInviteEndorsement, parseInviteProof, readActiveMembersTableBlock, readAdvancedParamBlock, readConfigKindBlock, readCosignaturesBlock, readCurrencyBlock, readDeadlineBlock, readDeliberationModeBlock, readDraftIdBlock, readDraftStatusBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readInactivityDaysBlock, readInvitePolicyBlock, readInvtEnabledBlock, readInvtInvestorPubBlock, readInvtOperationBlock, readInvtPickActionBlock, readInvtQuorumPctBlock, readInvtUnitsBlock, readLawArticleBlock, readMediaOrphanDaysBlock, readMediaServerUrlBlock, readPickTargetBlock, readQuorumPctBlock, readTimestampBlock, readUtf8Block, Tag, unpackAndVerifyDocument, } from "@sintetizing/wire";
 const TAG_NAMES = {
     [Tag.SCOPE]: "SCOPE",
     [Tag.PARENT_HASH]: "PARENT_HASH",
@@ -40,6 +40,7 @@ const TAG_NAMES = {
     [Tag.FIELD_MEDIA]: "FIELD_MEDIA",
     [Tag.MEDIA_SERVER_URL]: "MEDIA_SERVER_URL",
     [Tag.MEDIA_ORPHAN_DAYS]: "MEDIA_ORPHAN_DAYS",
+    [Tag.ADVANCED_PARAM]: "ADVANCED_PARAM",
 };
 function shortHex(hex) {
     return hex.length > 16 ? `${hex.slice(0, 12)}...${hex.slice(-4)}` : hex;
@@ -205,6 +206,17 @@ function decodeBlockForDisplay(block) {
         case Tag.MEDIA_ORPHAN_DAYS:
             displayValue = `${readMediaOrphanDaysBlock(block)} dia(s)`;
             break;
+        case Tag.ADVANCED_PARAM: {
+            const decoded = readAdvancedParamBlock(block);
+            if (decoded.key) {
+                const spec = getAdvancedParamSpecById(decoded.paramId);
+                displayValue = `${decoded.key}=${decoded.value}${spec ? ` ${spec.unit}` : ""}`;
+            }
+            else {
+                displayValue = `param#${decoded.paramId}=${decoded.value}`;
+            }
+            break;
+        }
         default:
             displayValue = `0x${bytesToHex(block.value)}`;
             break;

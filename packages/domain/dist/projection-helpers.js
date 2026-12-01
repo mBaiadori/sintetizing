@@ -1,6 +1,6 @@
-import { readCurrencyBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readLawArticleBlock, Tag, } from "@sintetizing/wire";
+import { COMMUNITY_ADVANCED_DEFAULTS, readCurrencyBlock, readFieldLinkBlock, readFieldMediaBlock, readFieldSubtitleBlock, readFieldTableBlock, readFieldTextBlock, readFieldValueBlock, readLawArticleBlock, Tag, } from "@sintetizing/wire";
 export const DAY_MS = 86_400_000;
-export const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
+export const MAX_CLOCK_SKEW_MS = COMMUNITY_ADVANCED_DEFAULTS.maxClockSkewSec.defaultValue * 1000;
 /**
  * Calcula quantos apoios são necessários para atingir o quórum percentual arredondado para cima.
  */
@@ -19,14 +19,29 @@ export function compareChronological(a, b) {
     }
     return a.docIdHex.localeCompare(b.docIdHex);
 }
+/**
+ * Desempate determinístico de Picks/Eventos do mesmo autor.
+ * - `seq` maior sempre vence.
+ * - Em caso de equivocação (`candidate.seq === current.seq`, dois pacotes diferentes
+ *   com o mesmo seq), desempata exclusivamente pelo menor `docIdHex` lexicográfico
+ *   (independente da ordem de chegada ou de timestamp forjado).
+ */
 export function isNewerSeqOrTime(candidate, current) {
     if (candidate.seq !== current.seq) {
         return candidate.seq > current.seq;
     }
-    if (candidate.timestampMs !== current.timestampMs) {
-        return candidate.timestampMs > current.timestampMs;
+    return candidate.docIdHex.localeCompare(current.docIdHex) < 0;
+}
+/**
+ * Calcula o índice inteiro da época (0, 1, 2...) a partir do timestamp do gênesis
+ * e da duração `epochDays` configurada no `.cmnt` vigente.
+ */
+export function computeEpochIndex(timestampMs, genesisMs, epochDays) {
+    const epochMs = Math.max(1, epochDays) * DAY_MS;
+    if (timestampMs <= genesisMs) {
+        return 0;
     }
-    return candidate.docIdHex > current.docIdHex;
+    return Math.floor((timestampMs - genesisMs) / epochMs);
 }
 export function getLastActivityAt(member, targetMs) {
     if (member.joinedAtMs > targetMs) {

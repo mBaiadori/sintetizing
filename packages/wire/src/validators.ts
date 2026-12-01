@@ -1,6 +1,12 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import { INVITE_ENDORSEMENT_SIZE, INVITE_PROOF_SIZE } from "./invite.js";
 import {
+  type CommunityAdvancedParamKey,
+  type CommunityAdvancedParamsPatch,
+  getAdvancedParamSpecById,
+  getAdvancedParamSpecByKey,
+} from "./security-defaults.js";
+import {
   ActiveMemberSnapshotRow,
   BinaryDocument,
   ConfigKind,
@@ -305,6 +311,10 @@ export function validateBlock(block: TLVBlock): void {
 
     case Tag.MEDIA_ORPHAN_DAYS:
       readMediaOrphanDaysBlock(block);
+      break;
+
+    case Tag.ADVANCED_PARAM:
+      readAdvancedParamBlock(block);
       break;
 
     default:
@@ -1499,4 +1509,93 @@ export function createMediaOrphanDaysBlock(days: number): TLVBlock {
 
 export function readMediaOrphanDaysBlock(block: TLVBlock): number {
   return readUint16RangeBlock(block, 1, MAX_MEDIA_ORPHAN_DAYS, "MEDIA_ORPHAN_DAYS (45)");
+}
+
+export interface AdvancedParamBlockValue {
+  readonly paramId: number;
+  readonly key: CommunityAdvancedParamKey | null;
+  readonly value: number;
+}
+
+const ADVANCED_PARAM_BLOCK_SIZE = 6;
+
+/**
+ * Cria um bloco TLV `Tag.ADVANCED_PARAM (46)` de 6 bytes: [paramId: Uint16BE | value: Uint32BE].
+ * Valida contra os guardrails [min, max] do arquivo central `COMMUNITY_ADVANCED_DEFAULTS`.
+ */
+export function createAdvancedParamBlock(
+  key: CommunityAdvancedParamKey,
+  value: number
+): TLVBlock {
+  const spec = getAdvancedParamSpecByKey(key);
+  if (!Number.isInteger(value) || value < spec.min || value > spec.max) {
+    throw new Error(
+      `ADVANCED_PARAM (${spec.key}) deve ser inteiro entre ${spec.min} e ${spec.max}. Recebido: ${value}.`
+    );
+  }
+  const bytes = new Uint8Array(ADVANCED_PARAM_BLOCK_SIZE);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  view.setUint16(0, spec.id, false);
+  view.setUint32(2, value, false);
+  return { tag: Tag.ADVANCED_PARAM, value: bytes };
+}
+
+/**
+ * Cria múltiplos blocos `Tag.ADVANCED_PARAM (46)` a partir de um patch parcial.
+ */
+export function createAdvancedParamBlocks(patch: CommunityAdvancedParamsPatch): TLVBlock[] {
+  const blocks: TLVBlock[] = [];
+  for (const [rawKey, rawVal] of Object.entries(patch)) {
+    if (rawVal === undefined) {
+      continue;
+    }
+    blocks.push(createAdvancedParamBlock(rawKey as CommunityAdvancedParamKey, rawVal));
+  }
+  return blocks;
+}
+
+/**
+ * Lê e valida um bloco `Tag.ADVANCED_PARAM (46)`.
+ * Se o `paramId` for desconhecido (versão futura), valida apenas os 6 bytes e retorna `key: null`
+ * para manter compatibilidade futura (forward compatibility).
+ */
+export function readAdvancedParamBlock(block: TLVBlock): AdvancedParamBlockValue {
+  if (block.value.length !== ADVANCED_PARAM_BLOCK_SIZE) {
+    throw new Error(
+      `ADVANCED_PARAM (46) deve ter exatamente ${ADVANCED_PARAM_BLOCK_SIZE} bytes. Recebido: ${block.value.length}.`
+    );
+  }
+  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
+  const paramId = view.getUint16(0, false);
+  const value = view.getUint32(2, false);
+  const spec = getAdvancedParamSpecById(paramId);
+  if (!spec) {
+    return { paramId, key: null, value };
+  }
+  if (value < spec.min || value > spec.max) {
+    throw new Error(
+      `ADVANCED_PARAM (${spec.key}) fora da faixa permitida [${spec.min}, ${spec.max}]. Recebido: ${value}.`
+    );
+  }
+  return { paramId, key: spec.key, value };
+}
+
+/**
+ * Extrai todos os parâmetros avançados conhecidos de uma lista de blocos TLV.
+ * Em caso de repetição do mesmo parâmetro na mesma fita, prevalece o último bloco.
+ */
+export function extractAdvancedParamsPatch(
+  blocks: readonly TLVBlock[]
+): CommunityAdvancedParamsPatch {
+  const patch: Record<string, number> = {};
+  for (const block of blocks) {
+    if (block.tag !== Tag.ADVANCED_PARAM) {
+      continue;
+    }
+    const decoded = readAdvancedParamBlock(block);
+    if (decoded.key !== null) {
+      patch[decoded.key] = decoded.value;
+    }
+  }
+  return patch as CommunityAdvancedParamsPatch;
 }

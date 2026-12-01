@@ -1,4 +1,10 @@
-import type { DocUniverse, InvitePolicyValue, MediaMimeType } from "@sintetizing/wire";
+import type {
+  CommunityAdvancedParams,
+  CommunityAdvancedParamsPatch,
+  DocUniverse,
+  InvitePolicyValue,
+  MediaMimeType,
+} from "@sintetizing/wire";
 
 export interface DecodedBlockView {
   readonly tag: number;
@@ -59,6 +65,8 @@ export interface CommunityConfigVersion {
   readonly invtQuorumPct: number | null;
   readonly mediaServerUrl: string | null;
   readonly mediaOrphanDays: number;
+  readonly advancedParamsPatch: CommunityAdvancedParamsPatch;
+  readonly advancedParams: CommunityAdvancedParams;
   readonly timestampMs: number;
   readonly activatedAtMs: number | null;
   readonly supportCount: number;
@@ -278,6 +286,7 @@ export interface PickHistoryEntry {
 export interface CommunityProjection {
   readonly communityId: string;
   readonly activeConfig: CommunityConfigVersion | null;
+  readonly effectiveAdvancedParams: CommunityAdvancedParams;
   readonly configVersions: readonly CommunityConfigVersion[];
   readonly members: readonly MemberView[];
   readonly activeMemberCount: number;

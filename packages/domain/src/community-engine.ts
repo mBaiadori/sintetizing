@@ -2,10 +2,14 @@ import { bytesToHex } from "@noble/hashes/utils";
 import {
   BinaryDocument,
   calculateDocId,
+  COMMUNITY_ADVANCED_DEFAULTS,
+  type CommunityAdvancedParams,
   ConfigKind,
   DeliberationMode,
   DocType,
   DraftStatus,
+  extractAdvancedParamsPatch,
+  getDefaultCommunityAdvancedParams,
   getDocumentUniverse,
   InvitePolicy,
   InvitePolicyValue,
@@ -25,6 +29,7 @@ import {
   readPickTargetBlock,
   readTimestampBlock,
   readUtf8Block,
+  resolveCommunityAdvancedParams,
   Tag,
   unpackAndVerifyDocument,
   verifyInviteEndorsement,
@@ -38,6 +43,7 @@ import {
 } from "./investment-engine.js";
 import {
   compareChronological,
+  computeEpochIndex,
   computeQuorumRequired,
   type ConfigTimelineEntry,
   DAY_MS,
@@ -78,7 +84,8 @@ import {
   TemplateCategorySummaryView,
 } from "./types.js";
 
-export const INVITE_BOOTSTRAP_MAX_MEMBERS = 5;
+export const INVITE_BOOTSTRAP_MAX_MEMBERS =
+  COMMUNITY_ADVANCED_DEFAULTS.bootstrapMaxMembers.defaultValue;
 
 /**
  * Calcula a janela de rotação (cooldown) para padrinhos de convite.
@@ -86,15 +93,17 @@ export const INVITE_BOOTSTRAP_MAX_MEMBERS = 5;
  */
 export function computeInviteRotationWindow(
   activeMemberCount: number,
-  invitePolicy: InvitePolicyValue
+  invitePolicy: InvitePolicyValue,
+  bootstrapMaxMembers: number = INVITE_BOOTSTRAP_MAX_MEMBERS,
+  maxRotationWindow: number = COMMUNITY_ADVANCED_DEFAULTS.inviteRotationWindow.defaultValue
 ): number {
   if (
     invitePolicy === InvitePolicy.FOUNDER_ONLY ||
-    activeMemberCount <= INVITE_BOOTSTRAP_MAX_MEMBERS
+    activeMemberCount <= bootstrapMaxMembers
   ) {
     return 0;
   }
-  return Math.max(1, Math.min(3, Math.floor((activeMemberCount - 1) / 3)));
+  return Math.max(1, Math.min(maxRotationWindow, Math.floor((activeMemberCount - 1) / 3)));
 }
 
 export { computeQuorumRequired };
@@ -196,6 +205,14 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
   const mediaOrphanBlock = env.doc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS);
 
   const parsedQuorum = quorumBlock ? readQuorumPctUnsafe(quorumBlock.value) : 51;
+  const rawAdvancedPatch = extractAdvancedParamsPatch(env.doc.blocks);
+  const parsedMediaOrphanDays =
+    rawAdvancedPatch.mediaOrphanDays ??
+    (mediaOrphanBlock ? readMediaOrphanDaysBlock(mediaOrphanBlock) : 15);
+  const advancedParamsPatch =
+    mediaOrphanBlock && rawAdvancedPatch.mediaOrphanDays === undefined
+      ? { ...rawAdvancedPatch, mediaOrphanDays: parsedMediaOrphanDays }
+      : rawAdvancedPatch;
 
   return {
     docIdHex: env.docIdHex,
@@ -211,7 +228,8 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
     invtEnabled: invtEnabledBlock ? readInvtEnabledBlock(invtEnabledBlock) : false,
     invtQuorumPct: invtQuorumBlock ? readInvtQuorumPctBlock(invtQuorumBlock) : null,
     mediaServerUrl: mediaServerBlock ? readMediaServerUrlBlock(mediaServerBlock) : null,
-    mediaOrphanDays: mediaOrphanBlock ? readMediaOrphanDaysBlock(mediaOrphanBlock) : 15,
+    mediaOrphanDays: parsedMediaOrphanDays,
+    advancedParamsPatch,
     timestampMs: env.timestampMs,
     seq: env.doc.seq,
   };
@@ -252,13 +270,23 @@ function latestPickByAuthor(picks: readonly PickEventRecord[]): Map<string, Pick
   return latest;
 }
 
+interface ContentSecurityContext {
+  readonly advancedParams: CommunityAdvancedParams;
+  readonly genesisTimestampMs: number;
+  readonly sealedEpochBoundary: {
+    readonly sealedBeforeEpoch: number;
+    readonly cutoffTimestampMs: number;
+  } | null;
+}
+
 function buildContentViews(
   communityId: string,
   sortedVerified: readonly VerifiedEnvelope[],
   subjectPicksRaw: readonly PickEventRecord[],
   membersMap: ReadonlyMap<string, MutableMemberState>,
   timeline: readonly ConfigTimelineEntry[],
-  nowMs: number
+  nowMs: number,
+  securityContext?: ContentSecurityContext
 ): {
   readonly categories: CategorySummaryView[];
   readonly subjects: SubjectSummaryView[];
@@ -267,6 +295,27 @@ function buildContentViews(
   readonly templates: ProposalTemplateSummaryView[];
   readonly snapshots: SnapshotSummaryView[];
 } {
+  const advancedParams = securityContext?.advancedParams ?? getDefaultCommunityAdvancedParams();
+  const genesisTimestampMs = securityContext?.genesisTimestampMs ?? 0;
+  const sealedBoundary = securityContext?.sealedEpochBoundary ?? null;
+  const maxAllowedFutureMs = nowMs + advancedParams.maxClockSkewSec * 1000;
+
+  const isWithinTemporalBounds = (timestampMs: number): boolean => {
+    if (timestampMs > maxAllowedFutureMs) {
+      return false;
+    }
+    if (sealedBoundary) {
+      const epochIdx = computeEpochIndex(timestampMs, genesisTimestampMs, advancedParams.epochDays);
+      if (
+        epochIdx < sealedBoundary.sealedBeforeEpoch &&
+        timestampMs > sealedBoundary.cutoffTimestampMs
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   const picksByScope = new Map<string, PickEventRecord[]>();
   for (const pick of subjectPicksRaw) {
     const arr = picksByScope.get(pick.scope) ?? [];
@@ -291,6 +340,7 @@ function buildContentViews(
   const rawSubjects: SubjectSummaryView[] = [];
   const subjectByScope = new Map<string, SubjectSummaryView>();
   const subjectCountByCategory = new Map<string, number>();
+  const subjectCountByAuthorEpoch = new Map<string, number>();
 
   for (const env of sortedVerified) {
     if (env.doc.docType !== DocType.CONFIG) {
@@ -300,6 +350,19 @@ function buildContentViews(
     if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.SUBJECT) {
       continue;
     }
+    if (!isWithinTemporalBounds(env.timestampMs)) {
+      continue;
+    }
+    const authorEpochKey = `${env.authorPubHex}#${computeEpochIndex(
+      env.timestampMs,
+      genesisTimestampMs,
+      advancedParams.epochDays
+    )}`;
+    const authorEpochCount = subjectCountByAuthorEpoch.get(authorEpochKey) ?? 0;
+    if (authorEpochCount >= advancedParams.maxSubjectsPerEpoch) {
+      continue;
+    }
+    subjectCountByAuthorEpoch.set(authorEpochKey, authorEpochCount + 1);
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
     const bodyBlock = env.doc.blocks.find((b) => b.tag === Tag.BODY);
     const modeBlock = env.doc.blocks.find((b) => b.tag === Tag.DELIBERATION_MODE);
@@ -359,11 +422,25 @@ function buildContentViews(
 
   const proposalsRaw: DraftProposalView[] = [];
   const proposalsByScope = new Map<string, DraftProposalView[]>();
+  const proposalCountByAuthorEpoch = new Map<string, number>();
 
   for (const env of sortedVerified) {
     if (env.doc.docType !== DocType.PROPOSAL) {
       continue;
     }
+    if (!isWithinTemporalBounds(env.timestampMs)) {
+      continue;
+    }
+    const propEpochKey = `${env.authorPubHex}#${computeEpochIndex(
+      env.timestampMs,
+      genesisTimestampMs,
+      advancedParams.epochDays
+    )}`;
+    const propEpochCount = proposalCountByAuthorEpoch.get(propEpochKey) ?? 0;
+    if (propEpochCount >= advancedParams.maxProposalsPerEpoch) {
+      continue;
+    }
+    proposalCountByAuthorEpoch.set(propEpochKey, propEpochCount + 1);
 
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
     const bodyBlock = env.doc.blocks.find((b) => b.tag === Tag.BODY);
@@ -851,6 +928,7 @@ export async function projectCommunityState(
     return {
       communityId,
       activeConfig: null,
+      effectiveAdvancedParams: getDefaultCommunityAdvancedParams(),
       configVersions: [],
       members: [],
       activeMemberCount: 0,
@@ -1142,6 +1220,15 @@ export async function projectCommunityState(
   const activatedAtMap = new Map<string, number>([[genesis.docIdHex, genesis.timestampMs]]);
   const versionIndexMap = new Map<string, number>([[genesis.docIdHex, 1]]);
   const statusMap = new Map<string, ConfigVersionStatus>([[genesis.docIdHex, "ACTIVE"]]);
+  const resolvedAdvancedParamsById = new Map<string, CommunityAdvancedParams>([
+    [
+      genesis.docIdHex,
+      resolveCommunityAdvancedParams(
+        getDefaultCommunityAdvancedParams(),
+        genesis.advancedParamsPatch
+      ),
+    ],
+  ]);
   const childrenMap = new Map<string, ParsedCmntDraft[]>();
 
   for (const draft of cmntDrafts) {
@@ -1262,6 +1349,13 @@ export async function projectCommunityState(
     statusMap.set(winner.docIdHex, "ACTIVE");
     versionIndexMap.set(winner.docIdHex, nextVersionNum++);
     activatedAtMap.set(winner.docIdHex, winnerActivatedAtMs);
+    const parentAdvanced =
+      resolvedAdvancedParamsById.get(currentActive.docIdHex) ??
+      getDefaultCommunityAdvancedParams();
+    resolvedAdvancedParamsById.set(
+      winner.docIdHex,
+      resolveCommunityAdvancedParams(parentAdvanced, winner.advancedParamsPatch)
+    );
     visitedConfigs.add(winner.docIdHex);
     timeline.push({ draft: winner, activatedAtMs: winnerActivatedAtMs });
     currentActive = winner;
@@ -1276,15 +1370,21 @@ export async function projectCommunityState(
     }
   }
 
+  const currentActiveAdvancedParams =
+    resolvedAdvancedParamsById.get(currentActive.docIdHex) ??
+    getDefaultCommunityAdvancedParams();
+
   const rotationWindowSize = computeInviteRotationWindow(
     activeMembersFinalSet.size,
-    currentActive.invitePolicy
+    currentActive.invitePolicy,
+    currentActiveAdvancedParams.bootstrapMaxMembers,
+    currentActiveAdvancedParams.inviteRotationWindow
   );
   const inviteRules: InvitePolicyRulesView = {
-    bootstrapMaxMembers: INVITE_BOOTSTRAP_MAX_MEMBERS,
+    bootstrapMaxMembers: currentActiveAdvancedParams.bootstrapMaxMembers,
     requiresEndorsement:
       currentActive.invitePolicy !== InvitePolicy.FOUNDER_ONLY &&
-      activeMembersFinalSet.size > INVITE_BOOTSTRAP_MAX_MEMBERS,
+      activeMembersFinalSet.size > currentActiveAdvancedParams.bootstrapMaxMembers,
     rotationWindowSize,
     cooldownInviterPubs: computeCooldownInviters(
       acceptedJoins,
@@ -1307,6 +1407,13 @@ export async function projectCommunityState(
       }
     }
     const status = statusMap.get(draft.docIdHex) ?? "PENDING";
+    const resolvedAdvanced =
+      resolvedAdvancedParamsById.get(draft.docIdHex) ??
+      resolveCommunityAdvancedParams(
+        (draft.parentHashHex ? resolvedAdvancedParamsById.get(draft.parentHashHex) : undefined) ??
+          currentActiveAdvancedParams,
+        draft.advancedParamsPatch
+      );
     return {
       docIdHex: draft.docIdHex,
       versionIndex: versionIndexMap.get(draft.docIdHex) ?? idx + 1,
@@ -1323,6 +1430,8 @@ export async function projectCommunityState(
       invtQuorumPct: draft.invtQuorumPct,
       mediaServerUrl: draft.mediaServerUrl,
       mediaOrphanDays: draft.mediaOrphanDays,
+      advancedParamsPatch: draft.advancedParamsPatch,
+      advancedParams: resolvedAdvanced,
       timestampMs: draft.timestampMs,
       activatedAtMs: activatedAtMap.get(draft.docIdHex) ?? null,
       supportCount: supporterPubs.length,
@@ -1334,6 +1443,8 @@ export async function projectCommunityState(
 
   const activeConfig =
     configVersions.find((v) => v.docIdHex === currentActive.docIdHex) ?? null;
+  const effectiveAdvancedParams =
+    activeConfig?.advancedParams ?? getDefaultCommunityAdvancedParams();
 
   const investmentPicksRaw = collectInvestmentPickRecords(
     communityId,
@@ -1385,13 +1496,65 @@ export async function projectCommunityState(
     })
     .sort((a, b) => a.joinedAtMs - b.joinedAtMs || a.pubHex.localeCompare(b.pubHex));
 
+  // Calcula selamento temporal da última época fechada por um .snap aprovado
+  const docTimestampById = new Map<string, number>(
+    sortedVerified.map((v) => [v.docIdHex, v.timestampMs])
+  );
+  let sealedEpochBoundary: {
+    readonly sealedBeforeEpoch: number;
+    readonly cutoffTimestampMs: number;
+  } | null = null;
+  for (const env of sortedVerified) {
+    if (env.doc.docType !== DocType.SNAPSHOT) {
+      continue;
+    }
+    const cutoffBlock = env.doc.blocks.find((b) => b.tag === Tag.CUTOFF_HASH);
+    const cosigBlock = env.doc.blocks.find((b) => b.tag === Tag.COSIGNATURES);
+    const cutoffHex = cutoffBlock ? bytesToHex(cutoffBlock.value) : "";
+    const cutoffTs = cutoffHex ? docTimestampById.get(cutoffHex) : undefined;
+    if (cutoffTs === undefined) {
+      continue;
+    }
+    let pickSupports = 0;
+    for (const authorHex of activeMembersFinalSet) {
+      if (latestCommunityPickMap.get(authorHex)?.targetHex === env.docIdHex) {
+        pickSupports += 1;
+      }
+    }
+    const cosigs = cosigBlock ? readCosignaturesBlock(cosigBlock).length : 0;
+    const isApproved =
+      requiredForNext > 0 && (pickSupports >= requiredForNext || cosigs >= requiredForNext);
+    if (!isApproved) {
+      continue;
+    }
+    const snapEpoch = computeEpochIndex(
+      env.timestampMs,
+      genesis.timestampMs,
+      effectiveAdvancedParams.epochDays
+    );
+    if (
+      snapEpoch > 0 &&
+      (!sealedEpochBoundary || snapEpoch > sealedEpochBoundary.sealedBeforeEpoch)
+    ) {
+      sealedEpochBoundary = {
+        sealedBeforeEpoch: snapEpoch,
+        cutoffTimestampMs: cutoffTs,
+      };
+    }
+  }
+
   const content = buildContentViews(
     communityId,
     sortedVerified,
     subjectPicksRaw,
     membersMap,
     timeline,
-    nowMs
+    nowMs,
+    {
+      advancedParams: effectiveAdvancedParams,
+      genesisTimestampMs: genesis.timestampMs,
+      sealedEpochBoundary,
+    }
   );
   const pickHistory = buildPickHistory(
     communityId,
@@ -1408,6 +1571,7 @@ export async function projectCommunityState(
   return {
     communityId,
     activeConfig,
+    effectiveAdvancedParams,
     configVersions,
     members,
     activeMemberCount: activeMembersFinalSet.size,

@@ -73,19 +73,47 @@ Mesmo com `@sintetizing/wire` e rate-limit, **um membro infiltrado com chave vá
 
 ---
 
-## 3. Resumo Executivo: Problema × Solução
+## 3. Constantes Centrais e Os 4 Fluxos de Segurança
 
-| # | Problema Identificado | Solução Proposta | Onde Implementar | Status Atual |
-| :--- | :--- | :--- | :--- | :--- |
-| **1** | **Falta de documentação estruturada de segurança** | Consolidar ameaças, defesas existentes, lacunas e responsabilidades por camada neste documento. | `system-design/12_SECURITY_MODEL_AND_HARDENING.md` | **Feito agora** |
-| **2** | **Casos impossíveis de travar 100% na entrada (spam de chave válida)** | Estratégia contínua de **picking** (ocultar itens sem apoio) + **snapshots (`.snap`)** podando ruído a cada época. | `@sintetizing/domain` + `apps/web` | **Parcial** (picking/UI ok; `.snap` em evolução) |
-| **3** | **Exclusão de arquivos é arriscada (perda de dados ou quebra de histórico)** | Proibir deleção arbitrária; usar blocklist por `sha256` apenas para moderação e coordenar limpeza de órfãos com o `.snap`. | `apps/media-worker` + `@sintetizing/domain` | **A implementar** |
-| **4** | **Validação e duplicação de binários de mídia** | Validar *magic bytes* + tamanho no upload, indexar por SHA-256 e deduplicar binários idênticos antes/durante o envio. | `apps/media-worker/src/security.ts` + `media-index.ts` | **Parcial** (*magic bytes* e SHA-256 ok; pré-checagem/headers a reforçar) |
-| **5** | **Segurança do motor e propagação na rede** | (a) Guardião `@sintetizing/wire` + rate-limit no relay; (b) Cloudflare L7 sem CAPTCHA no WebSocket; (c) Selamento `.snap`, cota por época e desempate de equivocação no motor. | `packages/network/src/local-relay.ts`, `packages/domain`, Infra/VPS | **Parcial** (núcleo criptográfico ok; guardião no relay e cotas/épocas a fechar) |
+### 3.1. Arquivo Central de Constantes (`packages/wire/src/security-defaults.ts`)
+Para evitar constantes espalhadas pelo código e permitir evolução governada sem comprometer a infraestrutura, os parâmetros ficam centralizados em **3 camadas**:
+
+1. **Camada 1 — Invariantes do Protocolo (`PROTOCOL_INVARIANTS`):** imutáveis (`HEADER_SIZE`, `MAX_PACKET_SIZE`, etc.) para preservar compatibilidade entre todos os clientes.
+2. **Camada 2 — Dados Avançados da Comunidade (`COMMUNITY_ADVANCED_DEFAULTS`):** valores de *cold start* com guardrails `[min, max]` que a comunidade pode evoluir via novas versões `.cmnt` (tag repetível `Tag.ADVANCED_PARAM = 46`, 6 bytes por parâmetro `[paramId: Uint16BE | value: Uint32BE]`):
+   * `maxClockSkewSec` (tolerância de data futura)
+   * `epochDays` (duração da época `.snap`)
+   * `snapshotGraceDays` (carência antes de selar a época)
+   * `maxSubjectsPerEpoch`, `maxProposalsPerEpoch`, `maxInvtPerEpoch` (cotas anti-flood por autor/época)
+   * `bootstrapMaxMembers`, `inviteRotationWindow` (travas anti-Sybil de convite)
+   * `mediaOrphanDays`, `maxMediaBytesPerFile` (gestão de mídia)
+3. **Camada 3 — Proteção Física do Relay (`RELAY_INFRA_DEFAULTS`):** limites de conexões/IP, eventos/min e bytes/min por IP/`pubkey`, assinaturas por socket e timeout de conexões ociosas. Sempre controlados pelo operador da VPS (via defaults + override por ENV), nunca afrouxáveis por votação externa.
+
+### 3.2. Os 4 Fluxos Ponta a Ponta
+
+1. **Fluxo 1 — Porta do Relay (Anti-Spam de Rede + Guardião TLV):**
+   Conexão (Cloudflare sem CAPTCHA no WebSocket) → checagem de `maxConnectionsPerIp` + *heartbeat* → rate-limit (`maxEventsPerMinPerIp`, `maxBytesPerMinPerIp`, `maxEventsPerMinPerPub`) → `verifyEvent()` + janela de `created_at` → `unpackAndVerifyDocument()` + `docIdHex === tag("h")` nos kinds `4545`/`4546`/`30545` → deduplicação e retransmissão.
+2. **Fluxo 2 — Cold Start e Evolução no `.cmnt`:**
+   Gênesis nasce sem precisar enviar `ADVANCED_PARAM` (herda `COMMUNITY_ADVANCED_DEFAULTS`) → membro ativo propõe `.cmnt vN` alterando só os campos desejados → `@sintetizing/wire` valida `[min, max]` e ignora `paramId` desconhecido (*forward compatibility*) → aprovado por quórum de `COMMUNITY_PICK`, o motor faz *merge* determinístico sobre a cadeia vigente (`{ ...DEFAULTS, ...v1, ...vN }`).
+3. **Fluxo 3 — Anti-Spam Lógico + Limpeza Contínua (Picking + `.snap`):**
+   Motor aplica cotas por época, selamento temporal `.snap` e desempate determinístico de equivocação (`same seq` → menor `docId`); na UI, itens sem apoio ficam fora da lista principal (*picking*); ao fechar a época, o `.snap` poda ruído sem apoio para `PRUNED_MERKLE_ROOT`.
+4. **Fluxo 4 — Gestão de Conteúdo e Mídia (Validação + Deduplicação + Exclusão Segura):**
+   Pré-checagem `HEAD /<sha256>` evita reupload de binário idêntico → `PUT` valida Blossom `kind 24242` + `inspectMagicBytes()` + limite de tamanho → entrega com `X-Content-Type-Options: nosniff` e `Content-Disposition: attachment` → exclusão restritiva via blocklist por `sha256` (moderação) e limpeza de órfãos apenas após `mediaOrphanDays` fora de `KEPT_MERKLE_ROOT`.
 
 ---
 
-## 4. Próximos Passos Antes do Lançamento (Preparação para Validação)
+## 4. Resumo Executivo: Problema × Solução
+
+| # | Problema Identificado | Solução Proposta | Onde Implementar | Status Atual |
+| :--- | :--- | :--- | :--- | :--- |
+| **1** | **Falta de documentação estruturada de segurança** | Consolidar ameaças, defesas existentes, lacunas e responsabilidades por camada neste documento. | `system-design/12_SECURITY_MODEL_AND_HARDENING.md` | **Implementado** |
+| **2** | **Casos impossíveis de travar 100% na entrada (spam de chave válida)** | Estratégia contínua de **picking** (ocultar itens sem apoio) + **snapshots (`.snap`)** selando épocas e podando ruído. | `@sintetizing/domain` + `apps/web` | **Implementado** (cotas/época, selamento `.snap` e picking) |
+| **3** | **Exclusão de arquivos é arriscada (perda de dados ou quebra de histórico)** | Proibir `DELETE` direto (`405`), usar blocklist por `sha256` (`410`) para takedown e GC apenas sobre `pending/` após `mediaOrphanDays`. | `apps/media-worker/src/handler.ts` + `@sintetizing/domain` | **Implementado** |
+| **4** | **Validação e duplicação de binários de mídia** | Validar *magic bytes* + tamanho no upload, pré-checagem `HEAD /<sha256>`, deduplicação CAS e headers `nosniff` + `CSP sandbox` + `attachment`. | `apps/media-worker/src/` + `apps/web/src/utils/media-client.ts` | **Implementado** |
+| **5** | **Segurança do motor e propagação na rede** | (a) Arquivo central de constantes + `Tag.ADVANCED_PARAM (46)` no `.cmnt`; (b) Guardião `@sintetizing/wire` + rate-limit + heartbeat no relay; (c) Equivocação determinística, cotas/época e selamento `.snap` no motor; (d) Cloudflare L7 sem CAPTCHA no WebSocket (infra). | `packages/wire`, `packages/network`, `packages/domain`, Infra/VPS | **Implementado no código** (pendente apenas config da Cloudflare na VPS em produção) |
+
+---
+
+## 5. Próximos Passos Antes do Lançamento (Preparação para Validação)
 
 1. **Fechar o Guardião do Relay (`packages/network/src/local-relay.ts`):**
    * Integrar `unpackAndVerifyDocument()` para kinds `4545`/`4546`/`30545` + rate-limit por IP/`pubkey` + timeout de conexões ociosas.
