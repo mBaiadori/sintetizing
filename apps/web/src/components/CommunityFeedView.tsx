@@ -6,6 +6,13 @@ import type {
   SubjectSummaryView,
 } from '@sintetizing/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  cycleStatusFilter,
+  matchesStatusFilter,
+  STATUS_FILTER_OPTIONS,
+  STATUS_FILTER_ORDER,
+  type StatusFilter,
+} from '../utils/feed-filters.js';
 import { computeHeatInfo, GENERAL_CATEGORY_ID, HeatInfo, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { SelectMenu } from './SelectMenu.js';
@@ -28,7 +35,6 @@ export interface CommunityFeedViewProps {
 }
 
 type FeedMode = 'subjects' | 'proposals';
-type StatusFilter = 'all' | 'needs-my-pick' | 'near-quorum' | 'reached' | 'my-picks';
 type SortBy = 'quorum' | 'activity' | 'recent' | 'picks';
 
 const ALL_CATEGORIES_FILTER = '__all__';
@@ -43,21 +49,8 @@ interface PersistedFeedFilters {
 }
 
 const VALID_FEED_MODES = new Set<FeedMode>(['subjects', 'proposals']);
-const VALID_STATUS_FILTERS = new Set<StatusFilter>([
-  'all',
-  'needs-my-pick',
-  'near-quorum',
-  'reached',
-  'my-picks',
-]);
+const VALID_STATUS_FILTERS = new Set<StatusFilter>(STATUS_FILTER_ORDER);
 const VALID_SORT_BY = new Set<SortBy>(['quorum', 'activity', 'recent', 'picks']);
-const VALID_STATUS_ORDER: readonly StatusFilter[] = [
-  'all',
-  'needs-my-pick',
-  'near-quorum',
-  'reached',
-  'my-picks',
-];
 
 function loadFeedFilters(communityId: string): PersistedFeedFilters {
   const defaults: PersistedFeedFilters = {
@@ -144,26 +137,6 @@ interface ProposalFeedItem {
   readonly lastActivityMs: number;
 }
 
-function matchesStatusFilter(
-  filter: StatusFilter,
-  heat: HeatInfo,
-  hasMyPick: boolean,
-  hasProposals: boolean,
-): boolean {
-  switch (filter) {
-    case 'all':
-      return true;
-    case 'needs-my-pick':
-      return hasProposals && !hasMyPick;
-    case 'near-quorum':
-      return !heat.quorumReached && heat.quorumProgressPct >= 50;
-    case 'reached':
-      return heat.quorumReached;
-    case 'my-picks':
-      return hasMyPick;
-  }
-}
-
 function compareBySort(
   sortBy: SortBy,
   aHeat: HeatInfo,
@@ -248,10 +221,8 @@ export function CommunityFeedView({
     if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.3) {
       return;
     }
-    const currentIndex = VALID_STATUS_ORDER.indexOf(statusFilter);
     const step = dx < 0 ? 1 : -1;
-    const nextIndex = (currentIndex + step + VALID_STATUS_ORDER.length) % VALID_STATUS_ORDER.length;
-    setStatusFilter(VALID_STATUS_ORDER[nextIndex] ?? 'all');
+    setStatusFilter((prev) => cycleStatusFilter(prev, step));
   };
 
   useEffect(() => {
@@ -951,47 +922,28 @@ export function CommunityFeedView({
               )}
               <MaterialIcon name="search" filled={searchOpen || searchQuery.trim().length > 0} />
             </button>
-            {(
-              [
-                {
-                  id: 'needs-my-pick',
-                  label: 'Sem apoio',
-                  icon: 'how_to_vote',
-                  count: statusCounts.needsMyPick,
-                },
-                {
-                  id: 'near-quorum',
-                  label: 'Quase lá',
-                  icon: 'local_fire_department',
-                  count: statusCounts.nearQuorum,
-                },
-                {
-                  id: 'reached',
-                  label: 'Consenso',
-                  icon: 'check_circle',
-                  count: statusCounts.reached,
-                },
-                {
-                  id: 'my-picks',
-                  label: 'Apoiados',
-                  icon: 'verified_user',
-                  count: statusCounts.myPicks,
-                },
-              ] as const
-            ).map((item) => {
-              const active = statusFilter === item.id;
+            {STATUS_FILTER_OPTIONS.map((opt) => {
+              const count =
+                opt.id === 'needs-my-pick'
+                  ? statusCounts.needsMyPick
+                  : opt.id === 'near-quorum'
+                    ? statusCounts.nearQuorum
+                    : opt.id === 'reached'
+                      ? statusCounts.reached
+                      : statusCounts.myPicks;
+              const active = statusFilter === opt.id;
               return (
                 <button
-                  key={item.id}
+                  key={opt.id}
                   type="button"
                   className={active ? 'feed-icon-tile feed-icon-tile--active' : 'feed-icon-tile'}
                   aria-pressed={active}
-                  aria-label={`${item.label} (${item.count})`}
-                  title={`${item.label} (${item.count})`}
-                  onClick={() => setStatusFilter(active ? 'all' : item.id)}
+                  aria-label={`${opt.label} (${count})`}
+                  title={`${opt.label} (${count})`}
+                  onClick={() => setStatusFilter(active ? 'all' : opt.id)}
                 >
-                  <span className="feed-icon-tile__count gov-tabular">{item.count}</span>
-                  <MaterialIcon name={item.icon} filled={active} />
+                  <span className="feed-icon-tile__count gov-tabular">{count}</span>
+                  <MaterialIcon name={opt.icon} filled={active} />
                 </button>
               );
             })}

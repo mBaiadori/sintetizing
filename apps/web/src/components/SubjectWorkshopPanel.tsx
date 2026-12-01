@@ -159,15 +159,7 @@ export function SubjectWorkshopPanel({
 
   const chatSection = (
     <section className="workshop-pane workshop-pane--continuous">
-      <header className="workshop-pane__header">
-        <div className="btn-row">
-          <MaterialIcon name="forum" />
-          <h2 className="md-title-medium">Conversa do Assunto</h2>
-        </div>
-        <span className="md-label-medium gov-tabular">{messages.length}</span>
-      </header>
-
-      <div className="workshop-chat-list" role="log" aria-label="Mensagens da oficina">
+      <div className="workshop-chat-list" role="log" aria-label="Mensagens do assunto">
         {messages.length === 0 ? (
           <div className="empty-box">
             <p className="md-body-medium">
@@ -231,9 +223,10 @@ export function SubjectWorkshopPanel({
 
       <form className="workshop-chat-form" onSubmit={(e) => void handleSendSubmit(e)}>
         <textarea
-          className="textarea workshop-chat-form__input"
+          className="workshop-chat-form__input"
           aria-label="Mensagem da conversa do assunto"
-          placeholder="Escreva sua dúvida, sugestão ou ajuste para os rascunhos..."
+          placeholder="Escreva uma mensagem..."
+          rows={1}
           value={messageInput}
           maxLength={4000}
           onChange={(e) => setMessageInput(e.target.value)}
@@ -244,9 +237,14 @@ export function SubjectWorkshopPanel({
             }
           }}
         />
-        <button type="submit" className="btn btn--primary" disabled={busy || !messageInput.trim()}>
+        <button
+          type="submit"
+          className="workshop-chat-form__send"
+          disabled={busy || !messageInput.trim()}
+          aria-label="Enviar mensagem"
+          title="Enviar"
+        >
           <MaterialIcon name="send" />
-          <span>Enviar</span>
         </button>
       </form>
     </section>
@@ -265,9 +263,10 @@ export function SubjectWorkshopPanel({
             className="btn btn--primary btn--sm"
             disabled={busy}
             onClick={openNewDraft}
+            aria-label="Novo rascunho"
+            title="Novo rascunho"
           >
             <MaterialIcon name="add" />
-            <span>Novo rascunho</span>
           </button>
         )}
       </header>

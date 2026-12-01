@@ -74,6 +74,7 @@ export function MobileBottomNav({
   const isFilesActive = activeView === 'files';
   const isGovernanceActive = activeView === 'communities';
   const isExploreActive = EXPLORE_VIEWS.has(activeView);
+  const useFloatingPill = isHomeActive;
 
   const handleSheetNavigate = (route: AppRoute) => {
     setExploreOpen(false);
@@ -212,7 +213,7 @@ export function MobileBottomNav({
         </>
       )}
 
-      {isHomeActive ? (
+      {useFloatingPill ? (
         <div className="mobile-nav-pill-wrap">
           {pillOpen && (
             <div
@@ -226,6 +227,19 @@ export function MobileBottomNav({
             aria-label="Navegação rápida"
           >
             <div className="mobile-nav-pill__items" aria-hidden={!pillOpen}>
+              {!isHomeActive && (
+                <AppLink
+                  to={homeRoute}
+                  onNavigate={handleSheetNavigate}
+                  className="mobile-nav-pill__item"
+                  aria-label="Home"
+                  title="Home"
+                  tabIndex={pillOpen ? 0 : -1}
+                >
+                  <MaterialIcon name="dynamic_feed" />
+                </AppLink>
+              )}
+
               <AppLink
                 to={filesRoute}
                 onNavigate={handleSheetNavigate}
@@ -239,16 +253,20 @@ export function MobileBottomNav({
 
               <button
                 type="button"
-                className="mobile-nav-pill__item"
-                aria-label="Assuntos"
-                title="Assuntos"
+                className={
+                  isWorkspaceActive
+                    ? 'mobile-nav-pill__item mobile-nav-pill__item--active'
+                    : 'mobile-nav-pill__item'
+                }
+                aria-label={isWorkspaceActive ? 'Categorias e assuntos' : 'Assuntos'}
+                title={isWorkspaceActive ? 'Categorias e assuntos' : 'Assuntos'}
                 tabIndex={pillOpen ? 0 : -1}
                 onClick={() => {
                   setPillOpen(false);
                   onOpenDrawer();
                 }}
               >
-                <MaterialIcon name="forum" />
+                <MaterialIcon name="forum" filled={isWorkspaceActive} />
               </button>
 
               <AppLink

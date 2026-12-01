@@ -1086,6 +1086,18 @@ export function App() {
                   }
                 }}
                 onSelectSubject={handleSelectSubjectFromStage}
+                onBackToCategory={() => {
+                  if (explorer.selectedCommunityId) {
+                    navigate({
+                      kind: 'workspace',
+                      communityId: explorer.selectedCommunityId,
+                      categoryId: selectedCategoryId,
+                      subjectScope: null,
+                      proposalId: null,
+                      newSubject: false,
+                    });
+                  }
+                }}
                 onSelectProposal={(docIdHex) => {
                   if (explorer.selectedCommunityId) {
                     navigate({

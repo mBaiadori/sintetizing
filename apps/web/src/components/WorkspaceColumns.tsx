@@ -12,7 +12,7 @@ import {
   type TemplateCategorySummaryView,
 } from '@sintetizing/domain';
 import type { ProposalDraftRecord, StoredChatFileRecord } from '@sintetizing/storage';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CreateProposalInput,
   CreateProposalTemplateInput,
@@ -22,11 +22,18 @@ import type {
   SendChatMessageInput,
 } from '../hooks/useExplorer.js';
 import {
+  cycleStatusFilter,
+  matchesStatusFilter,
+  STATUS_FILTER_OPTIONS,
+  type StatusFilter,
+} from '../utils/feed-filters.js';
+import {
   computeHeatInfo,
   formatDateMs,
   formatDeadlineShort,
   GENERAL_CATEGORY_ID,
   getInitials,
+  type HeatInfo,
   shortHex,
 } from '../utils/format.js';
 import type { GraphFocus } from '../utils/sankey-graph.js';
@@ -40,6 +47,7 @@ import {
   ProposalFieldsRenderer,
   unixSecondsToLocalInput,
 } from './ProposalDocumentFields.js';
+import { SelectMenu } from './SelectMenu.js';
 import { SubjectWorkshopPanel } from './SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from './SupportersCollapsible.js';
 import { TemplateSelectorBar } from './TemplateSelectorBar.js';
@@ -76,6 +84,7 @@ export interface WorkspaceColumnsProps {
   readonly onOpenNewSubjectForm: () => void;
   readonly onCloseNewSubjectForm: () => void;
   readonly onSelectSubject: (scope: string) => void;
+  readonly onBackToCategory: () => void;
   readonly onSelectProposal: (docIdHex: string | null) => void;
   readonly onClearPendingTemplateLaunch?: (() => void) | undefined;
   readonly onCreateSubject: (input: CreateSubjectInput) => Promise<string | null>;
@@ -97,7 +106,17 @@ export interface WorkspaceColumnsProps {
 }
 
 type DrawerMode = 'closed' | 'new-proposal' | 'fork' | 'diff';
-type SubjectStageTab = 'proposals' | 'chat' | 'drafts';
+type WorkshopDrawerTab = 'chat' | 'drafts';
+type SubjectSortBy = 'quorum' | 'recent';
+type ProposalSortBy = 'picks' | 'quorum' | 'recent';
+
+interface SubjectRowStats {
+  readonly proposalCount: number;
+  readonly leadingPickCount: number;
+  readonly hasMyPick: boolean;
+  readonly heat: HeatInfo;
+  readonly latestActivityMs: number;
+}
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState<boolean>(() =>
@@ -116,19 +135,6 @@ function useMediaQuery(query: string): boolean {
   }, [query]);
 
   return matches;
-}
-
-function renderStatusChip(prop: ProposalSummaryView) {
-  switch (prop.status) {
-    case 'APPROVED':
-      return <span className="chip chip--memb">Aprovada</span>;
-    case 'CONSENSUS':
-      return <span className="chip chip--memb">Consenso</span>;
-    case 'EXPIRED':
-      return <span className="chip chip--left">Encerrada</span>;
-    case 'OPEN':
-      return null;
-  }
 }
 
 export function WorkspaceColumns({
@@ -156,6 +162,7 @@ export function WorkspaceColumns({
   onOpenNewSubjectForm,
   onCloseNewSubjectForm,
   onSelectSubject,
+  onBackToCategory,
   onSelectProposal,
   onClearPendingTemplateLaunch,
   onCreateSubject,
@@ -196,9 +203,24 @@ export function WorkspaceColumns({
   const [showHiddenSubjects, setShowHiddenSubjects] = useState(false);
   const [showHiddenProposals, setShowHiddenProposals] = useState(false);
   const [showSuperseded, setShowSuperseded] = useState(false);
-  const [subjectTab, setSubjectTab] = useState<SubjectStageTab>('proposals');
+  const [workshopDrawerOpen, setWorkshopDrawerOpen] = useState(false);
+  const [workshopDrawerTab, setWorkshopDrawerTab] = useState<WorkshopDrawerTab>('chat');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [subjectDetailsExpanded, setSubjectDetailsExpanded] = useState(false);
   const [desktopChatOpen, setDesktopChatOpen] = useState(false);
   const [mobileForkPane, setMobileForkPane] = useState<'edit' | 'original'>('edit');
+
+  const [subjectStatusFilter, setSubjectStatusFilter] = useState<StatusFilter>('all');
+  const [subjectSortBy, setSubjectSortBy] = useState<SubjectSortBy>('quorum');
+  const [subjectSearchQuery, setSubjectSearchQuery] = useState('');
+  const [subjectSearchOpen, setSubjectSearchOpen] = useState(false);
+
+  const [proposalStatusFilter, setProposalStatusFilter] = useState<StatusFilter>('all');
+  const [proposalSortBy, setProposalSortBy] = useState<ProposalSortBy>('picks');
+  const [proposalSearchQuery, setProposalSearchQuery] = useState('');
+  const [proposalSearchOpen, setProposalSearchOpen] = useState(false);
+
+  const dockSwipeStartRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
 
   const isNarrowDockViewport = useMediaQuery('(max-width: 1080px)');
   const isMobileDrawerViewport = useMediaQuery('(max-width: 900px)');
@@ -214,11 +236,23 @@ export function WorkspaceColumns({
   const [convertUseExamples, setConvertUseExamples] = useState(true);
 
   useEffect(() => {
+    setSubjectStatusFilter('all');
+    setSubjectSearchQuery('');
+    setSubjectSearchOpen(false);
+    setFiltersOpen(false);
+  }, [categoryId]);
+
+  useEffect(() => {
     setDrawerMode('closed');
     setForkTargetId(null);
     setShowHiddenProposals(false);
     setShowSuperseded(false);
-    setSubjectTab('proposals');
+    setWorkshopDrawerOpen(false);
+    setFiltersOpen(false);
+    setSubjectDetailsExpanded(false);
+    setProposalStatusFilter('all');
+    setProposalSearchQuery('');
+    setProposalSearchOpen(false);
   }, [selectedSubject?.scope]);
 
   useEffect(() => {
@@ -237,27 +271,208 @@ export function WorkspaceColumns({
     }
   }, [onClearPendingTemplateLaunch, onSelectProposal, pendingTemplateLaunch, selectedSubject]);
 
+  const subjectStatsMap = useMemo(() => {
+    const proposalsByScope = new Map<string, ProposalSummaryView[]>();
+    for (const p of proposals) {
+      if (hiddenDocIds.has(p.docIdHex) || p.supersededByDocIdHex !== null) {
+        continue;
+      }
+      const list = proposalsByScope.get(p.scope);
+      if (list) {
+        list.push(p);
+      } else {
+        proposalsByScope.set(p.scope, [p]);
+      }
+    }
+
+    const stats = new Map<string, SubjectRowStats>();
+    for (const subj of subjects) {
+      const scopeProps = proposalsByScope.get(subj.scope) ?? [];
+      let leadingPickCount = 0;
+      let hasMyPick = false;
+      let latestActivityMs = subj.timestampMs;
+
+      for (const p of scopeProps) {
+        if (p.pickCount > leadingPickCount) {
+          leadingPickCount = p.pickCount;
+        }
+        if (p.supporterPubs.includes(myPubHex)) {
+          hasMyPick = true;
+        }
+        if (p.timestampMs > latestActivityMs) {
+          latestActivityMs = p.timestampMs;
+        }
+      }
+
+      const heat =
+        subj.quorumPct === null
+          ? { quorumProgressPct: 0, quorumReached: false }
+          : computeHeatInfo(leadingPickCount, subj.requiredVotes);
+
+      stats.set(subj.scope, {
+        proposalCount: scopeProps.length,
+        leadingPickCount,
+        hasMyPick,
+        heat,
+        latestActivityMs,
+      });
+    }
+    return stats;
+  }, [subjects, proposals, hiddenDocIds, myPubHex]);
+
   const visibleSubjects = subjects.filter((s) => !hiddenDocIds.has(s.docIdHex));
   const hiddenSubjects = subjects.filter((s) => hiddenDocIds.has(s.docIdHex));
-  const displayedSubjects = showHiddenSubjects ? subjects : visibleSubjects;
+  const baseSubjects = showHiddenSubjects ? subjects : visibleSubjects;
 
-  const subjectProposals = selectedSubject
-    ? proposals
-        .filter((p) => p.scope === selectedSubject.scope)
-        .sort((a, b) => b.pickCount - a.pickCount || b.timestampMs - a.timestampMs)
-    : [];
+  const subjectStatusCounts = useMemo(() => {
+    const counts = {
+      'needs-my-pick': 0,
+      'near-quorum': 0,
+      reached: 0,
+      'my-picks': 0,
+    };
+    for (const subj of baseSubjects) {
+      const st = subjectStatsMap.get(subj.scope);
+      if (!st) {
+        continue;
+      }
+      if (st.proposalCount > 0 && !st.hasMyPick) counts['needs-my-pick'] += 1;
+      if (!st.heat.quorumReached && st.heat.quorumProgressPct >= 50) counts['near-quorum'] += 1;
+      if (st.heat.quorumReached) counts.reached += 1;
+      if (st.hasMyPick) counts['my-picks'] += 1;
+    }
+    return counts;
+  }, [baseSubjects, subjectStatsMap]);
+
+  const displayedSubjects = useMemo(() => {
+    const q = subjectSearchQuery.trim().toLowerCase();
+    const filtered = baseSubjects.filter((subj) => {
+      const st = subjectStatsMap.get(subj.scope);
+      if (
+        st &&
+        !matchesStatusFilter(subjectStatusFilter, st.heat, st.hasMyPick, st.proposalCount > 0)
+      ) {
+        return false;
+      }
+      if (!q) {
+        return true;
+      }
+      return `${subj.title} ${subj.body}`.toLowerCase().includes(q);
+    });
+
+    return [...filtered].sort((a, b) => {
+      const aStats = subjectStatsMap.get(a.scope);
+      const bStats = subjectStatsMap.get(b.scope);
+      if (subjectSortBy === 'recent') {
+        return (
+          (bStats?.latestActivityMs ?? b.timestampMs) - (aStats?.latestActivityMs ?? a.timestampMs)
+        );
+      }
+      const aPct = aStats?.heat.quorumProgressPct ?? 0;
+      const bPct = bStats?.heat.quorumProgressPct ?? 0;
+      return (
+        bPct - aPct ||
+        (bStats?.leadingPickCount ?? 0) - (aStats?.leadingPickCount ?? 0) ||
+        (bStats?.latestActivityMs ?? b.timestampMs) - (aStats?.latestActivityMs ?? a.timestampMs)
+      );
+    });
+  }, [baseSubjects, subjectStatsMap, subjectStatusFilter, subjectSearchQuery, subjectSortBy]);
+
+  const subjectProposals = useMemo(
+    () =>
+      selectedSubject
+        ? proposals
+            .filter((p) => p.scope === selectedSubject.scope)
+            .sort((a, b) => b.pickCount - a.pickCount || b.timestampMs - a.timestampMs)
+        : [],
+    [proposals, selectedSubject],
+  );
 
   const hasAnySupportedProposal = subjectProposals.some(
     (p) => !hiddenDocIds.has(p.docIdHex) && p.pickCount > 0,
   );
-  const isZeroSupportHidden = (p: ProposalSummaryView) =>
-    p.supersededByDocIdHex !== null || (hasAnySupportedProposal && p.pickCount === 0);
-
-  const visibleProposals = subjectProposals.filter(
-    (p) => !hiddenDocIds.has(p.docIdHex) && !isZeroSupportHidden(p),
+  const isZeroSupportHidden = useCallback(
+    (p: ProposalSummaryView) =>
+      p.supersededByDocIdHex !== null || (hasAnySupportedProposal && p.pickCount === 0),
+    [hasAnySupportedProposal],
   );
-  const supersededProposals = subjectProposals.filter(
-    (p) => !hiddenDocIds.has(p.docIdHex) && isZeroSupportHidden(p),
+
+  const proposalStatusCounts = useMemo(() => {
+    const counts = {
+      'needs-my-pick': 0,
+      'near-quorum': 0,
+      reached: 0,
+      'my-picks': 0,
+    };
+    for (const prop of subjectProposals) {
+      if (hiddenDocIds.has(prop.docIdHex) || prop.supersededByDocIdHex !== null) {
+        continue;
+      }
+      const isMine = prop.supporterPubs.includes(myPubHex);
+      const heat =
+        prop.quorumPct === null
+          ? { quorumProgressPct: 0, quorumReached: false }
+          : computeHeatInfo(prop.pickCount, prop.requiredVotes);
+      if (!isMine) counts['needs-my-pick'] += 1;
+      if (!heat.quorumReached && heat.quorumProgressPct >= 50) counts['near-quorum'] += 1;
+      if (heat.quorumReached) counts.reached += 1;
+      if (isMine) counts['my-picks'] += 1;
+    }
+    return counts;
+  }, [subjectProposals, hiddenDocIds, myPubHex]);
+
+  const filterAndSortProposals = useCallback(
+    (items: readonly ProposalSummaryView[]) => {
+      const q = proposalSearchQuery.trim().toLowerCase();
+      const filtered = items.filter((prop) => {
+        const isMine = prop.supporterPubs.includes(myPubHex);
+        const heat =
+          prop.quorumPct === null
+            ? { quorumProgressPct: 0, quorumReached: false }
+            : computeHeatInfo(prop.pickCount, prop.requiredVotes);
+        if (!matchesStatusFilter(proposalStatusFilter, heat, isMine, true)) {
+          return false;
+        }
+        if (!q) {
+          return true;
+        }
+        return `${prop.title} ${prop.authorName ?? ''}`.toLowerCase().includes(q);
+      });
+
+      return [...filtered].sort((a, b) => {
+        if (proposalSortBy === 'recent') {
+          return b.timestampMs - a.timestampMs;
+        }
+        if (proposalSortBy === 'quorum') {
+          const aPct =
+            a.quorumPct === null
+              ? 0
+              : computeHeatInfo(a.pickCount, a.requiredVotes).quorumProgressPct;
+          const bPct =
+            b.quorumPct === null
+              ? 0
+              : computeHeatInfo(b.pickCount, b.requiredVotes).quorumProgressPct;
+          return bPct - aPct || b.pickCount - a.pickCount || b.timestampMs - a.timestampMs;
+        }
+        return b.pickCount - a.pickCount || b.timestampMs - a.timestampMs;
+      });
+    },
+    [myPubHex, proposalSearchQuery, proposalSortBy, proposalStatusFilter],
+  );
+
+  const visibleProposals = useMemo(
+    () =>
+      filterAndSortProposals(
+        subjectProposals.filter((p) => !hiddenDocIds.has(p.docIdHex) && !isZeroSupportHidden(p)),
+      ),
+    [filterAndSortProposals, hiddenDocIds, isZeroSupportHidden, subjectProposals],
+  );
+  const supersededProposals = useMemo(
+    () =>
+      filterAndSortProposals(
+        subjectProposals.filter((p) => !hiddenDocIds.has(p.docIdHex) && isZeroSupportHidden(p)),
+      ),
+    [filterAndSortProposals, hiddenDocIds, isZeroSupportHidden, subjectProposals],
   );
   const hiddenProposals = subjectProposals.filter((p) => hiddenDocIds.has(p.docIdHex));
 
@@ -364,21 +579,25 @@ export function WorkspaceColumns({
 
   const forkDraftId = activeProposal ? `fork:${activeProposal.docIdHex}` : '';
 
-  const isChatOpen = isNarrowDockViewport
-    ? subjectTab === 'chat'
-    : desktopChatOpen || subjectTab === 'chat';
+  const isChatOpen = isNarrowDockViewport ? workshopDrawerOpen : desktopChatOpen;
 
   const handleToggleChat = () => {
     if (isNarrowDockViewport) {
-      setSubjectTab((prev) => (prev === 'chat' ? 'proposals' : 'chat'));
-      return;
-    }
-    if (subjectTab === 'chat') {
-      setSubjectTab('proposals');
-      setDesktopChatOpen(true);
+      setWorkshopDrawerTab('chat');
+      setWorkshopDrawerOpen((prev) => !prev);
       return;
     }
     setDesktopChatOpen((prev) => !prev);
+  };
+
+  const handleToggleWorkshopPill = (tab: WorkshopDrawerTab) => {
+    setFiltersOpen(false);
+    if (workshopDrawerOpen && workshopDrawerTab === tab) {
+      setWorkshopDrawerOpen(false);
+      return;
+    }
+    setWorkshopDrawerTab(tab);
+    setWorkshopDrawerOpen(true);
   };
 
   const subjectOverflowItems: OverflowMenuItem[] = selectedSubject
@@ -432,7 +651,7 @@ export function WorkspaceColumns({
         onDeleteSharedDraft={onDeleteSharedDraft}
         onPromoteSharedDraft={onPromoteSharedDraft}
         onOpenProposal={(proposalDocIdHex) => {
-          setSubjectTab('proposals');
+          setWorkshopDrawerOpen(false);
           closeComposerOnly();
           onSelectProposal(proposalDocIdHex);
         }}
@@ -440,13 +659,49 @@ export function WorkspaceColumns({
     );
   };
 
+  const handleDockTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) {
+      return;
+    }
+    dockSwipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleDockTouchEnd = (
+    e: React.TouchEvent<HTMLDivElement>,
+    setFilter: (updater: (prev: StatusFilter) => StatusFilter) => void,
+  ) => {
+    const start = dockSwipeStartRef.current;
+    dockSwipeStartRef.current = null;
+    const touch = e.changedTouches[0];
+    if (!start || !touch) {
+      return;
+    }
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.3) {
+      return;
+    }
+    const step = dx < 0 ? 1 : -1;
+    setFilter((prev) => cycleStatusFilter(prev, step));
+  };
+
   const renderVotePill = (prop: ProposalSummaryView) => {
     const isMyPick = prop.supporterPubs.includes(myPubHex);
     if (isMyPick) {
       return (
-        <button type="button" className="vote-pill vote-pill--active" disabled>
+        <button
+          type="button"
+          className="vote-pill vote-pill--active"
+          disabled
+          aria-label={`Apoiado (${prop.pickCount})`}
+          title={`Apoiado · ${prop.pickCount}`}
+        >
           <MaterialIcon name="check_circle" filled />
-          <span className="gov-tabular">Apoiado · {prop.pickCount}</span>
+          <span className="gov-tabular">
+            <span className="vote-pill__label">Apoiado · </span>
+            {prop.pickCount}
+          </span>
         </button>
       );
     }
@@ -456,11 +711,17 @@ export function WorkspaceColumns({
         className="vote-pill"
         disabled={busy || !prop.isVotingOpen}
         onClick={() => void onPickProposal(prop.scope, prop.docIdHex)}
+        aria-label={
+          prop.isVotingOpen
+            ? `Apoiar proposta (${prop.pickCount})`
+            : `Votação encerrada (${prop.pickCount})`
+        }
         title={prop.isVotingOpen ? 'Apoiar esta proposta' : 'Prazo de votação encerrado'}
       >
         <MaterialIcon name="how_to_vote" />
         <span className="gov-tabular">
-          {prop.isVotingOpen ? `Apoiar · ${prop.pickCount}` : `${prop.pickCount} apoio(s)`}
+          <span className="vote-pill__label">{prop.isVotingOpen ? 'Apoiar · ' : 'Apoios · '}</span>
+          {prop.pickCount}
         </span>
       </button>
     );
@@ -474,9 +735,6 @@ export function WorkspaceColumns({
         ? { quorumProgressPct: 0, quorumReached: false }
         : computeHeatInfo(prop.pickCount, prop.requiredVotes);
     const authorLabel = prop.authorName || 'Membro';
-    const statusBadge =
-      (prop.status === 'EXPIRED' ? null : renderStatusChip(prop)) ??
-      (prop.parentHashHex ? <span className="chip chip--stze">Fork</span> : null);
 
     const isExpired = prop.status === 'EXPIRED';
     const isPickedOrConsensus = isMyPick || prop.status === 'APPROVED' || heat.quorumReached;
@@ -513,15 +771,17 @@ export function WorkspaceColumns({
         >
           <div className="proposal-list-row__head">
             <span className="proposal-list-row__title">{prop.title}</span>
-            {statusBadge}
+            {prop.parentHashHex && (
+              <span className="feed-row__muted" title="Derivação de outra proposta">
+                <MaterialIcon name="fork_right" />
+              </span>
+            )}
           </div>
 
           <div className="proposal-list-row__sub">
             <span className="proposal-list-row__meta gov-tabular">
               {authorLabel} · {formatDateMs(prop.timestampMs)}
-              {prop.quorumPct !== null
-                ? ` · ${heat.quorumProgressPct}% do quórum`
-                : ' · Assunto aberto'}
+              {prop.quorumPct !== null ? ` · ${prop.pickCount}/${prop.requiredVotes}` : ' · Aberto'}
             </span>
           </div>
         </button>
@@ -587,6 +847,197 @@ export function WorkspaceColumns({
       ]
     : [];
 
+  const hasActiveFilters = selectedSubject
+    ? proposalStatusFilter !== 'all' ||
+      proposalSearchQuery.trim().length > 0 ||
+      proposalSortBy !== 'picks'
+    : subjectStatusFilter !== 'all' ||
+      subjectSearchQuery.trim().length > 0 ||
+      subjectSortBy !== 'quorum';
+
+  const renderLeftControlsPill = () => {
+    const chatCount = workshop?.messages.length ?? 0;
+    const draftsCount = workshop?.activeDrafts.length ?? 0;
+    const isChatSelected = workshopDrawerOpen && workshopDrawerTab === 'chat';
+    const isDraftsSelected = workshopDrawerOpen && workshopDrawerTab === 'drafts';
+
+    return (
+      <div
+        className="segmented-tabs feed-mode-tabs workspace-workshop-pill"
+        role="group"
+        aria-label={selectedSubject ? 'Chat, rascunhos e filtros' : 'Filtros'}
+      >
+        {selectedSubject && (
+          <>
+            <button
+              type="button"
+              aria-pressed={isChatSelected}
+              aria-label={`Chat (${chatCount})`}
+              title={`Chat (${chatCount})`}
+              className={isChatSelected ? 'segmented-tab segmented-tab--active' : 'segmented-tab'}
+              onClick={() => handleToggleWorkshopPill('chat')}
+            >
+              <MaterialIcon name="chat" />
+              <span className="gov-tabular">{chatCount}</span>
+            </button>
+
+            <span className="feed-mode-tabs__sep" aria-hidden="true">
+              |
+            </span>
+
+            <button
+              type="button"
+              aria-pressed={isDraftsSelected}
+              aria-label={`Rascunhos (${draftsCount})`}
+              title={`Rascunhos (${draftsCount})`}
+              className={isDraftsSelected ? 'segmented-tab segmented-tab--active' : 'segmented-tab'}
+              onClick={() => handleToggleWorkshopPill('drafts')}
+            >
+              <MaterialIcon name="edit_note" />
+              <span className="gov-tabular">{draftsCount}</span>
+            </button>
+
+            <span className="feed-mode-tabs__sep" aria-hidden="true">
+              |
+            </span>
+          </>
+        )}
+
+        <button
+          type="button"
+          aria-pressed={filtersOpen}
+          aria-label="Filtros e busca"
+          title="Filtros e busca"
+          className={
+            filtersOpen
+              ? 'segmented-tab segmented-tab--active'
+              : 'segmented-tab workspace-filter-tab'
+          }
+          onClick={() => {
+            setWorkshopDrawerOpen(false);
+            setFiltersOpen((prev) => !prev);
+          }}
+        >
+          <MaterialIcon name="filter_list" />
+          {hasActiveFilters && !filtersOpen && (
+            <span className="workspace-filter-dot" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+    );
+  };
+
+  const renderStatusDock = (config: {
+    readonly searchOpen: boolean;
+    readonly searchQuery: string;
+    readonly placeholder: string;
+    readonly statusFilter: StatusFilter;
+    readonly counts: Readonly<Record<Exclude<StatusFilter, 'all'>, number>>;
+    readonly sortBy: string;
+    readonly sortDefault: string;
+    readonly sortOptions: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+    readonly onToggleSearch: () => void;
+    readonly onSearchChange: (value: string) => void;
+    readonly onCloseSearch: () => void;
+    readonly onStatusChange: (updater: (prev: StatusFilter) => StatusFilter) => void;
+    readonly onSortChange: (value: string) => void;
+  }) => (
+    <>
+      {config.searchOpen && (
+        <div className="feed-search-bar">
+          <div className="feed-search feed-search--prominent">
+            <MaterialIcon name="search" />
+            <input
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              className="feed-search__input"
+              value={config.searchQuery}
+              onChange={(e) => config.onSearchChange(e.target.value)}
+              placeholder={config.placeholder}
+              aria-label={config.placeholder}
+            />
+            <button
+              type="button"
+              className="icon-btn icon-btn--xs"
+              onClick={() => {
+                if (config.searchQuery) {
+                  config.onSearchChange('');
+                } else {
+                  config.onCloseSearch();
+                }
+              }}
+              aria-label={config.searchQuery ? 'Limpar busca' : 'Fechar busca'}
+              title={config.searchQuery ? 'Limpar busca' : 'Fechar busca'}
+            >
+              <MaterialIcon name="close" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div
+        className="feed-icon-grid feed-icon-grid--6"
+        role="group"
+        aria-label="Filtros e ordenação"
+        onTouchStart={handleDockTouchStart}
+        onTouchEnd={(e) => handleDockTouchEnd(e, config.onStatusChange)}
+      >
+        <button
+          type="button"
+          className={
+            config.searchOpen || config.searchQuery.trim().length > 0
+              ? 'feed-icon-tile feed-icon-tile--active'
+              : 'feed-icon-tile'
+          }
+          aria-pressed={config.searchOpen}
+          aria-label="Buscar por texto"
+          title="Buscar por texto"
+          onClick={config.onToggleSearch}
+        >
+          {config.searchQuery.trim().length > 0 && (
+            <span className="feed-icon-tile__dot" aria-hidden="true" />
+          )}
+          <MaterialIcon
+            name="search"
+            filled={config.searchOpen || config.searchQuery.trim().length > 0}
+          />
+        </button>
+
+        {STATUS_FILTER_OPTIONS.map((opt) => {
+          const active = config.statusFilter === opt.id;
+          const count = config.counts[opt.id];
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              className={active ? 'feed-icon-tile feed-icon-tile--active' : 'feed-icon-tile'}
+              aria-pressed={active}
+              aria-label={`${opt.label} (${count})`}
+              title={`${opt.label} (${count})`}
+              onClick={() => config.onStatusChange((prev) => (prev === opt.id ? 'all' : opt.id))}
+            >
+              <span className="feed-icon-tile__count gov-tabular">{count}</span>
+              <MaterialIcon name={opt.icon} filled={active} />
+            </button>
+          );
+        })}
+
+        <SelectMenu
+          variant="tile"
+          icon="sort"
+          ariaLabel="Ordenar"
+          align="right"
+          direction="up"
+          value={config.sortBy}
+          active={config.sortBy !== config.sortDefault}
+          onChange={config.onSortChange}
+          options={config.sortOptions}
+        />
+      </div>
+    </>
+  );
+
   return (
     <div className="channel-workspace">
       {/* Barra superior do assunto/categoria ativa */}
@@ -603,10 +1054,22 @@ export function WorkspaceColumns({
           </button>
 
           <div className="channel-heading">
-            <div className="channel-title-wrap">
-              <MaterialIcon name="category" />
-              <span className="channel-title">{categoryTitle}</span>
-            </div>
+            {selectedSubject ? (
+              <button
+                type="button"
+                className="channel-back-btn"
+                onClick={onBackToCategory}
+                title={`Voltar para assuntos de ${categoryTitle}`}
+              >
+                <MaterialIcon name="arrow_back" />
+                <span className="channel-title">{categoryTitle}</span>
+              </button>
+            ) : (
+              <div className="channel-title-wrap">
+                <MaterialIcon name="category" />
+                <span className="channel-title">{categoryTitle}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -615,7 +1078,11 @@ export function WorkspaceColumns({
             <>
               <button
                 type="button"
-                className={isChatOpen ? 'btn btn--tonal btn--sm' : 'btn btn--outlined btn--sm'}
+                className={
+                  isChatOpen
+                    ? 'btn btn--tonal btn--sm channel-topbar__chat-btn'
+                    : 'btn btn--outlined btn--sm channel-topbar__chat-btn'
+                }
                 aria-pressed={isChatOpen}
                 onClick={handleToggleChat}
                 title="Abrir ou fechar chat do assunto"
@@ -625,7 +1092,7 @@ export function WorkspaceColumns({
               </button>
               <button
                 type="button"
-                className="btn btn--primary btn--sm"
+                className="btn btn--primary btn--sm channel-topbar__desktop-action"
                 onClick={openNewProposalDrawer}
                 disabled={busy}
               >
@@ -652,7 +1119,7 @@ export function WorkspaceColumns({
               </button>
               <button
                 type="button"
-                className="btn btn--primary btn--sm"
+                className="btn btn--primary btn--sm channel-topbar__desktop-action"
                 onClick={showNewSubjectForm ? onCloseNewSubjectForm : onOpenNewSubjectForm}
                 disabled={busy}
               >
@@ -885,7 +1352,7 @@ export function WorkspaceColumns({
               )}
 
               {!selectedSubject ? (
-                displayedSubjects.length === 0 && hiddenSubjects.length === 0 ? (
+                baseSubjects.length === 0 && hiddenSubjects.length === 0 ? (
                   <div className="empty-state">
                     <MaterialIcon name="forum" />
                     <h2 className="md-title-medium">Nenhum assunto em {categoryTitle}</h2>
@@ -905,13 +1372,45 @@ export function WorkspaceColumns({
                       </button>
                     )}
                   </div>
+                ) : displayedSubjects.length === 0 ? (
+                  <div className="empty-box">
+                    <p className="md-body-medium">Nenhum assunto corresponde aos filtros ativos.</p>
+                    <button
+                      type="button"
+                      className="btn btn--outlined btn--sm"
+                      onClick={() => {
+                        setSubjectStatusFilter('all');
+                        setSubjectSearchQuery('');
+                        setSubjectSearchOpen(false);
+                      }}
+                    >
+                      Limpar filtros
+                    </button>
+                  </div>
                 ) : (
                   <div className="stack">
                     <div className="entity-list" role="list">
                       {displayedSubjects.map((subj) => {
                         const isHidden = hiddenDocIds.has(subj.docIdHex);
+                        const stats = subjectStatsMap.get(subj.scope);
+                        const hasProps = (stats?.proposalCount ?? 0) > 0;
+                        const isPickedOrConsensus =
+                          Boolean(stats?.hasMyPick) || Boolean(stats?.heat.quorumReached);
+                        const isPendingPick = !subj.isExpired && hasProps && !stats?.hasMyPick;
+                        const rowClass = [
+                          'subject-list-row',
+                          subj.isExpired
+                            ? 'subject-list-row--expired'
+                            : isPickedOrConsensus
+                              ? 'subject-list-row--picked'
+                              : isPendingPick
+                                ? 'subject-list-row--pending'
+                                : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ');
                         return (
-                          <div key={subj.docIdHex} className="subject-list-row" role="listitem">
+                          <div key={subj.docIdHex} className={rowClass} role="listitem">
                             <button
                               type="button"
                               className="subject-list-row__main subject-list-row__btn"
@@ -924,14 +1423,29 @@ export function WorkspaceColumns({
                             </button>
 
                             <div className="subject-list-row__meta gov-tabular">
-                              <span>
-                                {subj.quorumPct === null
-                                  ? 'Assunto aberto'
-                                  : `Quórum ${subj.quorumPct}%`}{' '}
-                                · {subj.proposalCount} proposta(s)
-                                {subj.deadlineUnixSeconds !== null
-                                  ? ` · ${subj.isExpired ? 'Encerrado' : 'Prazo'} ${formatDeadlineShort(subj.deadlineUnixSeconds)}`
-                                  : ''}
+                              <span className="subject-list-row__counts">
+                                <span
+                                  className={
+                                    stats?.heat.quorumReached
+                                      ? 'feed-quorum-num feed-quorum-num--consensus'
+                                      : 'feed-quorum-num'
+                                  }
+                                >
+                                  {subj.quorumPct === null
+                                    ? 'Aberto'
+                                    : `${stats?.leadingPickCount ?? 0}/${subj.requiredVotes}`}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span className="subject-list-row__prop-count">
+                                  <MaterialIcon name="ballot" />
+                                  {subj.proposalCount}
+                                </span>
+                                {subj.deadlineUnixSeconds !== null && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{formatDeadlineShort(subj.deadlineUnixSeconds)}</span>
+                                  </>
+                                )}
                               </span>
                               {isHidden && (
                                 <button
@@ -972,80 +1486,39 @@ export function WorkspaceColumns({
                 <div className="stack">
                   <header className="subject-stage-header">
                     <h1 className="subject-stage-header__title">{selectedSubject.title}</h1>
-                    {selectedSubject.body && (
+                    <div className="subject-stage-header__meta-row">
+                      <p className="subject-stage-header__meta gov-tabular">
+                        {selectedSubject.quorumPct === null
+                          ? 'Assunto aberto'
+                          : `Quórum ${selectedSubject.quorumPct}% (mín. ${selectedSubject.requiredVotes})`}
+                        {selectedSubject.deadlineUnixSeconds !== null && (
+                          <>
+                            {' · '}
+                            {selectedSubject.isExpired ? 'Encerrado' : 'Prazo'}{' '}
+                            {formatDeadlineShort(selectedSubject.deadlineUnixSeconds)}
+                          </>
+                        )}
+                      </p>
+                      {selectedSubject.body && (
+                        <button
+                          type="button"
+                          className="subject-details-toggle"
+                          aria-expanded={subjectDetailsExpanded}
+                          onClick={() => setSubjectDetailsExpanded((prev) => !prev)}
+                        >
+                          <span>{subjectDetailsExpanded ? 'Ocultar detalhes' : 'Detalhes'}</span>
+                          <MaterialIcon
+                            name={subjectDetailsExpanded ? 'expand_less' : 'expand_more'}
+                          />
+                        </button>
+                      )}
+                    </div>
+                    {selectedSubject.body && subjectDetailsExpanded && (
                       <p className="subject-stage-header__body">{selectedSubject.body}</p>
                     )}
-                    <p className="subject-stage-header__meta gov-tabular">
-                      {selectedSubject.quorumPct === null
-                        ? 'Assunto aberto (sem quórum)'
-                        : `Quórum ${selectedSubject.quorumPct}% (mín. ${selectedSubject.requiredVotes})`}
-                      {selectedSubject.deadlineUnixSeconds !== null && (
-                        <>
-                          {' · '}
-                          {selectedSubject.isExpired ? 'Encerrado' : 'Prazo'}{' '}
-                          {formatDeadlineShort(selectedSubject.deadlineUnixSeconds)}
-                        </>
-                      )}
-                    </p>
                   </header>
 
-                  <div
-                    className="segmented-tabs"
-                    role="tablist"
-                    aria-label="Modo do assunto"
-                    style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={subjectTab === 'proposals'}
-                      className={
-                        subjectTab === 'proposals'
-                          ? 'segmented-tab segmented-tab--active'
-                          : 'segmented-tab'
-                      }
-                      onClick={() => setSubjectTab('proposals')}
-                    >
-                      <MaterialIcon name="description" />
-                      <span className="gov-tabular">Propostas ({subjectProposals.length})</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={subjectTab === 'chat'}
-                      className={
-                        subjectTab === 'chat'
-                          ? 'segmented-tab segmented-tab--active'
-                          : 'segmented-tab'
-                      }
-                      onClick={() => setSubjectTab('chat')}
-                    >
-                      <MaterialIcon name="chat" />
-                      <span className="gov-tabular">Chat ({workshop?.messages.length ?? 0})</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={subjectTab === 'drafts'}
-                      className={
-                        subjectTab === 'drafts'
-                          ? 'segmented-tab segmented-tab--active'
-                          : 'segmented-tab'
-                      }
-                      onClick={() => setSubjectTab('drafts')}
-                    >
-                      <MaterialIcon name="edit_note" />
-                      <span className="gov-tabular">
-                        Rascunhos ({workshop?.activeDrafts.length ?? 0})
-                      </span>
-                    </button>
-                  </div>
-
-                  {subjectTab === 'chat' ? (
-                    renderWorkshopPanel('chat-only')
-                  ) : subjectTab === 'drafts' ? (
-                    renderWorkshopPanel('drafts-only')
-                  ) : subjectProposals.length === 0 ? (
+                  {subjectProposals.length === 0 ? (
                     <div className="empty-state">
                       <MaterialIcon name="description" />
                       <h2 className="md-title-medium">
@@ -1059,7 +1532,10 @@ export function WorkspaceColumns({
                         <button
                           type="button"
                           className="btn btn--tonal"
-                          onClick={() => setSubjectTab('chat')}
+                          onClick={() => {
+                            setWorkshopDrawerTab('chat');
+                            setWorkshopDrawerOpen(true);
+                          }}
                         >
                           <MaterialIcon name="chat" />
                           <span>Abrir Chat</span>
@@ -1073,6 +1549,24 @@ export function WorkspaceColumns({
                           <span>Criar primeira proposta</span>
                         </button>
                       </div>
+                    </div>
+                  ) : visibleProposals.length === 0 &&
+                    !(showSuperseded && supersededProposals.length > 0) ? (
+                    <div className="empty-box">
+                      <p className="md-body-medium">
+                        Nenhuma proposta corresponde aos filtros selecionados.
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn--outlined btn--sm"
+                        onClick={() => {
+                          setProposalStatusFilter('all');
+                          setProposalSearchQuery('');
+                          setProposalSearchOpen(false);
+                        }}
+                      >
+                        Limpar filtros
+                      </button>
                     </div>
                   ) : (
                     <>
@@ -1161,9 +1655,90 @@ export function WorkspaceColumns({
               )}
             </div>
           </div>
+
+          {filtersOpen && (
+            <section
+              className="feed-dock-bottom workspace-dock-bottom"
+              aria-label="Controles e filtros de assuntos"
+            >
+              {!selectedSubject ? (
+                <div className="feed-container feed-toolbar">
+                  {renderStatusDock({
+                    searchOpen: subjectSearchOpen,
+                    searchQuery: subjectSearchQuery,
+                    placeholder: `Buscar assuntos em ${categoryTitle}...`,
+                    statusFilter: subjectStatusFilter,
+                    counts: subjectStatusCounts,
+                    sortBy: subjectSortBy,
+                    sortDefault: 'quorum',
+                    sortOptions: [
+                      { value: 'quorum', label: 'Mais perto do quórum' },
+                      { value: 'recent', label: 'Atividade recente' },
+                    ],
+                    onToggleSearch: () => setSubjectSearchOpen((prev) => !prev),
+                    onSearchChange: setSubjectSearchQuery,
+                    onCloseSearch: () => setSubjectSearchOpen(false),
+                    onStatusChange: setSubjectStatusFilter,
+                    onSortChange: (val) => setSubjectSortBy(val as SubjectSortBy),
+                  })}
+                </div>
+              ) : (
+                <div className="feed-container feed-toolbar">
+                  {renderStatusDock({
+                    searchOpen: proposalSearchOpen,
+                    searchQuery: proposalSearchQuery,
+                    placeholder: 'Buscar propostas por título ou autor...',
+                    statusFilter: proposalStatusFilter,
+                    counts: proposalStatusCounts,
+                    sortBy: proposalSortBy,
+                    sortDefault: 'picks',
+                    sortOptions: [
+                      { value: 'picks', label: 'Mais apoiadas' },
+                      { value: 'quorum', label: 'Mais perto do quórum' },
+                      { value: 'recent', label: 'Mais recentes' },
+                    ],
+                    onToggleSearch: () => setProposalSearchOpen((prev) => !prev),
+                    onSearchChange: setProposalSearchQuery,
+                    onCloseSearch: () => setProposalSearchOpen(false),
+                    onStatusChange: setProposalStatusFilter,
+                    onSortChange: (val) => setProposalSortBy(val as ProposalSortBy),
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {renderLeftControlsPill()}
+
+          <button
+            type="button"
+            className={
+              (selectedSubject ? drawerMode === 'new-proposal' : showNewSubjectForm)
+                ? 'workspace-add-pill workspace-add-pill--active'
+                : 'workspace-add-pill'
+            }
+            disabled={busy}
+            aria-label={selectedSubject ? 'Nova proposta' : 'Novo assunto'}
+            title={selectedSubject ? 'Nova proposta' : 'Novo assunto'}
+            onClick={
+              selectedSubject
+                ? openNewProposalDrawer
+                : showNewSubjectForm
+                  ? onCloseNewSubjectForm
+                  : onOpenNewSubjectForm
+            }
+          >
+            <MaterialIcon
+              name={
+                (selectedSubject ? drawerMode === 'new-proposal' : showNewSubjectForm)
+                  ? 'close'
+                  : 'add'
+              }
+            />
+          </button>
         </div>
 
-        {selectedSubject && desktopChatOpen && subjectTab !== 'chat' && (
+        {selectedSubject && desktopChatOpen && (
           <aside className="workspace-chat-dock" aria-label="Chat do assunto">
             <header
               className="composer-card__header"
@@ -1192,6 +1767,41 @@ export function WorkspaceColumns({
           </aside>
         )}
       </div>
+
+      {/* Bottom sheet de Chat & Rascunhos (sobe a partir do menu inferior com as pílulas sobre ele) */}
+      {workshopDrawerOpen && selectedSubject && (
+        <div
+          className="workshop-drawer-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setWorkshopDrawerOpen(false);
+            }
+          }}
+        >
+          <aside
+            className="workshop-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={workshopDrawerTab === 'chat' ? 'Chat do assunto' : 'Rascunhos do assunto'}
+          >
+            <header className="workshop-drawer__header">
+              <span className="workshop-drawer__handle" aria-hidden="true" />
+              <button
+                type="button"
+                className="icon-btn icon-btn--xs"
+                onClick={() => setWorkshopDrawerOpen(false)}
+                aria-label="Fechar painel"
+                title="Fechar"
+              >
+                <MaterialIcon name="close" />
+              </button>
+            </header>
+            <div className="workshop-drawer__body">
+              {renderWorkshopPanel(workshopDrawerTab === 'chat' ? 'chat-only' : 'drafts-only')}
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* Drawer amplo (Detalhes, Composer modular, Síntese ou Comparação lado a lado) */}
       {isOverlayOpen && (
