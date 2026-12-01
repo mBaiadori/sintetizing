@@ -10,10 +10,30 @@
     "test": "pnpm --filter @sintetizing/wire test",
     "dev:relay": "pnpm --filter @sintetizing/network start",
     "dev:media": "pnpm --filter @sintetizing/media-worker build && pnpm --filter @sintetizing/media-worker dev",
-    "dev:web": "pnpm --filter @sintetizing/web dev"
+    "dev:web": "pnpm --filter @sintetizing/web dev",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml}": [
+      "prettier --write"
+    ]
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.6",
-    "typescript": "^5.7.3"
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.1",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.74.0"
   }
 }
