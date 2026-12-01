@@ -28,7 +28,7 @@ Define o que a comunidade é e quais parâmetros estão valendo (versão `v1 -> 
 
 | Subtipo | `docType` | Para que serve | Principais campos (Tags TLV) |
 | :--- | :--- | :--- | :--- |
-| **Config / Versão da Comunidade** | `0` (`CONFIG` com `CONFIG_KIND=1`) | Criar comunidade (`v1`) ou propor alteração de regras (`v2+`) | `SCOPE` (ID da comunidade), `PARENT_HASH` (versão anterior, se `v2+`), `TITLE` (nome), `BODY` (estatuto/descrição), `QUORUM_PCT` (quórum %), `INACTIVITY_DAYS`, `INVITE_POLICY`, `PARENT_COMMUNITY_HASH` (p/ subcomunidades), `INVT_ENABLED (37)`, `INVT_QUORUM_PCT (38)`, `EPOCH_DAYS (45)` *(planejado)*, `EPOCH_AUTHOR_QUOTA (46)` *(planejado)*, `EPOCH_GRACE_DAYS (47)` *(planejado)*, `RECOMMENDED_RELAY (51)` *(planejado, apenas descoberta)*, `TIMESTAMP` |
+| **Config / Versão da Comunidade** | `0` (`CONFIG` com `CONFIG_KIND=1`) | Criar comunidade (`v1`) ou propor alteração de regras (`v2+`) | `SCOPE` (ID da comunidade), `PARENT_HASH` (versão anterior, se `v2+`), `TITLE` (nome), `BODY` (estatuto/descrição), `QUORUM_PCT` (quórum %), `INACTIVITY_DAYS`, `INVITE_POLICY`, `PARENT_COMMUNITY_HASH` (p/ subcomunidades), `INVT_ENABLED (37)`, `INVT_QUORUM_PCT (38)`, `MEDIA_SERVER_URL (44)` *(planejado)*, `EPOCH_DAYS (45)` *(planejado)*, `EPOCH_AUTHOR_QUOTA (46)` *(planejado)*, `EPOCH_GRACE_DAYS (47)` *(planejado)*, `RECOMMENDED_RELAY (51)` *(planejado, apenas descoberta)*, `TIMESTAMP` |
 | **Revogação / Congelamento de Chave** | `0` (`CONFIG` com `CONFIG_KIND=5` *(planejado)*) | Botão de pânico unilateral pela própria chave ou bloqueio por quórum de chave vazada ([11_EPOCHS_AND_CURATION.md](./11_EPOCHS_AND_CURATION.md)) | `SCOPE` (ID da comunidade), `REVOKED_KEY_PUB (50)` *(32B)*, `BODY` (motivo/contexto opcional), `TIMESTAMP` |
 
 ---
@@ -51,9 +51,11 @@ Conteúdo colaborativo produzido dentro da comunidade por membros ativos.
 
 | Subtipo | `docType` | Para que serve | Principais campos (Tags TLV) |
 | :--- | :--- | :--- | :--- |
-| **Abertura/Regra de Assunto** | `0` (`CONFIG` com `CONFIG_KIND=2`) | Abrir um novo assunto e definir seu prazo/quórum | `SCOPE` (`communityId/subjectId`), `TITLE`, `BODY`, `CURRENCY`, `DEADLINE`, `QUORUM_PCT`, `TIMESTAMP` *(novo)* |
-| **Proposta / Síntese** | `1` (`PROPOSAL`) | Publicar proposta ou síntese revisada (`PARENT_HASH`) | `SCOPE` (`communityId/subjectId`), `PARENT_HASH` (opcional, se revisão), `TITLE`, `BODY`, `LAW_ARTICLE` (opcional), `AUTHOR_NAME`, `TIMESTAMP` *(novo)* |
-| **Execução / Fechamento** | `4` (`EXECUTION`) | Registrar resultado aprovado ou execução concluída | `SCOPE` (`communityId/subjectId`), `PARENT_HASH` (32B hash da proposta vencedora), `BODY`, `TIMESTAMP` *(novo)* |
+| **Abertura/Regra de Assunto** | `0` (`CONFIG` com `CONFIG_KIND=2`) | Abrir um novo assunto e definir seu prazo/quórum | `SCOPE` (`communityId/subjectId`), `TITLE`, `BODY`, `CATEGORY_HASH (23)`, `DELIBERATION_MODE (24)`, `CURRENCY`, `DEADLINE`, `QUORUM_PCT`, `TIMESTAMP` |
+| **Categoria / Categoria de Modelo** | `0` (`CONFIG` com `CONFIG_KIND=3` ou `4`) | Criar categoria temática de assuntos (`3`) ou de modelos (`4`) | `SCOPE`, `TITLE`, `BODY`, `TIMESTAMP` |
+| **Proposta / Síntese** | `1` (`PROPOSAL`) | Publicar proposta ou síntese revisada (`PARENT_HASH`) | `SCOPE` (`communityId/subjectId`), `PARENT_HASH` (opcional, se revisão), `TITLE`, `BODY`, `LAW_ARTICLE` (opcional), campos estruturados (`25..29`), `FIELD_MEDIA (43)` *(planejado)*, `AUTHOR_NAME`, `TIMESTAMP` |
+| **Modelo de Proposta (`PROPOSAL_TEMPLATE`)** | `10` | Publicar modelo reutilizável de proposta dentro de uma categoria (ranqueado por `PICK`) | `SCOPE` (`communityId/tpl/...`), `CATEGORY_HASH (23)`, `PARENT_HASH` (opcional), `TITLE`, `BODY`, campos estruturados (`25..29`), `AUTHOR_NAME`, `TIMESTAMP` |
+| **Execução / Fechamento** | `4` (`EXECUTION`) | Registrar resultado aprovado ou execução concluída | `SCOPE` (`communityId/subjectId`), `PARENT_HASH` (32B hash da proposta vencedora), `BODY`, `FIELD_MEDIA (43)` *(planejado)*, `TIMESTAMP` |
 
 ---
 
