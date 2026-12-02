@@ -3,6 +3,9 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    allowedHosts: ['.ngrok-free.app'],
+  },
   optimizeDeps: {
     exclude: [
       '@sintetizing/wire',

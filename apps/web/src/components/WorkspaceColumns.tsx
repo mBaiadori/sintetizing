@@ -866,21 +866,14 @@ export function WorkspaceColumns({
           }}
         >
           <div className="proposal-list-row__head">
-            <span className="proposal-list-row__title">{prop.title}</span>
+            <span className="proposal-list-row__title">
+              {prop.title}{' '}
+              <span className="proposal-list-row__inline-meta gov-tabular">
+                {new Date(prop.timestampMs).toLocaleDateString('pt-BR')} · {authorLabel}
+              </span>
+            </span>
             {isCompareBase && <span className="chip chip--stze">1ª · Base</span>}
             {isDropTarget && <span className="chip chip--memb">Solte para comparar</span>}
-            {prop.parentHashHex && (
-              <span className="feed-row__muted" title="Derivação de outra proposta">
-                <MaterialIcon name="fork_right" />
-              </span>
-            )}
-          </div>
-
-          <div className="proposal-list-row__sub">
-            <span className="proposal-list-row__meta gov-tabular">
-              {authorLabel} · {formatDateMs(prop.timestampMs)}
-              {prop.quorumPct !== null ? ` · ${prop.pickCount}/${prop.requiredVotes}` : ' · Aberto'}
-            </span>
           </div>
         </button>
 
@@ -1027,6 +1020,60 @@ export function WorkspaceColumns({
             <span className="workspace-filter-dot" aria-hidden="true" />
           )}
         </button>
+
+        {selectedSubject && supersededProposals.length > 0 && (
+          <>
+            <span className="feed-mode-tabs__sep" aria-hidden="true">
+              |
+            </span>
+
+            <button
+              type="button"
+              aria-pressed={showSuperseded}
+              aria-label={
+                showSuperseded
+                  ? 'Recolher versões sem pick'
+                  : `Versões sem pick (${supersededProposals.length})`
+              }
+              title={
+                showSuperseded
+                  ? 'Recolher versões sem pick'
+                  : `Versões sem pick (${supersededProposals.length})`
+              }
+              className={showSuperseded ? 'segmented-tab segmented-tab--active' : 'segmented-tab'}
+              onClick={() => setShowSuperseded((prev) => !prev)}
+            >
+              <MaterialIcon name="pick_off" />
+              <span className="gov-tabular">{supersededProposals.length}</span>
+            </button>
+          </>
+        )}
+
+        {selectedSubject && subjectProposals.length >= 2 && (
+          <>
+            <span className="feed-mode-tabs__sep" aria-hidden="true">
+              |
+            </span>
+
+            <button
+              type="button"
+              aria-pressed={compareSelectActive}
+              aria-label="Comparar propostas"
+              title="Comparar propostas"
+              className={
+                compareSelectActive ? 'segmented-tab segmented-tab--active' : 'segmented-tab'
+              }
+              onClick={() => {
+                setWorkshopDrawerOpen(false);
+                setFiltersOpen(false);
+                setCompareSelectActive((prev) => !prev);
+                setCompareBaseId(null);
+              }}
+            >
+              <MaterialIcon name="compare_arrows" />
+            </button>
+          </>
+        )}
       </div>
     );
   };
@@ -1589,56 +1636,39 @@ export function WorkspaceColumns({
               ) : (
                 <div className="stack">
                   <header className="subject-stage-header">
-                    <h1 className="subject-stage-header__title">{selectedSubject.title}</h1>
-                    <div className="subject-stage-header__meta-row">
-                      <p className="subject-stage-header__meta gov-tabular">
-                        {selectedSubject.quorumPct === null
-                          ? 'Assunto aberto'
-                          : `Quórum ${selectedSubject.quorumPct}% (mín. ${selectedSubject.requiredVotes})`}
-                        {selectedSubject.deadlineUnixSeconds !== null && (
-                          <>
-                            {' · '}
-                            {selectedSubject.isExpired ? 'Encerrado' : 'Prazo'}{' '}
-                            {formatDeadlineShort(selectedSubject.deadlineUnixSeconds)}
-                          </>
-                        )}
-                      </p>
-                      <div className="btn-row" style={{ gap: 6 }}>
-                        {subjectProposals.length >= 2 && (
-                          <button
-                            type="button"
-                            className={
-                              compareSelectActive
-                                ? 'subject-details-toggle subject-details-toggle--active'
-                                : 'subject-details-toggle'
-                            }
-                            aria-pressed={compareSelectActive}
-                            onClick={() => {
-                              setCompareSelectActive((prev) => !prev);
-                              setCompareBaseId(null);
-                            }}
-                          >
-                            <MaterialIcon name="compare_arrows" />
-                            <span>{compareSelectActive ? 'Cancelar' : 'Comparar'}</span>
-                          </button>
-                        )}
-                        {selectedSubject.body && (
-                          <button
-                            type="button"
-                            className="subject-details-toggle"
-                            aria-expanded={subjectDetailsExpanded}
-                            onClick={() => setSubjectDetailsExpanded((prev) => !prev)}
-                          >
-                            <span>{subjectDetailsExpanded ? 'Ocultar detalhes' : 'Detalhes'}</span>
-                            <MaterialIcon
-                              name={subjectDetailsExpanded ? 'expand_less' : 'expand_more'}
-                            />
-                          </button>
-                        )}
+                    <h1 className="subject-stage-header__title">
+                      {selectedSubject.title}{' '}
+                      <button
+                        type="button"
+                        className={
+                          subjectDetailsExpanded
+                            ? 'subject-details-toggle subject-details-toggle--inline subject-details-toggle--active'
+                            : 'subject-details-toggle subject-details-toggle--inline'
+                        }
+                        aria-expanded={subjectDetailsExpanded}
+                        aria-label={subjectDetailsExpanded ? 'Ocultar detalhes' : 'Detalhes'}
+                        onClick={() => setSubjectDetailsExpanded((prev) => !prev)}
+                      >
+                        <span>•••</span>
+                      </button>
+                    </h1>
+                    {selectedSubject.deadlineUnixSeconds !== null && (
+                      <div className="subject-stage-header__meta-row">
+                        <p className="subject-stage-header__meta gov-tabular">
+                          {selectedSubject.isExpired ? 'Encerrado' : 'Prazo'}{' '}
+                          {formatDeadlineShort(selectedSubject.deadlineUnixSeconds)}
+                        </p>
                       </div>
-                    </div>
-                    {selectedSubject.body && subjectDetailsExpanded && (
-                      <p className="subject-stage-header__body">{selectedSubject.body}</p>
+                    )}
+                    {subjectDetailsExpanded && (
+                      <div className="subject-stage-header__body stack" style={{ gap: 6 }}>
+                        <p className="subject-stage-header__meta gov-tabular">
+                          {selectedSubject.quorumPct === null
+                            ? 'Assunto aberto'
+                            : `Quórum ${selectedSubject.quorumPct}% (mín. ${selectedSubject.requiredVotes})`}
+                        </p>
+                        {selectedSubject.body && <p>{selectedSubject.body}</p>}
+                      </div>
                     )}
                   </header>
 
@@ -1761,39 +1791,22 @@ export function WorkspaceColumns({
                         })()}
                       </div>
 
-                      {(supersededProposals.length > 0 || hiddenProposals.length > 0) && (
+                      {hiddenProposals.length > 0 && (
                         <div className="btn-row" style={{ flexWrap: 'wrap' }}>
-                          {supersededProposals.length > 0 && (
-                            <button
-                              type="button"
-                              className="btn btn--outlined btn--sm"
-                              onClick={() => setShowSuperseded((prev) => !prev)}
-                            >
-                              <MaterialIcon name="history" />
-                              <span>
-                                {showSuperseded
-                                  ? 'Recolher versões sem pick'
-                                  : `Versões sem pick (${supersededProposals.length})`}
-                              </span>
-                            </button>
-                          )}
-
-                          {hiddenProposals.length > 0 && (
-                            <button
-                              type="button"
-                              className="btn btn--outlined btn--sm"
-                              onClick={() => setShowHiddenProposals((prev) => !prev)}
-                            >
-                              <MaterialIcon
-                                name={showHiddenProposals ? 'visibility_off' : 'visibility'}
-                              />
-                              <span>
-                                {showHiddenProposals
-                                  ? 'Esconder ocultas'
-                                  : `Ocultas localmente (${hiddenProposals.length})`}
-                              </span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className="btn btn--outlined btn--sm"
+                            onClick={() => setShowHiddenProposals((prev) => !prev)}
+                          >
+                            <MaterialIcon
+                              name={showHiddenProposals ? 'visibility_off' : 'visibility'}
+                            />
+                            <span>
+                              {showHiddenProposals
+                                ? 'Esconder ocultas'
+                                : `Ocultas localmente (${hiddenProposals.length})`}
+                            </span>
+                          </button>
                         </div>
                       )}
 
