@@ -18,6 +18,7 @@ import { MaterialIcon } from './components/MaterialIcon.js';
 import { MobileBottomNav } from './components/MobileBottomNav.js';
 import { AppViewMode, NavigationRail } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
+import { SubjectsView } from './components/SubjectsView.js';
 import { WorkspaceColumns } from './components/WorkspaceColumns.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
 import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
@@ -206,23 +207,25 @@ export function App() {
   }, [closeNewCategoryModal, showNewCategoryForm]);
 
   const activeView: AppViewMode =
-    route.kind === 'graph'
-      ? 'graph'
-      : route.kind === 'workspace'
-        ? 'workspace'
-        : route.kind === 'templates'
-          ? 'templates'
-          : route.kind === 'files'
-            ? 'files'
-            : route.kind === 'investments'
-              ? 'investments'
-              : route.kind === 'community-settings' || route.kind === 'add-community'
-                ? 'communities'
-                : route.kind === 'profile'
-                  ? 'profile'
-                  : route.kind === 'storage'
-                    ? 'storage'
-                    : 'feed';
+    route.kind === 'subjects'
+      ? 'subjects'
+      : route.kind === 'graph'
+        ? 'graph'
+        : route.kind === 'workspace'
+          ? 'workspace'
+          : route.kind === 'templates'
+            ? 'templates'
+            : route.kind === 'files'
+              ? 'files'
+              : route.kind === 'investments'
+                ? 'investments'
+                : route.kind === 'community-settings' || route.kind === 'add-community'
+                  ? 'communities'
+                  : route.kind === 'profile'
+                    ? 'profile'
+                    : route.kind === 'storage'
+                      ? 'storage'
+                      : 'feed';
 
   const communitiesTab: CommunitiesTab =
     route.kind === 'add-community'
@@ -859,6 +862,7 @@ export function App() {
             )}
 
             {(activeView === 'feed' ||
+              activeView === 'subjects' ||
               activeView === 'graph' ||
               activeView === 'workspace' ||
               activeView === 'templates' ||
@@ -910,6 +914,21 @@ export function App() {
                   </div>
                 </div>
               )}
+
+            {activeView === 'subjects' && explorer.selectedCommunity && !routeCommunityMissing && (
+              <SubjectsView
+                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+                projection={projection}
+                hiddenDocIds={explorer.hiddenDocIds}
+                sidebarCollapsed={sidebarCollapsed}
+                busy={explorer.busy}
+                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                onOpenSubject={handleSelectSubjectFromTree}
+                onOpenProposal={handleOpenProposalFromFeed}
+                onRequestNewSubject={handleRequestNewSubject}
+                onRequestNewCategory={() => setShowNewCategoryForm(true)}
+              />
+            )}
 
             {activeView === 'feed' && explorer.selectedCommunity && !routeCommunityMissing && (
               <CommunityFeedView
@@ -1121,22 +1140,6 @@ export function App() {
                   }
                 }}
                 onSelectSubject={handleSelectSubjectFromStage}
-                onBackToCategory={() => {
-                  if (isCompactViewport()) {
-                    setSidebarCollapsed(false);
-                    return;
-                  }
-                  if (explorer.selectedCommunityId) {
-                    navigate({
-                      kind: 'workspace',
-                      communityId: explorer.selectedCommunityId,
-                      categoryId: selectedCategoryId,
-                      subjectScope: null,
-                      proposalId: null,
-                      newSubject: false,
-                    });
-                  }
-                }}
                 onSelectProposal={(docIdHex) => {
                   if (explorer.selectedCommunityId) {
                     navigate({
@@ -1170,12 +1173,12 @@ export function App() {
           <MobileBottomNav
             activeView={activeView}
             hasCommunity={explorer.selectedCommunity !== null}
+            hasSelectedSubject={selectedSubject !== null}
             selectedCommunityId={explorer.selectedCommunityId}
             pendingSupportCount={pendingSupportCount}
             invtEnabled={invtEnabled}
             pendingInvestmentCount={pendingInvestmentCount}
             onNavigate={navigateAndClose}
-            onOpenDrawer={() => setSidebarCollapsed(false)}
           />
         </div>
 

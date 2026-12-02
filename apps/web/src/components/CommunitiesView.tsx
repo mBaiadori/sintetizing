@@ -217,16 +217,6 @@ export function CommunitiesView({
             <p className="md-body-medium">
               Crie um espaço coletivo novo ou participe usando um convite assinado.
             </p>
-            {selectedCommunity && (
-              <button
-                type="button"
-                className="btn btn--sm btn--outlined"
-                onClick={() => onChangeTab('overview')}
-              >
-                <MaterialIcon name="arrow_back" />
-                <span>Voltar</span>
-              </button>
-            )}
           </div>
 
           <div className="segmented-tabs" role="tablist">

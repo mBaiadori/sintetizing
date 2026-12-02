@@ -6,6 +6,7 @@ export type CommunitySettingsTab = 'overview' | 'members' | 'relays';
 export type AppRoute =
   | { readonly kind: 'root' }
   | { readonly kind: 'feed'; readonly communityId: string }
+  | { readonly kind: 'subjects'; readonly communityId: string }
   | {
       readonly kind: 'graph';
       readonly communityId: string;
@@ -63,6 +64,8 @@ export function buildRouteHref(route: AppRoute): string {
       return '/storage';
     case 'feed':
       return `/c/${encodeURIComponent(route.communityId)}/feed`;
+    case 'subjects':
+      return `/c/${encodeURIComponent(route.communityId)}/subjects`;
     case 'investments':
       return `/c/${encodeURIComponent(route.communityId)}/investments`;
     case 'files':
@@ -168,6 +171,10 @@ export function parseRoute(pathname: string, search: string): AppRoute {
 
     if (section === 'feed') {
       return { kind: 'feed', communityId };
+    }
+
+    if (section === 'subjects') {
+      return { kind: 'subjects', communityId };
     }
 
     if (section === 'investments') {

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
+import { SelectMenu, type SelectMenuOption } from './SelectMenu.js';
 
 export interface FloatingPillProps {
   readonly ariaLabel: string;
@@ -15,9 +16,7 @@ export function FloatingPill({
   className,
   children,
 }: FloatingPillProps) {
-  const classes = className
-    ? `segmented-tabs feed-mode-tabs floating-pill ${className}`
-    : 'segmented-tabs feed-mode-tabs floating-pill';
+  const classes = className ? `floating-pill ${className}` : 'floating-pill';
 
   return (
     <div className={classes} role={role} aria-label={ariaLabel}>
@@ -56,11 +55,7 @@ export function FloatingPillButton({
   ariaPressed,
   onClick,
 }: FloatingPillButtonProps) {
-  const classes = active
-    ? 'segmented-tab segmented-tab--active floating-pill__btn'
-    : showDot
-      ? 'segmented-tab workspace-filter-tab floating-pill__btn'
-      : 'segmented-tab floating-pill__btn';
+  const classes = active ? 'floating-pill__btn floating-pill__btn--active' : 'floating-pill__btn';
 
   return (
     <button
@@ -75,8 +70,47 @@ export function FloatingPillButton({
       onClick={onClick}
     >
       <MaterialIcon name={icon} filled={filled} />
-      {badgeCount !== undefined && <span className="gov-tabular">{badgeCount}</span>}
-      {showDot && !active && <span className="workspace-filter-dot" aria-hidden="true" />}
+      {badgeCount !== undefined && (
+        <span className="floating-pill__badge gov-tabular">{badgeCount}</span>
+      )}
+      {showDot && !active && <span className="floating-pill__dot" aria-hidden="true" />}
     </button>
+  );
+}
+
+export interface FloatingPillSelectProps {
+  readonly value: string;
+  readonly options: readonly SelectMenuOption[];
+  readonly onChange: (value: string) => void;
+  readonly icon: 'category' | 'sort' | 'filter_list';
+  readonly ariaLabel: string;
+  readonly active?: boolean;
+  readonly align?: 'left' | 'right' | 'center';
+  readonly direction?: 'down' | 'up';
+}
+
+/** Standard uniformly-sized dropdown selector inside a FloatingPill. */
+export function FloatingPillSelect({
+  value,
+  options,
+  onChange,
+  icon,
+  ariaLabel,
+  active = false,
+  align = 'center',
+  direction = 'up',
+}: FloatingPillSelectProps) {
+  return (
+    <SelectMenu
+      variant="floating"
+      icon={icon}
+      ariaLabel={ariaLabel}
+      value={value}
+      active={active}
+      align={align}
+      direction={direction}
+      onChange={onChange}
+      options={options}
+    />
   );
 }

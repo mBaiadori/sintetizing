@@ -12,9 +12,9 @@ export interface SelectMenuProps {
   readonly onChange: (value: string) => void;
   readonly icon?: 'category' | 'sort' | 'filter_list';
   readonly ariaLabel: string;
-  readonly variant?: 'pill' | 'tile';
+  readonly variant?: 'pill' | 'tile' | 'floating';
   readonly active?: boolean;
-  readonly align?: 'left' | 'right';
+  readonly align?: 'left' | 'right' | 'center';
   readonly direction?: 'down' | 'up';
 }
 
@@ -63,24 +63,34 @@ export function SelectMenu({
 
   const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
 
+  const isIconOnly = variant === 'tile' || variant === 'floating';
+
   const triggerClass =
-    variant === 'tile'
-      ? [
-          'feed-icon-tile',
-          active ? 'feed-icon-tile--active' : '',
-          open ? 'feed-icon-tile--open' : '',
-        ]
-          .filter(Boolean)
-          .join(' ')
-      : open
-        ? 'select-menu__trigger select-menu__trigger--open'
-        : 'select-menu__trigger';
+    variant === 'floating'
+      ? open
+        ? 'floating-pill__btn floating-pill__btn--active'
+        : 'floating-pill__btn'
+      : variant === 'tile'
+        ? [
+            'feed-icon-tile',
+            active ? 'feed-icon-tile--active' : '',
+            open ? 'feed-icon-tile--open' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : open
+          ? 'select-menu__trigger select-menu__trigger--open'
+          : 'select-menu__trigger';
+
+  const containerClass =
+    variant === 'floating'
+      ? 'select-menu select-menu--floating'
+      : variant === 'tile'
+        ? 'select-menu select-menu--tile'
+        : 'select-menu';
 
   return (
-    <div
-      ref={containerRef}
-      className={variant === 'tile' ? 'select-menu select-menu--tile' : 'select-menu'}
-    >
+    <div ref={containerRef} className={containerClass}>
       <button
         ref={buttonRef}
         type="button"
@@ -92,10 +102,12 @@ export function SelectMenu({
         title={selectedOption?.label ?? ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
       >
-        {variant === 'tile' ? (
+        {isIconOnly ? (
           <>
-            {active && <span className="feed-icon-tile__dot" aria-hidden="true" />}
-            {icon && <MaterialIcon name={icon} filled={active} />}
+            {variant === 'floating'
+              ? active && !open && <span className="floating-pill__dot" aria-hidden="true" />
+              : active && <span className="feed-icon-tile__dot" aria-hidden="true" />}
+            {icon && <MaterialIcon name={icon} filled={active || open} />}
           </>
         ) : (
           <>
@@ -111,7 +123,11 @@ export function SelectMenu({
           id={listId}
           className={[
             'select-menu__popover',
-            align === 'right' ? 'select-menu__popover--right' : '',
+            align === 'right'
+              ? 'select-menu__popover--right'
+              : align === 'center'
+                ? 'select-menu__popover--center'
+                : '',
             direction === 'up' ? 'select-menu__popover--up' : '',
           ]
             .filter(Boolean)

@@ -11,12 +11,12 @@ import {
   MIN_SIDEBAR_WIDTH,
 } from '../utils/sidebar-preferences.js';
 import { AppLink } from './AppLink.js';
-import { FloatingPill, FloatingPillButton } from './FloatingPill.js';
+import { FloatingPill, FloatingPillButton, FloatingPillSelect } from './FloatingPill.js';
 import { MaterialIcon } from './MaterialIcon.js';
-import { SelectMenu } from './SelectMenu.js';
 
 export type AppViewMode =
   | 'feed'
+  | 'subjects'
   | 'graph'
   | 'workspace'
   | 'templates'
@@ -1139,10 +1139,10 @@ export function NavigationRail({
                 onClick={() => setMobileSearchOpen((prev) => !prev)}
               />
 
-              <SelectMenu
-                variant="tile"
+              <FloatingPillSelect
                 icon="category"
                 ariaLabel="Filtrar por categoria"
+                active={isCategoryFiltered}
                 value={categoryFilter}
                 onChange={(nextFilter) => {
                   setCategoryFilter(nextFilter);

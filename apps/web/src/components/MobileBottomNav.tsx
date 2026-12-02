@@ -8,11 +8,11 @@ export interface MobileBottomNavProps {
   readonly activeView: AppViewMode;
   readonly hasCommunity: boolean;
   readonly selectedCommunityId: string | null;
+  readonly hasSelectedSubject?: boolean;
   readonly pendingSupportCount: number;
   readonly invtEnabled: boolean;
   readonly pendingInvestmentCount: number;
   readonly onNavigate: (route: AppRoute) => void;
-  readonly onOpenDrawer: () => void;
 }
 
 const EXPLORE_VIEWS: ReadonlySet<AppViewMode> = new Set<AppViewMode>([
@@ -26,12 +26,12 @@ const EXPLORE_VIEWS: ReadonlySet<AppViewMode> = new Set<AppViewMode>([
 export function MobileBottomNav({
   activeView,
   hasCommunity,
+  hasSelectedSubject = false,
   selectedCommunityId,
   pendingSupportCount,
   invtEnabled,
   pendingInvestmentCount,
   onNavigate,
-  onOpenDrawer,
 }: MobileBottomNavProps) {
   const [exploreOpen, setExploreOpen] = useState(false);
 
@@ -57,6 +57,10 @@ export function MobileBottomNav({
       ? { kind: 'feed', communityId: selectedCommunityId }
       : { kind: 'add-community' };
 
+  const subjectsRoute: AppRoute =
+    hasCommunity && selectedCommunityId
+      ? { kind: 'subjects', communityId: selectedCommunityId }
+      : { kind: 'add-community' };
   const filesRoute: AppRoute =
     hasCommunity && selectedCommunityId
       ? { kind: 'files', communityId: selectedCommunityId }
@@ -67,7 +71,8 @@ export function MobileBottomNav({
       : { kind: 'add-community' };
 
   const isHomeActive = activeView === 'feed';
-  const isWorkspaceActive = activeView === 'workspace';
+  const isWorkspaceActive =
+    activeView === 'subjects' || (activeView === 'workspace' && hasSelectedSubject);
   const isFilesActive = activeView === 'files';
   const isGovernanceActive = activeView === 'communities';
   const isExploreActive = EXPLORE_VIEWS.has(activeView);
@@ -249,8 +254,9 @@ export function MobileBottomNav({
           <MaterialIcon name="folder_open" filled={isFilesActive} />
         </AppLink>
 
-        <button
-          type="button"
+        <AppLink
+          to={subjectsRoute}
+          onNavigate={handleSheetNavigate}
           className={
             isWorkspaceActive
               ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
@@ -258,14 +264,10 @@ export function MobileBottomNav({
           }
           aria-label="Assuntos"
           title="Assuntos"
-          onClick={() => {
-            setExploreOpen(false);
-            onOpenDrawer();
-          }}
           aria-current={isWorkspaceActive ? 'page' : undefined}
         >
           <MaterialIcon name="forum" filled={isWorkspaceActive} />
-        </button>
+        </AppLink>
 
         <AppLink
           to={governanceRoute}

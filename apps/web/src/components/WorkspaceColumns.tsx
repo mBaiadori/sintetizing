@@ -86,7 +86,6 @@ export interface WorkspaceColumnsProps {
   readonly onOpenNewSubjectForm: () => void;
   readonly onCloseNewSubjectForm: () => void;
   readonly onSelectSubject: (scope: string) => void;
-  readonly onBackToCategory: () => void;
   readonly onSelectProposal: (docIdHex: string | null) => void;
   readonly onClearPendingTemplateLaunch?: (() => void) | undefined;
   readonly onCreateSubject: (input: CreateSubjectInput) => Promise<string | null>;
@@ -164,7 +163,6 @@ export function WorkspaceColumns({
   onOpenNewSubjectForm,
   onCloseNewSubjectForm,
   onSelectSubject,
-  onBackToCategory,
   onSelectProposal,
   onClearPendingTemplateLaunch,
   onCreateSubject,
@@ -961,10 +959,7 @@ export function WorkspaceColumns({
     const isAddActive = selectedSubject ? drawerMode === 'new-proposal' : showNewSubjectForm;
 
     return (
-      <FloatingPill
-        className="workspace-workshop-pill"
-        ariaLabel={selectedSubject ? 'Chat, rascunhos e filtros' : 'Filtros'}
-      >
+      <FloatingPill ariaLabel={selectedSubject ? 'Chat, rascunhos e filtros' : 'Filtros'}>
         {selectedSubject && (
           <>
             <FloatingPillButton
@@ -1173,22 +1168,10 @@ export function WorkspaceColumns({
           </button>
 
           <div className="channel-heading">
-            {selectedSubject ? (
-              <button
-                type="button"
-                className="channel-back-btn"
-                onClick={onBackToCategory}
-                title={`Voltar para assuntos de ${categoryTitle}`}
-              >
-                <MaterialIcon name="arrow_back" />
-                <span className="channel-title">{categoryTitle}</span>
-              </button>
-            ) : (
-              <div className="channel-title-wrap">
-                <MaterialIcon name="category" />
-                <span className="channel-title">{categoryTitle}</span>
-              </div>
-            )}
+            <div className="channel-title-wrap">
+              <MaterialIcon name="category" />
+              <span className="channel-title">{categoryTitle}</span>
+            </div>
           </div>
         </div>
 
@@ -1932,15 +1915,7 @@ export function WorkspaceColumns({
               <>
                 <header className="detail-drawer__header">
                   <div className="detail-drawer__context">
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={closeAllOverlay}
-                      title="Voltar"
-                      aria-label="Voltar"
-                    >
-                      <MaterialIcon name="arrow_back" />
-                    </button>
+                    <MaterialIcon name="edit_note" />
                     <span className="detail-drawer__subject">
                       Nova proposta em {selectedSubject.title}
                     </span>
@@ -2025,15 +2000,6 @@ export function WorkspaceColumns({
                 <>
                   <header className="detail-drawer__header">
                     <div className="detail-drawer__context">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={closeAllOverlay}
-                        title="Voltar"
-                        aria-label="Voltar para lista de propostas"
-                      >
-                        <MaterialIcon name="arrow_back" />
-                      </button>
                       <span className="detail-drawer__subject">{selectedSubject.title}</span>
                     </div>
 
@@ -2105,6 +2071,16 @@ export function WorkspaceColumns({
                       )}
 
                       <OverflowMenu items={proposalOverflowItems} label="Ações da proposta" />
+
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={closeAllOverlay}
+                        title="Fechar (Esc)"
+                        aria-label="Fechar detalhes da proposta"
+                      >
+                        <MaterialIcon name="close" />
+                      </button>
                     </div>
                   </header>
 

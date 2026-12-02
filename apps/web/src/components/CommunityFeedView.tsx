@@ -35,28 +35,24 @@ export interface CommunityFeedViewProps {
   readonly onOpenCommunitySettings: () => void;
 }
 
-type FeedMode = 'subjects' | 'proposals';
 type SortBy = 'quorum' | 'activity' | 'recent' | 'picks';
 
 const ALL_CATEGORIES_FILTER = '__all__';
 const FEED_FILTER_STORAGE_PREFIX = 'sintetize:feed-filters:v1:';
 
 interface PersistedFeedFilters {
-  readonly feedMode: FeedMode;
   readonly statusFilter: StatusFilter;
   readonly categoryFilter: string;
   readonly sortBy: SortBy;
   readonly searchQuery: string;
 }
 
-const VALID_FEED_MODES = new Set<FeedMode>(['subjects', 'proposals']);
 const VALID_STATUS_FILTERS = new Set<StatusFilter>(STATUS_FILTER_ORDER);
 const VALID_SORT_BY = new Set<SortBy>(['quorum', 'activity', 'recent', 'picks']);
 
 function loadFeedFilters(communityId: string): PersistedFeedFilters {
   const defaults: PersistedFeedFilters = {
-    feedMode: 'subjects',
-    statusFilter: 'all',
+    statusFilter: 'needs-my-pick',
     categoryFilter: ALL_CATEGORIES_FILTER,
     sortBy: 'quorum',
     searchQuery: '',
@@ -74,10 +70,6 @@ function loadFeedFilters(communityId: string): PersistedFeedFilters {
       return defaults;
     }
     const rec = parsed as Record<string, unknown>;
-    const feedMode =
-      typeof rec.feedMode === 'string' && VALID_FEED_MODES.has(rec.feedMode as FeedMode)
-        ? (rec.feedMode as FeedMode)
-        : defaults.feedMode;
     const statusFilter =
       typeof rec.statusFilter === 'string' &&
       VALID_STATUS_FILTERS.has(rec.statusFilter as StatusFilter)
@@ -93,7 +85,7 @@ function loadFeedFilters(communityId: string): PersistedFeedFilters {
         : defaults.sortBy;
     const searchQuery =
       typeof rec.searchQuery === 'string' ? rec.searchQuery : defaults.searchQuery;
-    return { feedMode, statusFilter, categoryFilter, sortBy, searchQuery };
+    return { statusFilter, categoryFilter, sortBy, searchQuery };
   } catch {
     return defaults;
   }
@@ -176,8 +168,8 @@ export function CommunityFeedView({
   onOpenSubject,
   onOpenProposal,
   onRequestNewSubject,
-  onPickProposal: _onPickProposal,
-  onShareProposal: _onShareProposal,
+  onPickProposal,
+  onShareProposal,
   onSupportConfigVersion: _onSupportConfigVersion,
   onOpenCommunitySettings,
 }: CommunityFeedViewProps) {
@@ -187,9 +179,8 @@ export function CommunityFeedView({
     [communityId],
   );
 
-  const [feedMode, setFeedMode] = useState<FeedMode>(() => initialFilters?.feedMode ?? 'subjects');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(
-    () => initialFilters?.statusFilter ?? 'all',
+    () => initialFilters?.statusFilter ?? 'needs-my-pick',
   );
   const [categoryFilter, setCategoryFilter] = useState<string>(
     () => initialFilters?.categoryFilter ?? ALL_CATEGORIES_FILTER,
@@ -201,6 +192,7 @@ export function CommunityFeedView({
     Boolean(initialFilters?.searchQuery && initialFilters.searchQuery.trim().length > 0),
   );
   const [hydratedCommunityId, setHydratedCommunityId] = useState<string | null>(communityId);
+  const [expandedSubjects, setExpandedSubjects] = useState<ReadonlySet<string>>(() => new Set());
   const swipeStartRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
 
   const handleFilterTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -232,7 +224,6 @@ export function CommunityFeedView({
       return;
     }
     const restored = loadFeedFilters(communityId);
-    setFeedMode(restored.feedMode);
     setStatusFilter(restored.statusFilter);
     setCategoryFilter(restored.categoryFilter);
     setSortBy(restored.sortBy);
@@ -245,21 +236,12 @@ export function CommunityFeedView({
       return;
     }
     saveFeedFilters(communityId, {
-      feedMode,
       statusFilter,
       categoryFilter,
       sortBy,
       searchQuery,
     });
-  }, [
-    communityId,
-    hydratedCommunityId,
-    feedMode,
-    statusFilter,
-    categoryFilter,
-    sortBy,
-    searchQuery,
-  ]);
+  }, [communityId, hydratedCommunityId, statusFilter, categoryFilter, sortBy, searchQuery]);
 
   useEffect(() => {
     if (
@@ -272,7 +254,11 @@ export function CommunityFeedView({
     }
   }, [categoryFilter, projection]);
 
-  const { subjectItems, proposalItems, pendingConfigs } = useMemo(() => {
+  const {
+    subjectItems,
+    proposalItems: _proposalItems,
+    pendingConfigs,
+  } = useMemo(() => {
     if (!projection) {
       return {
         subjectItems: [] as SubjectFeedItem[],
@@ -414,31 +400,19 @@ export function CommunityFeedView({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const statusCounts = useMemo(() => {
-    if (feedMode === 'subjects') {
-      return {
-        all: subjectItems.length,
-        needsMyPick: subjectItems.filter(
-          (i) => i.proposals.length > 0 && i.myPickedProposal === null,
-        ).length,
-        nearQuorum: subjectItems.filter(
-          (i) => !i.heat.quorumReached && i.heat.quorumProgressPct >= 50,
-        ).length,
-        reached: subjectItems.filter((i) => i.heat.quorumReached).length,
-        myPicks: subjectItems.filter((i) => i.myPickedProposal !== null).length,
-      };
-    }
-
-    return {
-      all: proposalItems.length,
-      needsMyPick: proposalItems.filter((i) => !i.isMyPick).length,
-      nearQuorum: proposalItems.filter(
+  const statusCounts = useMemo(
+    () => ({
+      all: subjectItems.length,
+      needsMyPick: subjectItems.filter((i) => i.proposals.length > 0 && i.myPickedProposal === null)
+        .length,
+      nearQuorum: subjectItems.filter(
         (i) => !i.heat.quorumReached && i.heat.quorumProgressPct >= 50,
       ).length,
-      reached: proposalItems.filter((i) => i.heat.quorumReached).length,
-      myPicks: proposalItems.filter((i) => i.isMyPick).length,
-    };
-  }, [feedMode, subjectItems, proposalItems]);
+      reached: subjectItems.filter((i) => i.heat.quorumReached).length,
+      myPicks: subjectItems.filter((i) => i.myPickedProposal !== null).length,
+    }),
+    [subjectItems],
+  );
 
   const visibleSubjects = useMemo(() => {
     const filtered = subjectItems.filter((item) => {
@@ -460,8 +434,7 @@ export function CommunityFeedView({
           item.subject.title,
           item.subject.body,
           item.categoryTitle,
-          item.leadingProposal?.title ?? '',
-          item.leadingProposal?.body ?? '',
+          ...item.proposals.flatMap((p) => [p.title, p.body, shortHex(p.authorPubHex)]),
         ]
           .join(' ')
           .toLowerCase();
@@ -487,54 +460,14 @@ export function CommunityFeedView({
     );
   }, [subjectItems, statusFilter, categoryFilter, normalizedQuery, sortBy]);
 
-  const visibleProposals = useMemo(() => {
-    const filtered = proposalItems.filter((item) => {
-      if (!matchesStatusFilter(statusFilter, item.heat, item.isMyPick, true)) {
-        return false;
-      }
-      if (categoryFilter !== ALL_CATEGORIES_FILTER && item.categoryId !== categoryFilter) {
-        return false;
-      }
-      if (normalizedQuery) {
-        const haystack = [
-          item.proposal.title,
-          item.proposal.body,
-          item.authorLabel,
-          item.categoryTitle,
-          item.subject?.title ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(normalizedQuery)) {
-          return false;
-        }
-      }
-      return true;
-    });
-
-    return [...filtered].sort((a, b) =>
-      compareBySort(
-        sortBy,
-        a.heat,
-        b.heat,
-        a.proposal.pickCount,
-        b.proposal.pickCount,
-        a.proposal.timestampMs,
-        b.proposal.timestampMs,
-        a.lastActivityMs,
-        b.lastActivityMs,
-      ),
-    );
-  }, [proposalItems, statusFilter, categoryFilter, normalizedQuery, sortBy]);
-
   const hasActiveFilters =
-    statusFilter !== 'all' ||
+    statusFilter !== 'needs-my-pick' ||
     categoryFilter !== ALL_CATEGORIES_FILTER ||
     sortBy !== 'quorum' ||
     normalizedQuery.length > 0;
 
   const clearFilters = () => {
-    setStatusFilter('all');
+    setStatusFilter('needs-my-pick');
     setCategoryFilter(ALL_CATEGORIES_FILTER);
     setSortBy('quorum');
     setSearchQuery('');
@@ -543,9 +476,35 @@ export function CommunityFeedView({
   const targetNewSubjectCategory =
     categoryFilter !== ALL_CATEGORIES_FILTER ? categoryFilter : GENERAL_CATEGORY_ID;
 
-  const totalItemsInMode = feedMode === 'subjects' ? subjectItems.length : proposalItems.length;
-  const visibleItemsCount =
-    feedMode === 'subjects' ? visibleSubjects.length : visibleProposals.length;
+  const totalItemsInMode = subjectItems.length;
+  const visibleItemsCount = visibleSubjects.length;
+
+  const expandableScopes = useMemo(
+    () => visibleSubjects.filter((i) => i.proposals.length > 0).map((i) => i.subject.scope),
+    [visibleSubjects],
+  );
+  const allExpanded =
+    expandableScopes.length > 0 && expandableScopes.every((s) => expandedSubjects.has(s));
+
+  const toggleSubjectExpanded = (scope: string) => {
+    setExpandedSubjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(scope)) {
+        next.delete(scope);
+      } else {
+        next.add(scope);
+      }
+      return next;
+    });
+  };
+
+  const toggleExpandAll = () => {
+    if (allExpanded) {
+      setExpandedSubjects(new Set());
+    } else {
+      setExpandedSubjects(new Set(expandableScopes));
+    }
+  };
 
   return (
     <div className="subview-frame">
@@ -605,11 +564,7 @@ export function CommunityFeedView({
           ) : totalItemsInMode === 0 ? (
             <div className="empty-state">
               <MaterialIcon name="forum" />
-              <h2 className="md-title-medium">
-                {feedMode === 'subjects'
-                  ? 'Nenhum assunto nesta comunidade ainda'
-                  : 'Nenhuma proposta publicada ainda'}
-              </h2>
+              <h2 className="md-title-medium">Nenhum assunto nesta comunidade ainda</h2>
               <p className="md-body-medium">
                 Abra o primeiro assunto para iniciar as deliberações e colher picks da comunidade.
               </p>
@@ -639,222 +594,201 @@ export function CommunityFeedView({
             </div>
           ) : (
             <div className="feed-table">
-              {feedMode === 'subjects'
-                ? visibleSubjects.map((item) => {
-                    const { subject, leadingProposal, myPickedProposal, heat } = item;
-                    const needsMyPick = item.proposals.length > 0 && myPickedProposal === null;
-                    const proposalCountLabel =
-                      item.proposals.length === 0
-                        ? 'Nenhuma proposta ainda'
-                        : item.proposals.length === 1
-                          ? '1 proposta'
-                          : `${item.proposals.length} propostas`;
+              {visibleSubjects.map((item) => {
+                const { subject, leadingProposal, myPickedProposal, heat } = item;
+                const needsMyPick = item.proposals.length > 0 && myPickedProposal === null;
+                const proposalCountLabel =
+                  item.proposals.length === 0
+                    ? 'Nenhuma proposta ainda'
+                    : item.proposals.length === 1
+                      ? '1 proposta'
+                      : `${item.proposals.length} propostas`;
 
-                    const rowClass = [
-                      'feed-row',
-                      subject.isExpired
-                        ? 'feed-row--expired'
-                        : heat.quorumReached || myPickedProposal !== null
-                          ? 'feed-row--consensus'
+                const rowClass = [
+                  'feed-row',
+                  subject.isExpired
+                    ? 'feed-row--expired'
+                    : heat.quorumReached || myPickedProposal !== null
+                      ? 'feed-row--consensus'
+                      : needsMyPick
+                        ? 'feed-row--pending'
+                        : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+
+                const isExpanded =
+                  item.proposals.length > 0 &&
+                  (expandedSubjects.has(subject.scope) ||
+                    (normalizedQuery.length > 0 &&
+                      item.proposals.some((p) =>
+                        [p.title, p.body, shortHex(p.authorPubHex)]
+                          .join(' ')
+                          .toLowerCase()
+                          .includes(normalizedQuery),
+                      )));
+
+                return (
+                  <div key={subject.docIdHex} className="feed-subject-group">
+                    <article
+                      className={rowClass}
+                      title={
+                        subject.isExpired
+                          ? 'Prazo encerrado'
                           : needsMyPick
-                            ? 'feed-row--pending'
-                            : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ');
+                            ? 'Aguardando seu pick'
+                            : undefined
+                      }
+                      onClick={() => onOpenSubject(item.categoryId, subject.scope)}
+                    >
+                      <div className="feed-row__main">
+                        <div className="feed-row__title-line">
+                          <button
+                            type="button"
+                            className="feed-row__title"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenSubject(item.categoryId, subject.scope);
+                            }}
+                          >
+                            <span>{subject.title}</span>
+                          </button>
 
-                    return (
-                      <article
-                        key={subject.docIdHex}
-                        className={rowClass}
-                        title={
-                          subject.isExpired
-                            ? 'Prazo encerrado'
-                            : needsMyPick
-                              ? 'Aguardando seu pick'
-                              : undefined
-                        }
-                        onClick={() => onOpenSubject(item.categoryId, subject.scope)}
-                      >
-                        <div className="feed-row__main">
-                          <div className="feed-row__title-line">
-                            <button
-                              type="button"
-                              className="feed-row__title"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenSubject(item.categoryId, subject.scope);
-                              }}
-                            >
-                              <span>{subject.title}</span>
-                            </button>
-
-                            {heat.quorumReached && (
-                              <span className="feed-status feed-status--consensus">Consenso</span>
-                            )}
-                          </div>
-
-                          <div className="feed-row__subline">
-                            <button
-                              type="button"
-                              className="feed-row__cat"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setCategoryFilter(item.categoryId);
-                              }}
-                              title={`Filtrar por ${item.categoryTitle}`}
-                            >
-                              {item.categoryTitle}
-                            </button>
-                            <span className="feed-row__muted gov-tabular">
-                              · {proposalCountLabel}
-                            </span>
-                            {myPickedProposal && (
-                              <span className="feed-row__my-pick">· Você picku</span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="feed-row__quorum">
-                          {subject.quorumPct === null ? (
-                            <span className="feed-quorum-num gov-tabular">
-                              {leadingProposal?.pickCount ?? 0} pick(s)
-                            </span>
-                          ) : (
-                            <span
-                              className={
-                                heat.quorumReached
-                                  ? 'feed-quorum-num feed-quorum-num--consensus gov-tabular'
-                                  : 'feed-quorum-num gov-tabular'
-                              }
-                            >
-                              {leadingProposal?.pickCount ?? 0}/{item.requiredVotes}
-                            </span>
+                          {heat.quorumReached && (
+                            <span className="feed-status feed-status--consensus">Consenso</span>
                           )}
                         </div>
-                      </article>
-                    );
-                  })
-                : visibleProposals.map((item) => {
-                    const { proposal, subject, heat, isFork } = item;
-                    const isExpired = proposal.status === 'EXPIRED';
-                    const isPickedOrApproved =
-                      item.isMyPick || proposal.status === 'APPROVED' || heat.quorumReached;
-                    const needsMyPick = !item.isMyPick && proposal.isVotingOpen;
-                    const rowClass = [
-                      'feed-row',
-                      isExpired
-                        ? 'feed-row--expired'
-                        : isPickedOrApproved
-                          ? 'feed-row--consensus'
-                          : needsMyPick
-                            ? 'feed-row--pending'
-                            : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ');
 
-                    return (
-                      <article
-                        key={proposal.docIdHex}
-                        className={rowClass}
-                        title={
-                          isExpired
-                            ? 'Prazo encerrado'
-                            : item.isMyPick
-                              ? 'Você picku esta proposta'
-                              : needsMyPick
-                                ? 'Aguardando seu pick'
-                                : undefined
-                        }
-                        onClick={() =>
-                          onOpenProposal(item.categoryId, proposal.scope, proposal.docIdHex)
-                        }
-                      >
-                        <div className="feed-row__main">
-                          <div className="feed-row__title-line">
+                        <div className="feed-row__subline">
+                          <button
+                            type="button"
+                            className="feed-row__cat"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCategoryFilter(item.categoryId);
+                            }}
+                            title={`Filtrar por ${item.categoryTitle}`}
+                          >
+                            {item.categoryTitle}
+                          </button>
+                          <span className="feed-row__muted gov-tabular">
+                            · {proposalCountLabel}
+                          </span>
+                          {item.proposals.length > 0 && (
                             <button
                               type="button"
-                              className="feed-row__title"
+                              className="icon-btn icon-btn--xs"
+                              aria-expanded={isExpanded}
+                              aria-label={isExpanded ? 'Recolher propostas' : 'Expandir propostas'}
+                              title={isExpanded ? 'Recolher propostas' : 'Expandir propostas'}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onOpenProposal(item.categoryId, proposal.scope, proposal.docIdHex);
+                                toggleSubjectExpanded(subject.scope);
                               }}
                             >
-                              <span>{proposal.title}</span>
+                              <MaterialIcon name={isExpanded ? 'expand_more' : 'chevron_right'} />
                             </button>
+                          )}
+                          {myPickedProposal && (
+                            <span className="feed-row__my-pick">· Você picku</span>
+                          )}
+                        </div>
+                      </div>
 
-                            {proposal.status === 'APPROVED' ? (
-                              <span className="feed-status feed-status--consensus">Aprovada</span>
-                            ) : isExpired ? null : heat.quorumReached ? (
-                              <span className="feed-status feed-status--consensus">Consenso</span>
-                            ) : isFork ? (
-                              <span className="feed-row__muted">Fork</span>
-                            ) : null}
-                          </div>
+                      <div className="feed-row__quorum">
+                        {subject.quorumPct === null ? (
+                          <span className="feed-quorum-num gov-tabular">
+                            {leadingProposal?.pickCount ?? 0} pick(s)
+                          </span>
+                        ) : (
+                          <span
+                            className={
+                              heat.quorumReached
+                                ? 'feed-quorum-num feed-quorum-num--consensus gov-tabular'
+                                : 'feed-quorum-num gov-tabular'
+                            }
+                          >
+                            {leadingProposal?.pickCount ?? 0}/{item.requiredVotes}
+                          </span>
+                        )}
+                      </div>
+                    </article>
 
-                          <div className="feed-row__subline">
-                            {subject && (
-                              <>
+                    {isExpanded && (
+                      <div className="feed-subject-proposals">
+                        {item.proposals.map((proposal) => {
+                          const isMyPick = myPickedProposal?.docIdHex === proposal.docIdHex;
+                          const isExpired = proposal.status === 'EXPIRED';
+                          const proposalHeat = computeHeatInfo(
+                            proposal.pickCount,
+                            proposal.quorumPct ?? 0,
+                          );
+                          return (
+                            <article
+                              key={proposal.docIdHex}
+                              className="feed-row feed-row--nested"
+                              onClick={() =>
+                                onOpenProposal(item.categoryId, subject.scope, proposal.docIdHex)
+                              }
+                            >
+                              <div className="feed-row__main">
+                                <div className="feed-row__title-line">
+                                  <span
+                                    className={`feed-dot ${
+                                      isExpired
+                                        ? 'feed-dot--muted'
+                                        : proposalHeat.quorumReached
+                                          ? 'feed-dot--consensus'
+                                          : proposalHeat.quorumProgressPct >= 50
+                                            ? 'feed-dot--warm'
+                                            : 'feed-dot--cool'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="feed-row__title">{proposal.title}</span>
+                                </div>
+                                <p className="feed-row__sub">
+                                  {shortHex(proposal.authorPubHex)}
+                                  {isExpired ? ' · Expirado' : ''}
+                                </p>
+                              </div>
+
+                              <div
+                                className="feed-row__actions"
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <button
                                   type="button"
-                                  className="feed-row__link feed-row__link--muted"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onOpenSubject(item.categoryId, subject.scope);
-                                  }}
+                                  className={isMyPick ? 'feed-pick-btn is-picked' : 'feed-pick-btn'}
+                                  disabled={busy || !proposal.isVotingOpen}
+                                  title={isMyPick ? 'Você deu pick' : 'Dar pick'}
+                                  aria-label={isMyPick ? 'Você deu pick' : 'Dar pick'}
+                                  onClick={() =>
+                                    void onPickProposal(subject.scope, proposal.docIdHex)
+                                  }
                                 >
-                                  em #{subject.title}
+                                  <MaterialIcon name="verified_user" filled={isMyPick} />
+                                  <span>{proposal.pickCount}</span>
                                 </button>
-                                <span
-                                  className="feed-row__muted"
-                                  style={{ flexShrink: 0 }}
-                                  aria-hidden="true"
+                                <button
+                                  type="button"
+                                  className="icon-btn icon-btn--xs"
+                                  disabled={busy}
+                                  title="Compartilhar proposta no chat"
+                                  aria-label="Compartilhar proposta no chat"
+                                  onClick={() => void onShareProposal(proposal)}
                                 >
-                                  ·
-                                </span>
-                              </>
-                            )}
-
-                            <button
-                              type="button"
-                              className="feed-row__link feed-row__link--muted"
-                              style={{ flexShrink: 0 }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setCategoryFilter(item.categoryId);
-                              }}
-                              title={`Filtrar por ${item.categoryTitle}`}
-                            >
-                              {item.categoryTitle}
-                            </button>
-
-                            <span className="feed-row__muted" style={{ flexShrink: 0 }}>
-                              · {item.authorLabel}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="feed-row__quorum">
-                          {proposal.quorumPct === null ? (
-                            <span className="feed-quorum-num gov-tabular">
-                              {proposal.pickCount} pick(s)
-                            </span>
-                          ) : (
-                            <span
-                              className={
-                                heat.quorumReached
-                                  ? 'feed-quorum-num feed-quorum-num--consensus gov-tabular'
-                                  : 'feed-quorum-num gov-tabular'
-                              }
-                            >
-                              {proposal.pickCount}/{item.requiredVotes}
-                            </span>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
+                                  <MaterialIcon name="share" />
+                                </button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -878,11 +812,7 @@ export function CommunityFeedView({
                     className="feed-search__input"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={
-                      feedMode === 'subjects'
-                        ? 'Buscar assuntos por título ou palavra-chave...'
-                        : 'Buscar propostas por título, autor ou assunto...'
-                    }
+                    placeholder="Buscar assuntos ou propostas..."
                     aria-label="Buscar na home"
                   />
                   <button
@@ -991,25 +921,16 @@ export function CommunityFeedView({
         </section>
       )}
 
-      <FloatingPill role="tablist" ariaLabel="Visualização da home">
-        <FloatingPillButton
-          icon="forum"
-          role="tab"
-          ariaSelected={feedMode === 'subjects'}
-          ariaLabel={`Assuntos (${subjectItems.length})`}
-          active={feedMode === 'subjects'}
-          badgeCount={subjectItems.length}
-          onClick={() => setFeedMode('subjects')}
-        />
-        <FloatingPillButton
-          icon="ballot"
-          role="tab"
-          ariaSelected={feedMode === 'proposals'}
-          ariaLabel={`Propostas (${proposalItems.length})`}
-          active={feedMode === 'proposals'}
-          badgeCount={proposalItems.length}
-          onClick={() => setFeedMode('proposals')}
-        />
+      <FloatingPill ariaLabel="Ações da home">
+        {expandableScopes.length > 0 && (
+          <FloatingPillButton
+            icon={allExpanded ? 'unfold_less' : 'unfold_more'}
+            ariaPressed={allExpanded}
+            ariaLabel={allExpanded ? 'Recolher tudo' : 'Expandir tudo'}
+            active={allExpanded}
+            onClick={toggleExpandAll}
+          />
+        )}
         <FloatingPillButton
           icon="filter_list"
           ariaPressed={filtersOpen}
