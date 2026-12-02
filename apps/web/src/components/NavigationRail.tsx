@@ -11,7 +11,9 @@ import {
   MIN_SIDEBAR_WIDTH,
 } from '../utils/sidebar-preferences.js';
 import { AppLink } from './AppLink.js';
+import { FloatingPill, FloatingPillButton } from './FloatingPill.js';
 import { MaterialIcon } from './MaterialIcon.js';
+import { SelectMenu } from './SelectMenu.js';
 
 export type AppViewMode =
   | 'feed'
@@ -49,7 +51,9 @@ export interface NavigationRailProps {
   readonly onWidthChange: (width: number) => void;
   readonly onResync: () => void;
   readonly onNavigate: (route: AppRoute) => void;
+  readonly onSelectCommunity?: (communityId: string) => void;
   readonly onRequestNewCategory: () => void;
+  readonly onRequestNewSubject?: (categoryId: string) => void;
 }
 
 interface IndexedSubject {
@@ -104,8 +108,14 @@ export function NavigationRail({
   onWidthChange,
   onResync,
   onNavigate,
+  onSelectCommunity,
   onRequestNewCategory,
+  onRequestNewSubject,
 }: NavigationRailProps) {
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [activeCategoryId, setActiveCategoryId] = useState<string>(
+    selectedCategoryId || GENERAL_CATEGORY_ID,
+  );
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [isResizing, setIsResizing] = useState(false);
   const dragStartRef = useRef<{
@@ -355,6 +365,9 @@ export function NavigationRail({
 
   const toggleCategoryExpand = (group: CategoryGroup) => {
     const currentlyExpanded = isGroupExpanded(group);
+    if (!currentlyExpanded) {
+      setActiveCategoryId(group.id);
+    }
     if (hasActiveFilter) {
       setSearchExpandedOverrides((prev) => ({
         ...prev,
@@ -440,7 +453,13 @@ export function NavigationRail({
                 <span className="server-item__pill" aria-hidden="true" />
                 <AppLink
                   to={{ kind: 'feed', communityId: comm.communityId }}
-                  onNavigate={onNavigate}
+                  onNavigate={(nextRoute) => {
+                    if (onSelectCommunity && nextRoute.kind === 'feed') {
+                      onSelectCommunity(nextRoute.communityId);
+                    } else {
+                      onNavigate(nextRoute);
+                    }
+                  }}
                   className={isActive ? 'server-icon server-icon--active' : 'server-icon'}
                   title={comm.title}
                   aria-label={`Comunidade ${comm.title}`}
@@ -485,6 +504,13 @@ export function NavigationRail({
               <span className="sidebar-community-title">
                 {selectedCommunityTitle ?? 'Sintetize'}
               </span>
+              {hasCommunity && selectedCommunityId && (
+                <span className="sidebar-active-category">
+                  {activeCategoryId === GENERAL_CATEGORY_ID
+                    ? 'Geral'
+                    : (categories.find((c) => c.docIdHex === activeCategoryId)?.title ?? 'Geral')}
+                </span>
+              )}
             </div>
 
             <div className="sidebar-header__actions">
@@ -1067,6 +1093,91 @@ export function NavigationRail({
             }}
           />
         </aside>
+
+        {!collapsed && hasCommunity && selectedCommunityId && (
+          <>
+            {mobileSearchOpen && (
+              <div className="nav-rail-mobile-search">
+                <div className="feed-search feed-search--prominent">
+                  <MaterialIcon name="search" />
+                  <input
+                    type="text"
+                    inputMode="search"
+                    enterKeyHint="search"
+                    className="feed-search__input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar assuntos..."
+                    aria-label="Buscar assuntos"
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn--xs"
+                    onClick={() => {
+                      if (searchQuery) {
+                        setSearchQuery('');
+                      } else {
+                        setMobileSearchOpen(false);
+                      }
+                    }}
+                    aria-label={searchQuery ? 'Limpar busca' : 'Fechar busca'}
+                    title={searchQuery ? 'Limpar busca' : 'Fechar busca'}
+                  >
+                    <MaterialIcon name="close" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <FloatingPill className="nav-rail-mobile-pill" ariaLabel="Ações de assuntos">
+              <FloatingPillButton
+                icon="search"
+                active={mobileSearchOpen || searchQuery.trim().length > 0}
+                filled={mobileSearchOpen || searchQuery.trim().length > 0}
+                ariaPressed={mobileSearchOpen}
+                ariaLabel="Buscar assuntos"
+                onClick={() => setMobileSearchOpen((prev) => !prev)}
+              />
+
+              <SelectMenu
+                variant="tile"
+                icon="category"
+                ariaLabel="Filtrar por categoria"
+                value={categoryFilter}
+                onChange={(nextFilter) => {
+                  setCategoryFilter(nextFilter);
+                  if (nextFilter !== ALL_CATEGORIES_FILTER) {
+                    setActiveCategoryId(nextFilter);
+                  }
+                }}
+                options={[
+                  { value: ALL_CATEGORIES_FILTER, label: 'Todas as categorias' },
+                  { value: GENERAL_CATEGORY_ID, label: 'Geral' },
+                  ...categories.map((cat) => ({
+                    value: cat.docIdHex,
+                    label: cat.title,
+                  })),
+                ]}
+              />
+
+              <FloatingPillButton
+                icon="add_circle"
+                disabled={busy}
+                ariaLabel="Nova categoria"
+                onClick={onRequestNewCategory}
+              />
+
+              {onRequestNewSubject && (
+                <FloatingPillButton
+                  icon="add"
+                  disabled={busy}
+                  ariaLabel="Novo assunto"
+                  onClick={() => onRequestNewSubject(activeCategoryId)}
+                />
+              )}
+            </FloatingPill>
+          </>
+        )}
       </div>
     </>
   );

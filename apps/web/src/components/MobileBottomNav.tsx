@@ -34,26 +34,23 @@ export function MobileBottomNav({
   onOpenDrawer,
 }: MobileBottomNavProps) {
   const [exploreOpen, setExploreOpen] = useState(false);
-  const [pillOpen, setPillOpen] = useState(false);
 
   useEffect(() => {
     setExploreOpen(false);
-    setPillOpen(false);
   }, [activeView, selectedCommunityId]);
 
   useEffect(() => {
-    if (!exploreOpen && !pillOpen) {
+    if (!exploreOpen) {
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setExploreOpen(false);
-        setPillOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [exploreOpen, pillOpen]);
+  }, [exploreOpen]);
 
   const homeRoute: AppRoute =
     hasCommunity && selectedCommunityId
@@ -74,11 +71,9 @@ export function MobileBottomNav({
   const isFilesActive = activeView === 'files';
   const isGovernanceActive = activeView === 'communities';
   const isExploreActive = EXPLORE_VIEWS.has(activeView);
-  const useFloatingPill = isHomeActive;
 
   const handleSheetNavigate = (route: AppRoute) => {
     setExploreOpen(false);
-    setPillOpen(false);
     onNavigate(route);
   };
 
@@ -213,208 +208,105 @@ export function MobileBottomNav({
         </>
       )}
 
-      {useFloatingPill ? (
-        <div className="mobile-nav-pill-wrap">
-          {pillOpen && (
-            <div
-              className="mobile-nav-pill__backdrop"
-              onClick={() => setPillOpen(false)}
-              aria-hidden="true"
-            />
-          )}
-          <nav
-            className={pillOpen ? 'mobile-nav-pill mobile-nav-pill--open' : 'mobile-nav-pill'}
-            aria-label="Navegação rápida"
-          >
-            <div className="mobile-nav-pill__items" aria-hidden={!pillOpen}>
-              {!isHomeActive && (
-                <AppLink
-                  to={homeRoute}
-                  onNavigate={handleSheetNavigate}
-                  className="mobile-nav-pill__item"
-                  aria-label="Home"
-                  title="Home"
-                  tabIndex={pillOpen ? 0 : -1}
-                >
-                  <MaterialIcon name="dynamic_feed" />
-                </AppLink>
-              )}
-
-              <AppLink
-                to={filesRoute}
-                onNavigate={handleSheetNavigate}
-                className="mobile-nav-pill__item"
-                aria-label="Arquivos"
-                title="Arquivos"
-                tabIndex={pillOpen ? 0 : -1}
+      <nav className="mobile-bottom-nav" aria-label="Navegação móvel">
+        <AppLink
+          to={homeRoute}
+          onNavigate={handleSheetNavigate}
+          className={
+            isHomeActive
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
+              : 'mobile-bottom-nav__item'
+          }
+          aria-label="Home"
+          title="Home"
+          aria-current={isHomeActive ? 'page' : undefined}
+        >
+          <span style={{ position: 'relative', display: 'inline-flex' }}>
+            <MaterialIcon name="dynamic_feed" filled={isHomeActive} />
+            {pendingSupportCount > 0 && (
+              <span
+                className="mobile-bottom-nav__badge gov-tabular"
+                aria-label={`${pendingSupportCount} assunto(s) aguardando pick`}
               >
-                <MaterialIcon name="folder_open" />
-              </AppLink>
+                {pendingSupportCount > 99 ? '99+' : pendingSupportCount}
+              </span>
+            )}
+          </span>
+        </AppLink>
 
-              <button
-                type="button"
-                className={
-                  isWorkspaceActive
-                    ? 'mobile-nav-pill__item mobile-nav-pill__item--active'
-                    : 'mobile-nav-pill__item'
-                }
-                aria-label={isWorkspaceActive ? 'Categorias e assuntos' : 'Assuntos'}
-                title={isWorkspaceActive ? 'Categorias e assuntos' : 'Assuntos'}
-                tabIndex={pillOpen ? 0 : -1}
-                onClick={() => {
-                  setPillOpen(false);
-                  onOpenDrawer();
-                }}
-              >
-                <MaterialIcon name="forum" filled={isWorkspaceActive} />
-              </button>
+        <AppLink
+          to={filesRoute}
+          onNavigate={handleSheetNavigate}
+          className={
+            isFilesActive
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
+              : 'mobile-bottom-nav__item'
+          }
+          aria-label="Arquivos"
+          title="Arquivos"
+          aria-current={isFilesActive ? 'page' : undefined}
+        >
+          <MaterialIcon name="folder_open" filled={isFilesActive} />
+        </AppLink>
 
-              <AppLink
-                to={governanceRoute}
-                onNavigate={handleSheetNavigate}
-                className="mobile-nav-pill__item"
-                aria-label="Governança"
-                title="Governança"
-                tabIndex={pillOpen ? 0 : -1}
-              >
-                <MaterialIcon name="gavel" />
-              </AppLink>
+        <button
+          type="button"
+          className={
+            isWorkspaceActive
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
+              : 'mobile-bottom-nav__item'
+          }
+          aria-label="Assuntos"
+          title="Assuntos"
+          onClick={() => {
+            setExploreOpen(false);
+            onOpenDrawer();
+          }}
+          aria-current={isWorkspaceActive ? 'page' : undefined}
+        >
+          <MaterialIcon name="forum" filled={isWorkspaceActive} />
+        </button>
 
-              <button
-                type="button"
-                className="mobile-nav-pill__item"
-                aria-label="Explorar"
-                title="Explorar"
-                tabIndex={pillOpen ? 0 : -1}
-                onClick={() => {
-                  setPillOpen(false);
-                  setExploreOpen(true);
-                }}
-              >
-                <span className="material-symbols-rounded" aria-hidden="true">
-                  apps
-                </span>
-              </button>
-            </div>
+        <AppLink
+          to={governanceRoute}
+          onNavigate={handleSheetNavigate}
+          className={
+            isGovernanceActive
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
+              : 'mobile-bottom-nav__item'
+          }
+          aria-label="Governança"
+          title="Governança"
+          aria-current={isGovernanceActive ? 'page' : undefined}
+        >
+          <MaterialIcon name="gavel" filled={isGovernanceActive} />
+        </AppLink>
 
-            <button
-              type="button"
-              className="mobile-nav-pill__toggle"
-              aria-expanded={pillOpen}
-              aria-label={pillOpen ? 'Fechar menu' : 'Abrir menu de navegação'}
-              title={pillOpen ? 'Fechar menu' : 'Menu'}
-              onClick={() => setPillOpen((prev) => !prev)}
-            >
-              <MaterialIcon name={pillOpen ? 'close' : 'menu'} />
-              {!pillOpen && pendingSupportCount > 0 && (
-                <span className="mobile-bottom-nav__badge gov-tabular">
-                  {pendingSupportCount > 99 ? '99+' : pendingSupportCount}
-                </span>
-              )}
-            </button>
-          </nav>
-        </div>
-      ) : (
-        <nav className="mobile-bottom-nav" aria-label="Navegação móvel">
-          <AppLink
-            to={homeRoute}
-            onNavigate={handleSheetNavigate}
+        <button
+          type="button"
+          className={
+            isExploreActive || exploreOpen
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
+              : 'mobile-bottom-nav__item'
+          }
+          aria-label="Explorar"
+          title="Explorar"
+          aria-haspopup="dialog"
+          aria-expanded={exploreOpen}
+          onClick={() => setExploreOpen((prev) => !prev)}
+        >
+          <span
             className={
-              isHomeActive
-                ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-                : 'mobile-bottom-nav__item'
+              isExploreActive
+                ? 'material-symbols-rounded material-symbols-rounded--filled'
+                : 'material-symbols-rounded'
             }
-            aria-label="Home"
-            title="Home"
-            aria-current={isHomeActive ? 'page' : undefined}
+            aria-hidden="true"
           >
-            <span style={{ position: 'relative', display: 'inline-flex' }}>
-              <MaterialIcon name="dynamic_feed" filled={isHomeActive} />
-              {pendingSupportCount > 0 && (
-                <span
-                  className="mobile-bottom-nav__badge gov-tabular"
-                  aria-label={`${pendingSupportCount} assunto(s) aguardando pick`}
-                >
-                  {pendingSupportCount > 99 ? '99+' : pendingSupportCount}
-                </span>
-              )}
-            </span>
-          </AppLink>
-
-          <AppLink
-            to={filesRoute}
-            onNavigate={handleSheetNavigate}
-            className={
-              isFilesActive
-                ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-                : 'mobile-bottom-nav__item'
-            }
-            aria-label="Arquivos"
-            title="Arquivos"
-            aria-current={isFilesActive ? 'page' : undefined}
-          >
-            <MaterialIcon name="folder_open" filled={isFilesActive} />
-          </AppLink>
-
-          <button
-            type="button"
-            className={
-              isWorkspaceActive
-                ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-                : 'mobile-bottom-nav__item'
-            }
-            aria-label="Assuntos"
-            title="Assuntos"
-            onClick={() => {
-              setExploreOpen(false);
-              onOpenDrawer();
-            }}
-            aria-current={isWorkspaceActive ? 'page' : undefined}
-          >
-            <MaterialIcon name="forum" filled={isWorkspaceActive} />
-          </button>
-
-          <AppLink
-            to={governanceRoute}
-            onNavigate={handleSheetNavigate}
-            className={
-              isGovernanceActive
-                ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-                : 'mobile-bottom-nav__item'
-            }
-            aria-label="Governança"
-            title="Governança"
-            aria-current={isGovernanceActive ? 'page' : undefined}
-          >
-            <MaterialIcon name="gavel" filled={isGovernanceActive} />
-          </AppLink>
-
-          <button
-            type="button"
-            className={
-              isExploreActive || exploreOpen
-                ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-                : 'mobile-bottom-nav__item'
-            }
-            aria-label="Explorar"
-            title="Explorar"
-            aria-haspopup="dialog"
-            aria-expanded={exploreOpen}
-            onClick={() => setExploreOpen((prev) => !prev)}
-          >
-            <span
-              className={
-                isExploreActive
-                  ? 'material-symbols-rounded material-symbols-rounded--filled'
-                  : 'material-symbols-rounded'
-              }
-              aria-hidden="true"
-            >
-              apps
-            </span>
-          </button>
-        </nav>
-      )}
+            apps
+          </span>
+        </button>
+      </nav>
     </>
   );
 }

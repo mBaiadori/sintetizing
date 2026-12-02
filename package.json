@@ -11,6 +11,7 @@
     "dev:relay": "pnpm --filter @sintetizing/network start",
     "dev:media": "pnpm --filter @sintetizing/media-worker build && pnpm --filter @sintetizing/media-worker dev",
     "dev:web": "pnpm --filter @sintetizing/web dev",
+    "dev:tunnel": "ngrok http --domain=petal-quiver-stable.ngrok-free.dev 5173",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

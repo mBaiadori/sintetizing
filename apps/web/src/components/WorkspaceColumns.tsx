@@ -37,6 +37,7 @@ import {
   shortHex,
 } from '../utils/format.js';
 import type { GraphFocus } from '../utils/sankey-graph.js';
+import { FloatingPill, FloatingPillButton } from './FloatingPill.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
 import { PickButton } from './PickButton.js';
@@ -957,124 +958,91 @@ export function WorkspaceColumns({
     const draftsCount = workshop?.activeDrafts.length ?? 0;
     const isChatSelected = workshopDrawerOpen && workshopDrawerTab === 'chat';
     const isDraftsSelected = workshopDrawerOpen && workshopDrawerTab === 'drafts';
+    const isAddActive = selectedSubject ? drawerMode === 'new-proposal' : showNewSubjectForm;
 
     return (
-      <div
-        className="segmented-tabs feed-mode-tabs workspace-workshop-pill"
-        role="group"
-        aria-label={selectedSubject ? 'Chat, rascunhos e filtros' : 'Filtros'}
+      <FloatingPill
+        className="workspace-workshop-pill"
+        ariaLabel={selectedSubject ? 'Chat, rascunhos e filtros' : 'Filtros'}
       >
         {selectedSubject && (
           <>
-            <button
-              type="button"
-              aria-pressed={isChatSelected}
-              aria-label={`Chat (${chatCount})`}
-              title={`Chat (${chatCount})`}
-              className={isChatSelected ? 'segmented-tab segmented-tab--active' : 'segmented-tab'}
+            <FloatingPillButton
+              icon="chat"
+              ariaPressed={isChatSelected}
+              ariaLabel={`Chat (${chatCount})`}
+              active={isChatSelected}
+              badgeCount={chatCount}
               onClick={() => handleToggleWorkshopPill('chat')}
-            >
-              <MaterialIcon name="chat" />
-              <span className="gov-tabular">{chatCount}</span>
-            </button>
-
-            <span className="feed-mode-tabs__sep" aria-hidden="true">
-              |
-            </span>
-
-            <button
-              type="button"
-              aria-pressed={isDraftsSelected}
-              aria-label={`Rascunhos (${draftsCount})`}
-              title={`Rascunhos (${draftsCount})`}
-              className={isDraftsSelected ? 'segmented-tab segmented-tab--active' : 'segmented-tab'}
+            />
+            <FloatingPillButton
+              icon="edit_note"
+              ariaPressed={isDraftsSelected}
+              ariaLabel={`Rascunhos (${draftsCount})`}
+              active={isDraftsSelected}
+              badgeCount={draftsCount}
               onClick={() => handleToggleWorkshopPill('drafts')}
-            >
-              <MaterialIcon name="edit_note" />
-              <span className="gov-tabular">{draftsCount}</span>
-            </button>
-
-            <span className="feed-mode-tabs__sep" aria-hidden="true">
-              |
-            </span>
+            />
           </>
         )}
 
-        <button
-          type="button"
-          aria-pressed={filtersOpen}
-          aria-label="Filtros e busca"
-          title="Filtros e busca"
-          className={
-            filtersOpen
-              ? 'segmented-tab segmented-tab--active'
-              : 'segmented-tab workspace-filter-tab'
-          }
+        <FloatingPillButton
+          icon="filter_list"
+          ariaPressed={filtersOpen}
+          ariaLabel="Filtros e busca"
+          active={filtersOpen}
+          showDot={hasActiveFilters}
           onClick={() => {
             setWorkshopDrawerOpen(false);
             setFiltersOpen((prev) => !prev);
           }}
-        >
-          <MaterialIcon name="filter_list" />
-          {hasActiveFilters && !filtersOpen && (
-            <span className="workspace-filter-dot" aria-hidden="true" />
-          )}
-        </button>
+        />
 
         {selectedSubject && supersededProposals.length > 0 && (
-          <>
-            <span className="feed-mode-tabs__sep" aria-hidden="true">
-              |
-            </span>
-
-            <button
-              type="button"
-              aria-pressed={showSuperseded}
-              aria-label={
-                showSuperseded
-                  ? 'Recolher versões sem pick'
-                  : `Versões sem pick (${supersededProposals.length})`
-              }
-              title={
-                showSuperseded
-                  ? 'Recolher versões sem pick'
-                  : `Versões sem pick (${supersededProposals.length})`
-              }
-              className={showSuperseded ? 'segmented-tab segmented-tab--active' : 'segmented-tab'}
-              onClick={() => setShowSuperseded((prev) => !prev)}
-            >
-              <MaterialIcon name="pick_off" />
-              <span className="gov-tabular">{supersededProposals.length}</span>
-            </button>
-          </>
+          <FloatingPillButton
+            icon="pick_off"
+            ariaPressed={showSuperseded}
+            ariaLabel={
+              showSuperseded
+                ? 'Recolher versões sem pick'
+                : `Versões sem pick (${supersededProposals.length})`
+            }
+            active={showSuperseded}
+            badgeCount={supersededProposals.length}
+            onClick={() => setShowSuperseded((prev) => !prev)}
+          />
         )}
 
         {selectedSubject && subjectProposals.length >= 2 && (
-          <>
-            <span className="feed-mode-tabs__sep" aria-hidden="true">
-              |
-            </span>
-
-            <button
-              type="button"
-              aria-pressed={compareSelectActive}
-              aria-label="Comparar propostas"
-              title="Comparar propostas"
-              className={
-                compareSelectActive ? 'segmented-tab segmented-tab--active' : 'segmented-tab'
-              }
-              onClick={() => {
-                setWorkshopDrawerOpen(false);
-                setFiltersOpen(false);
-                setCompareSelectActive((prev) => !prev);
-                setCompareBaseId(null);
-              }}
-            >
-              <MaterialIcon name="compare_arrows" />
-            </button>
-          </>
+          <FloatingPillButton
+            icon="compare_arrows"
+            ariaPressed={compareSelectActive}
+            ariaLabel="Comparar propostas"
+            active={compareSelectActive}
+            onClick={() => {
+              setWorkshopDrawerOpen(false);
+              setFiltersOpen(false);
+              setCompareSelectActive((prev) => !prev);
+              setCompareBaseId(null);
+            }}
+          />
         )}
-      </div>
+
+        <FloatingPillButton
+          icon={isAddActive ? 'close' : 'add'}
+          active={isAddActive}
+          disabled={busy}
+          ariaPressed={isAddActive}
+          ariaLabel={selectedSubject ? 'Nova proposta' : 'Novo assunto'}
+          onClick={
+            selectedSubject
+              ? openNewProposalDrawer
+              : showNewSubjectForm
+                ? onCloseNewSubjectForm
+                : onOpenNewSubjectForm
+          }
+        />
+      </FloatingPill>
     );
   };
 
@@ -1874,34 +1842,7 @@ export function WorkspaceColumns({
             </section>
           )}
 
-          {renderLeftControlsPill()}
-
-          <button
-            type="button"
-            className={
-              (selectedSubject ? drawerMode === 'new-proposal' : showNewSubjectForm)
-                ? 'workspace-add-pill workspace-add-pill--active'
-                : 'workspace-add-pill'
-            }
-            disabled={busy}
-            aria-label={selectedSubject ? 'Nova proposta' : 'Novo assunto'}
-            title={selectedSubject ? 'Nova proposta' : 'Novo assunto'}
-            onClick={
-              selectedSubject
-                ? openNewProposalDrawer
-                : showNewSubjectForm
-                  ? onCloseNewSubjectForm
-                  : onOpenNewSubjectForm
-            }
-          >
-            <MaterialIcon
-              name={
-                (selectedSubject ? drawerMode === 'new-proposal' : showNewSubjectForm)
-                  ? 'close'
-                  : 'add'
-              }
-            />
-          </button>
+          {!workshopDrawerOpen && renderLeftControlsPill()}
         </div>
 
         {selectedSubject && desktopChatOpen && (

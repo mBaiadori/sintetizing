@@ -14,6 +14,7 @@ import {
   type StatusFilter,
 } from '../utils/feed-filters.js';
 import { computeHeatInfo, GENERAL_CATEGORY_ID, HeatInfo, shortHex } from '../utils/format.js';
+import { FloatingPill, FloatingPillButton } from './FloatingPill.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { SelectMenu } from './SelectMenu.js';
 
@@ -195,6 +196,7 @@ export function CommunityFeedView({
   );
   const [sortBy, setSortBy] = useState<SortBy>(() => initialFilters?.sortBy ?? 'quorum');
   const [searchQuery, setSearchQuery] = useState(() => initialFilters?.searchQuery ?? '');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(() =>
     Boolean(initialFilters?.searchQuery && initialFilters.searchQuery.trim().length > 0),
   );
@@ -859,170 +861,164 @@ export function CommunityFeedView({
       </div>
 
       {/* Barra de busca e filtros fixada na base (zona do polegar, acima do menu inferior) */}
-      <section className="feed-dock-bottom" aria-label="Filtros e busca da home">
-        <div className="feed-container feed-toolbar">
-          {searchOpen && (
-            <div className="feed-search-bar">
-              <div className="feed-search feed-search--prominent">
-                <MaterialIcon name="search" />
-                <input
-                  type="text"
-                  inputMode="search"
-                  enterKeyHint="search"
-                  className="feed-search__input"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    feedMode === 'subjects'
-                      ? 'Buscar assuntos por título ou palavra-chave...'
-                      : 'Buscar propostas por título, autor ou assunto...'
-                  }
-                  aria-label="Buscar na home"
-                />
-                <button
-                  type="button"
-                  className="icon-btn icon-btn--xs"
-                  onClick={() => {
-                    if (searchQuery) {
-                      setSearchQuery('');
-                    } else {
-                      setSearchOpen(false);
+      {filtersOpen && (
+        <section
+          className="feed-dock-bottom workspace-dock-bottom"
+          aria-label="Filtros e busca da home"
+        >
+          <div className="feed-container feed-toolbar">
+            {searchOpen && (
+              <div className="feed-search-bar">
+                <div className="feed-search feed-search--prominent">
+                  <MaterialIcon name="search" />
+                  <input
+                    type="text"
+                    inputMode="search"
+                    enterKeyHint="search"
+                    className="feed-search__input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      feedMode === 'subjects'
+                        ? 'Buscar assuntos por título ou palavra-chave...'
+                        : 'Buscar propostas por título, autor ou assunto...'
                     }
-                  }}
-                  aria-label={searchQuery ? 'Limpar busca' : 'Fechar busca'}
-                  title={searchQuery ? 'Limpar busca' : 'Fechar busca'}
-                >
-                  <MaterialIcon name="close" />
-                </button>
+                    aria-label="Buscar na home"
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn--xs"
+                    onClick={() => {
+                      if (searchQuery) {
+                        setSearchQuery('');
+                      } else {
+                        setSearchOpen(false);
+                      }
+                    }}
+                    aria-label={searchQuery ? 'Limpar busca' : 'Fechar busca'}
+                    title={searchQuery ? 'Limpar busca' : 'Fechar busca'}
+                  >
+                    <MaterialIcon name="close" />
+                  </button>
+                </div>
               </div>
+            )}
+
+            <div
+              className="feed-icon-grid"
+              role="group"
+              aria-label="Filtros e ordenação"
+              onTouchStart={handleFilterTouchStart}
+              onTouchEnd={handleFilterTouchEnd}
+            >
+              <button
+                type="button"
+                className={
+                  searchOpen || searchQuery.trim().length > 0
+                    ? 'feed-icon-tile feed-icon-tile--active'
+                    : 'feed-icon-tile'
+                }
+                aria-pressed={searchOpen}
+                aria-label="Buscar por texto"
+                title="Buscar por texto"
+                onClick={() => setSearchOpen((prev) => !prev)}
+              >
+                {searchQuery.trim().length > 0 && (
+                  <span className="feed-icon-tile__dot" aria-hidden="true" />
+                )}
+                <MaterialIcon name="search" filled={searchOpen || searchQuery.trim().length > 0} />
+              </button>
+              {STATUS_FILTER_OPTIONS.map((opt) => {
+                const count =
+                  opt.id === 'needs-my-pick'
+                    ? statusCounts.needsMyPick
+                    : opt.id === 'near-quorum'
+                      ? statusCounts.nearQuorum
+                      : opt.id === 'reached'
+                        ? statusCounts.reached
+                        : statusCounts.myPicks;
+                const active = statusFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={active ? 'feed-icon-tile feed-icon-tile--active' : 'feed-icon-tile'}
+                    aria-pressed={active}
+                    aria-label={`${opt.label} (${count})`}
+                    title={`${opt.label} (${count})`}
+                    onClick={() => setStatusFilter(active ? 'all' : opt.id)}
+                  >
+                    <span className="feed-icon-tile__count gov-tabular">{count}</span>
+                    <MaterialIcon name={opt.icon} filled={active} />
+                  </button>
+                );
+              })}
+
+              <SelectMenu
+                variant="tile"
+                icon="category"
+                ariaLabel="Filtrar por categoria"
+                align="right"
+                direction="up"
+                value={categoryFilter}
+                active={categoryFilter !== ALL_CATEGORIES_FILTER}
+                onChange={setCategoryFilter}
+                options={[
+                  { value: ALL_CATEGORIES_FILTER, label: 'Todas categorias' },
+                  { value: GENERAL_CATEGORY_ID, label: 'Geral' },
+                  ...categories.map((cat) => ({ value: cat.docIdHex, label: cat.title })),
+                ]}
+              />
+
+              <SelectMenu
+                variant="tile"
+                icon="sort"
+                ariaLabel="Ordenar home"
+                align="right"
+                direction="up"
+                value={sortBy}
+                active={sortBy !== 'quorum'}
+                onChange={(next) => setSortBy(next as SortBy)}
+                options={[
+                  { value: 'quorum', label: 'Mais perto do quórum' },
+                  { value: 'activity', label: 'Atividade recente' },
+                  { value: 'recent', label: 'Mais recentes' },
+                  { value: 'picks', label: 'Mais apoiadas' },
+                ]}
+              />
             </div>
-          )}
-
-          <div
-            className="feed-icon-grid"
-            role="group"
-            aria-label="Filtros e ordenação"
-            onTouchStart={handleFilterTouchStart}
-            onTouchEnd={handleFilterTouchEnd}
-          >
-            <button
-              type="button"
-              className={
-                searchOpen || searchQuery.trim().length > 0
-                  ? 'feed-icon-tile feed-icon-tile--active'
-                  : 'feed-icon-tile'
-              }
-              aria-pressed={searchOpen}
-              aria-label="Buscar por texto"
-              title="Buscar por texto"
-              onClick={() => setSearchOpen((prev) => !prev)}
-            >
-              {searchQuery.trim().length > 0 && (
-                <span className="feed-icon-tile__dot" aria-hidden="true" />
-              )}
-              <MaterialIcon name="search" filled={searchOpen || searchQuery.trim().length > 0} />
-            </button>
-            {STATUS_FILTER_OPTIONS.map((opt) => {
-              const count =
-                opt.id === 'needs-my-pick'
-                  ? statusCounts.needsMyPick
-                  : opt.id === 'near-quorum'
-                    ? statusCounts.nearQuorum
-                    : opt.id === 'reached'
-                      ? statusCounts.reached
-                      : statusCounts.myPicks;
-              const active = statusFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={active ? 'feed-icon-tile feed-icon-tile--active' : 'feed-icon-tile'}
-                  aria-pressed={active}
-                  aria-label={`${opt.label} (${count})`}
-                  title={`${opt.label} (${count})`}
-                  onClick={() => setStatusFilter(active ? 'all' : opt.id)}
-                >
-                  <span className="feed-icon-tile__count gov-tabular">{count}</span>
-                  <MaterialIcon name={opt.icon} filled={active} />
-                </button>
-              );
-            })}
-
-            <SelectMenu
-              variant="tile"
-              icon="category"
-              ariaLabel="Filtrar por categoria"
-              align="right"
-              direction="up"
-              value={categoryFilter}
-              active={categoryFilter !== ALL_CATEGORIES_FILTER}
-              onChange={setCategoryFilter}
-              options={[
-                { value: ALL_CATEGORIES_FILTER, label: 'Todas categorias' },
-                { value: GENERAL_CATEGORY_ID, label: 'Geral' },
-                ...categories.map((cat) => ({ value: cat.docIdHex, label: cat.title })),
-              ]}
-            />
-
-            <SelectMenu
-              variant="tile"
-              icon="sort"
-              ariaLabel="Ordenar home"
-              align="right"
-              direction="up"
-              value={sortBy}
-              active={sortBy !== 'quorum'}
-              onChange={(next) => setSortBy(next as SortBy)}
-              options={[
-                { value: 'quorum', label: 'Mais perto do quórum' },
-                { value: 'activity', label: 'Atividade recente' },
-                { value: 'recent', label: 'Mais recentes' },
-                { value: 'picks', label: 'Mais apoiadas' },
-              ]}
-            />
           </div>
+        </section>
+      )}
 
-          <div
-            className="segmented-tabs feed-mode-tabs"
-            role="tablist"
-            aria-label="Visualização da home"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={feedMode === 'subjects'}
-              aria-label={`Assuntos (${subjectItems.length})`}
-              title={`Assuntos (${subjectItems.length})`}
-              className={
-                feedMode === 'subjects' ? 'segmented-tab segmented-tab--active' : 'segmented-tab'
-              }
-              onClick={() => setFeedMode('subjects')}
-            >
-              <MaterialIcon name="forum" />
-              <span className="gov-tabular">{subjectItems.length}</span>
-            </button>
-
-            <span className="feed-mode-tabs__sep" aria-hidden="true">
-              |
-            </span>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={feedMode === 'proposals'}
-              aria-label={`Propostas (${proposalItems.length})`}
-              title={`Propostas (${proposalItems.length})`}
-              className={
-                feedMode === 'proposals' ? 'segmented-tab segmented-tab--active' : 'segmented-tab'
-              }
-              onClick={() => setFeedMode('proposals')}
-            >
-              <MaterialIcon name="ballot" />
-              <span className="gov-tabular">{proposalItems.length}</span>
-            </button>
-          </div>
-        </div>
-      </section>
+      <FloatingPill role="tablist" ariaLabel="Visualização da home">
+        <FloatingPillButton
+          icon="forum"
+          role="tab"
+          ariaSelected={feedMode === 'subjects'}
+          ariaLabel={`Assuntos (${subjectItems.length})`}
+          active={feedMode === 'subjects'}
+          badgeCount={subjectItems.length}
+          onClick={() => setFeedMode('subjects')}
+        />
+        <FloatingPillButton
+          icon="ballot"
+          role="tab"
+          ariaSelected={feedMode === 'proposals'}
+          ariaLabel={`Propostas (${proposalItems.length})`}
+          active={feedMode === 'proposals'}
+          badgeCount={proposalItems.length}
+          onClick={() => setFeedMode('proposals')}
+        />
+        <FloatingPillButton
+          icon="filter_list"
+          ariaPressed={filtersOpen}
+          ariaLabel="Filtros e busca"
+          active={filtersOpen}
+          showDot={hasActiveFilters}
+          onClick={() => setFiltersOpen((prev) => !prev)}
+        />
+      </FloatingPill>
     </div>
   );
 }

@@ -69,6 +69,10 @@ export function App() {
   const [newCatError, setNewCatError] = useState<string | null>(null);
   const [newCatTitle, setNewCatTitle] = useState('');
   const [newCatBody, setNewCatBody] = useState('');
+  const [newSubjectModalCategoryId, setNewSubjectModalCategoryId] = useState<string | null>(null);
+  const [newSubjectTitle, setNewSubjectTitle] = useState('');
+  const [newSubjectBody, setNewSubjectBody] = useState('');
+  const [newSubjectError, setNewSubjectError] = useState<string | null>(null);
   const [dismissedStatus, setDismissedStatus] = useState(false);
   const [dismissedError, setDismissedError] = useState(false);
   const [pendingTemplateLaunch, setPendingTemplateLaunch] = useState<{
@@ -82,6 +86,32 @@ export function App() {
     setConfirmNewCategory(false);
     setNewCatError(null);
   }, []);
+
+  const closeNewSubjectModal = useCallback(() => {
+    setNewSubjectModalCategoryId(null);
+    setNewSubjectTitle('');
+    setNewSubjectBody('');
+    setNewSubjectError(null);
+  }, []);
+
+  const handleCreateSubjectModalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedTitle = newSubjectTitle.trim();
+    if (trimmedTitle.length < 5) {
+      setNewSubjectError('O título do assunto precisa ter pelo menos 5 caracteres.');
+      return;
+    }
+    const catId = newSubjectModalCategoryId;
+    const createdScope = await explorer.createSubject({
+      title: trimmedTitle,
+      body: newSubjectBody.trim() || 'Abertura de assunto',
+      categoryHashHex: catId && catId !== GENERAL_CATEGORY_ID ? catId : undefined,
+      deliberationMode: 'QUORUM',
+    });
+    if (createdScope) {
+      closeNewSubjectModal();
+    }
+  };
 
   useEffect(() => {
     setDismissedStatus(false);
@@ -622,7 +652,12 @@ export function App() {
             onNavigate={navigateAndClose}
             onRequestNewCategory={() => {
               setShowNewCategoryForm(true);
-              closeSidebarOnMobile();
+            }}
+            onSelectCommunity={(communityId) => {
+              navigate({ kind: 'feed', communityId });
+            }}
+            onRequestNewSubject={(categoryId) => {
+              setNewSubjectModalCategoryId(categoryId);
             }}
           />
 
@@ -1087,6 +1122,10 @@ export function App() {
                 }}
                 onSelectSubject={handleSelectSubjectFromStage}
                 onBackToCategory={() => {
+                  if (isCompactViewport()) {
+                    setSidebarCollapsed(false);
+                    return;
+                  }
                   if (explorer.selectedCommunityId) {
                     navigate({
                       kind: 'workspace',
@@ -1245,6 +1284,88 @@ export function App() {
                   </div>
                 </div>
               )}
+            </form>
+          </div>
+        )}
+
+        {/* Modal para criação de novo assunto mantendo a página atual */}
+        {newSubjectModalCategoryId && explorer.selectedCommunity && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-subj-heading"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                closeNewSubjectModal();
+              }
+            }}
+          >
+            <form className="modal-card" onSubmit={(e) => void handleCreateSubjectModalSubmit(e)}>
+              <div className="composer-card__header">
+                <h2 id="new-subj-heading" className="md-title-large">
+                  Novo Assunto
+                </h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={closeNewSubjectModal}
+                  aria-label="Fechar modal"
+                >
+                  <MaterialIcon name="close" />
+                </button>
+              </div>
+              <p className="md-body-small" style={{ marginBottom: 12 }}>
+                Categoria:{' '}
+                <strong>
+                  {newSubjectModalCategoryId === GENERAL_CATEGORY_ID
+                    ? 'Geral'
+                    : (projection?.categories.find(
+                        (cat) => cat.docIdHex === newSubjectModalCategoryId,
+                      )?.title ?? 'Geral')}
+                </strong>
+              </p>
+              {newSubjectError && (
+                <p className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
+                  {newSubjectError}
+                </p>
+              )}
+              <div className="field">
+                <label htmlFor="new-subj-title">Título do assunto (mín. 5 caracteres)</label>
+                <input
+                  id="new-subj-title"
+                  className="input"
+                  minLength={5}
+                  required
+                  autoFocus={!isCompactViewport()}
+                  value={newSubjectTitle}
+                  onChange={(e) => {
+                    setNewSubjectTitle(e.target.value);
+                    if (newSubjectError) setNewSubjectError(null);
+                  }}
+                  placeholder="Ex.: Iluminação da praça central"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="new-subj-body">Descrição (opcional)</label>
+                <textarea
+                  id="new-subj-body"
+                  className="input"
+                  rows={3}
+                  value={newSubjectBody}
+                  onChange={(e) => setNewSubjectBody(e.target.value)}
+                  placeholder="Contexto inicial para a discussão..."
+                />
+              </div>
+              <div className="btn-row">
+                <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
+                  <MaterialIcon name="send" />
+                  <span>Criar assunto</span>
+                </button>
+                <button type="button" className="btn btn--outlined" onClick={closeNewSubjectModal}>
+                  Cancelar
+                </button>
+              </div>
             </form>
           </div>
         )}
