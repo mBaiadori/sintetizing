@@ -390,6 +390,11 @@
   color: var(--md-sys-color-on-primary-container);
 }
 
+.banner--warning {
+  background: var(--gov-warning-container);
+  color: var(--gov-on-warning-container);
+}
+
 .banner--error {
   background: var(--gov-removal-container);
   color: var(--gov-on-removal-container);

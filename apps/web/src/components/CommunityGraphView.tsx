@@ -8,7 +8,7 @@ import {
   useState,
   WheelEvent as ReactWheelEvent,
 } from 'react';
-import { formatDateMs, GENERAL_CATEGORY_ID, shortHex } from '../utils/format.js';
+import { formatDateMs, GENERAL_CATEGORY_ID, getPickLockNotice, shortHex } from '../utils/format.js';
 import {
   ArmTone,
   buildGraphScene,
@@ -630,6 +630,26 @@ export function CommunityGraphView({
               </div>
             )}
 
+            {(() => {
+              const lockNotice = getPickLockNotice(proposal, isMyPick);
+              if (!lockNotice) {
+                return null;
+              }
+              return (
+                <div
+                  className={
+                    lockNotice.tone === 'warning' ? 'banner banner--warning' : 'banner banner--info'
+                  }
+                  role="status"
+                >
+                  <MaterialIcon name={lockNotice.tone === 'warning' ? 'lock' : 'check_circle'} />
+                  <span>
+                    <strong>{lockNotice.title}:</strong> {lockNotice.description}
+                  </span>
+                </div>
+              );
+            })()}
+
             <div className="graph-inspector__actions">
               {isMyPick ? (
                 <button type="button" className="vote-pill vote-pill--active" disabled>
@@ -756,6 +776,16 @@ export function CommunityGraphView({
                 <p className="md-body-medium">Nenhuma proposta criada neste assunto ainda.</p>
               )}
             </div>
+
+            {subject.isExpired && subject.deadlineUnixSeconds !== null && (
+              <div className="banner banner--warning" role="status">
+                <MaterialIcon name="schedule" />
+                <span>
+                  Assunto encerrado em {formatDateMs(subject.deadlineUnixSeconds * 1000)}. Novas
+                  manifestações de pick ficam bloqueadas após o prazo.
+                </span>
+              </div>
+            )}
 
             <div className="graph-inspector__actions">
               <button

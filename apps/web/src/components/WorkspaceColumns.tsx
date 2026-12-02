@@ -33,6 +33,7 @@ import {
   formatDeadlineShort,
   GENERAL_CATEGORY_ID,
   getInitials,
+  getPickLockNotice,
   type HeatInfo,
   shortHex,
 } from '../utils/format.js';
@@ -1621,6 +1622,20 @@ export function WorkspaceColumns({
                         {selectedSubject.body && <p>{selectedSubject.body}</p>}
                       </div>
                     )}
+                    {selectedSubject.isExpired && selectedSubject.deadlineUnixSeconds !== null && (
+                      <div
+                        className="banner banner--warning"
+                        role="status"
+                        style={{ marginTop: 10 }}
+                      >
+                        <MaterialIcon name="schedule" />
+                        <span>
+                          Assunto encerrado em{' '}
+                          {formatDeadlineShort(selectedSubject.deadlineUnixSeconds)}. Propostas sem
+                          prazo próprio herdaram esta data e não aceitam mais novos picks.
+                        </span>
+                      </div>
+                    )}
                   </header>
 
                   {compareSelectActive && (
@@ -2211,6 +2226,34 @@ export function WorkspaceColumns({
                             </button>
                           </div>
 
+                          {(() => {
+                            const lockNotice = getPickLockNotice(
+                              activeProposal,
+                              activeProposal.supporterPubs.includes(myPubHex),
+                            );
+                            if (!lockNotice) {
+                              return null;
+                            }
+                            return (
+                              <div
+                                className={
+                                  lockNotice.tone === 'warning'
+                                    ? 'banner banner--warning'
+                                    : 'banner banner--info'
+                                }
+                                role="status"
+                                style={{ marginTop: 10 }}
+                              >
+                                <MaterialIcon
+                                  name={lockNotice.tone === 'warning' ? 'lock' : 'check_circle'}
+                                />
+                                <div>
+                                  <strong>{lockNotice.title}:</strong> {lockNotice.description}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
                           {proposalDetailsExpanded && (
                             <section className="consensus-bar">
                               <div className="consensus-bar__header gov-tabular">
@@ -2460,6 +2503,13 @@ export function WorkspaceColumns({
                                 : activeProposal.isVotingOpen
                                   ? `Dar pick (${activeProposal.pickCount})`
                                   : `Votação encerrada (${activeProposal.pickCount})`
+                            }
+                            title={
+                              isMyPick
+                                ? `Picked · ${activeProposal.pickCount}`
+                                : activeProposal.isVotingOpen
+                                  ? 'Dar pick nesta proposta'
+                                  : 'Prazo de votação encerrado'
                             }
                           />
                         );
