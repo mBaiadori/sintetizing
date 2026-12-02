@@ -3,19 +3,60 @@ import type {
   ProposalSummaryView,
   SubjectSummaryView,
 } from '@sintetizing/domain';
-import { useMemo, useState } from 'react';
-import { GENERAL_CATEGORY_ID, shortHex } from '../utils/format.js';
-import { FloatingPill, FloatingPillButton } from './FloatingPill.js';
+import type { CommunityRecord } from '@sintetizing/storage';
+import { useEffect, useMemo, useState } from 'react';
+import { GENERAL_CATEGORY_ID, getInitials, shortHex } from '../utils/format.js';
+import { FloatingPill, FloatingPillButton, FloatingPillSelect } from './FloatingPill.js';
 import { MaterialIcon } from './MaterialIcon.js';
-import { SelectMenu } from './SelectMenu.js';
+
+const EXPANDED_CATEGORIES_STORAGE_PREFIX = 'sintetize.subjects.expandedCategories.v1:';
+
+function loadExpandedCategories(communityId: string): ReadonlySet<string> {
+  if (typeof window === 'undefined' || !communityId) {
+    return new Set();
+  }
+  try {
+    const raw = window.localStorage.getItem(`${EXPANDED_CATEGORIES_STORAGE_PREFIX}${communityId}`);
+    if (!raw) {
+      return new Set();
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return new Set();
+    }
+    return new Set(parsed.filter((item): item is string => typeof item === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveExpandedCategories(communityId: string, expanded: ReadonlySet<string>): void {
+  if (typeof window === 'undefined' || !communityId) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(
+      `${EXPANDED_CATEGORIES_STORAGE_PREFIX}${communityId}`,
+      JSON.stringify([...expanded]),
+    );
+  } catch {
+    // Ignore storage quota or private-mode access errors.
+  }
+}
 
 export interface SubjectsViewProps {
+  readonly myPubHex: string;
   readonly communityTitle: string;
+  readonly communities: readonly CommunityRecord[];
+  readonly selectedCommunityId: string | null;
   readonly projection: CommunityProjection | null;
   readonly hiddenDocIds?: ReadonlySet<string> | undefined;
   readonly sidebarCollapsed: boolean;
   readonly busy: boolean;
   readonly onToggleSidebar: () => void;
+  readonly onSelectCommunity: (communityId: string) => void;
+  readonly onAddCommunity: () => void;
+  readonly onOpenGraph: () => void;
   readonly onOpenSubject: (categoryId: string, scope: string) => void;
   readonly onOpenProposal: (categoryId: string, scope: string, proposalId: string) => void;
   readonly onRequestNewSubject: (categoryId: string) => void;
@@ -36,24 +77,36 @@ interface CategoryGroup {
 }
 
 export function SubjectsView({
+  myPubHex,
   communityTitle,
+  communities,
+  selectedCommunityId,
   projection,
   hiddenDocIds,
   sidebarCollapsed,
   busy,
   onToggleSidebar,
+  onSelectCommunity,
+  onAddCommunity,
+  onOpenGraph,
   onOpenSubject,
   onOpenProposal,
   onRequestNewSubject,
   onRequestNewCategory,
 }: SubjectsViewProps) {
   const [categoryFilter, setCategoryFilter] = useState<string>(ALL_CATEGORIES_FILTER);
+  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  const communityId = projection?.communityId ?? '';
+  const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(() =>
+    loadExpandedCategories(communityId),
   );
   const [expandedSubjects, setExpandedSubjects] = useState<ReadonlySet<string>>(() => new Set());
+
+  useEffect(() => {
+    setExpandedCategories(loadExpandedCategories(communityId));
+  }, [communityId]);
 
   const categories = projection?.categories ?? [];
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -136,26 +189,16 @@ export function SubjectsView({
       .filter((g) => !normalizedQuery || g.items.length > 0);
   }, [projection, hiddenDocIds, categoryFilter, normalizedQuery]);
 
-  const expandableScopes = useMemo(
-    () =>
-      groups.flatMap((g) =>
-        g.items.filter((i) => i.proposals.length > 0).map((i) => i.subject.scope),
-      ),
-    [groups],
-  );
-  const allExpanded =
-    groups.length > 0 &&
-    groups.every((g) => !collapsedCategories.has(g.id)) &&
-    expandableScopes.every((s) => expandedSubjects.has(s));
-
   const toggleCategoryExpand = (groupId: string) => {
-    setCollapsedCategories((prev) => {
+    setActiveCategoryId(groupId);
+    setExpandedCategories((prev) => {
       const next = new Set(prev);
       if (next.has(groupId)) {
         next.delete(groupId);
       } else {
         next.add(groupId);
       }
+      saveExpandedCategories(communityId, next);
       return next;
     });
   };
@@ -172,17 +215,20 @@ export function SubjectsView({
     });
   };
 
-  const toggleExpandAll = () => {
-    if (allExpanded) {
-      setExpandedSubjects(new Set());
-    } else {
-      setCollapsedCategories(new Set());
-      setExpandedSubjects(new Set(expandableScopes));
-    }
-  };
+  const effectiveCategoryId =
+    categoryFilter !== ALL_CATEGORIES_FILTER ? categoryFilter : activeCategoryId;
 
-  const targetNewSubjectCategory =
-    categoryFilter !== ALL_CATEGORIES_FILTER ? categoryFilter : GENERAL_CATEGORY_ID;
+  const targetNewSubjectCategory = effectiveCategoryId ?? GENERAL_CATEGORY_ID;
+
+  const activeCategoryLabel = useMemo(() => {
+    if (!effectiveCategoryId) {
+      return 'Todas categorias';
+    }
+    if (effectiveCategoryId === GENERAL_CATEGORY_ID) {
+      return 'Geral';
+    }
+    return categories.find((cat) => cat.docIdHex === effectiveCategoryId)?.title ?? 'Geral';
+  }, [effectiveCategoryId, categories]);
 
   return (
     <div className="subview-frame">
@@ -205,25 +251,63 @@ export function SubjectsView({
             </div>
             <span className="channel-topbar__divider" aria-hidden="true" />
             <p className="channel-topbar__topic">Assuntos</p>
+            <span className="channel-topbar__divider" aria-hidden="true" />
+            <span className="subjects-header-category" title={activeCategoryLabel}>
+              <MaterialIcon name="category" />
+              <span>{activeCategoryLabel}</span>
+            </span>
           </div>
         </div>
+      </header>
 
-        <div className="channel-topbar__actions">
+      <nav
+        className={
+          sidebarCollapsed
+            ? 'server-rail subjects-server-rail subjects-server-rail--visible'
+            : 'server-rail subjects-server-rail'
+        }
+        aria-label="Comunidades"
+      >
+        {communities.map((comm) => {
+          const isActive = comm.communityId === selectedCommunityId;
+          return (
+            <div
+              key={comm.communityId}
+              className={isActive ? 'server-item server-item--active' : 'server-item'}
+            >
+              <span className="server-item__pill" aria-hidden="true" />
+              <button
+                type="button"
+                className={isActive ? 'server-icon server-icon--active' : 'server-icon'}
+                onClick={() => onSelectCommunity(comm.communityId)}
+                title={comm.title}
+                aria-label={`Comunidade ${comm.title}`}
+                aria-current={isActive ? 'true' : undefined}
+              >
+                {getInitials(comm.title)}
+              </button>
+            </div>
+          );
+        })}
+
+        {communities.length > 0 && <div className="server-rail__divider" aria-hidden="true" />}
+
+        <div className="server-item">
+          <span className="server-item__pill" aria-hidden="true" />
           <button
             type="button"
-            className="icon-btn icon-btn--xs"
-            disabled={busy}
-            onClick={onRequestNewCategory}
-            title="Nova categoria"
-            aria-label="Nova categoria"
+            className="server-icon server-icon--action"
+            onClick={onAddCommunity}
+            title="Criar ou entrar em comunidade"
+            aria-label="Criar ou entrar em comunidade"
           >
             <MaterialIcon name="add" />
           </button>
         </div>
-      </header>
+      </nav>
 
       <div className="subview-scroll">
-        <div className="subview-container" style={{ paddingTop: 8, paddingBottom: 88 }}>
+        <div className="subview-container" style={{ paddingTop: 12, paddingBottom: 88 }}>
           {!projection ? (
             <div className="sidebar-tree-empty">
               <MaterialIcon name="sync" />
@@ -247,13 +331,23 @@ export function SubjectsView({
               </button>
             </div>
           ) : (
-            <div className="tree-list" aria-label="Categorias e assuntos">
+            <div className="tree-list subjects-tree" aria-label="Categorias e assuntos">
               {groups.map((group) => {
-                const expanded = normalizedQuery.length > 0 || !collapsedCategories.has(group.id);
+                const expanded = normalizedQuery.length > 0 || expandedCategories.has(group.id);
+                const isActiveCategory = effectiveCategoryId === group.id;
                 const panelId = `subjects-page-cat-${group.id}`;
 
                 return (
-                  <div key={group.id} className="tree-group">
+                  <div
+                    key={group.id}
+                    className={[
+                      'tree-group',
+                      expanded ? 'subjects-group--expanded' : '',
+                      isActiveCategory ? 'subjects-group--active' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
                     <div className="tree-category-row">
                       <button
                         type="button"
@@ -263,48 +357,22 @@ export function SubjectsView({
                         aria-controls={panelId}
                         title={expanded ? `Recolher ${group.title}` : `Expandir ${group.title}`}
                       >
-                        <span
-                          className={
-                            expanded
-                              ? 'tree-category-toggle__chevron tree-category-toggle__chevron--expanded'
-                              : 'tree-category-toggle__chevron'
-                          }
-                          aria-hidden="true"
-                        >
-                          <MaterialIcon name="chevron_right" />
-                        </span>
                         <span className="tree-category-name">{group.title}</span>
                         <span className="tree-category-count gov-tabular">
                           {group.items.length}
                         </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn--xs tree-category-add"
-                        disabled={busy}
-                        onClick={() => onRequestNewSubject(group.id)}
-                        title={`Novo assunto em ${group.title}`}
-                        aria-label={`Novo assunto em ${group.title}`}
-                      >
-                        <MaterialIcon name="add" />
                       </button>
                     </div>
 
                     {expanded && (
                       <div id={panelId} className="tree-channels">
                         {group.items.length === 0 ? (
-                          <button
-                            type="button"
-                            className="tree-empty-btn"
-                            disabled={busy}
-                            onClick={() => onRequestNewSubject(group.id)}
-                          >
-                            <MaterialIcon name="add" />
-                            <span>Criar assunto</span>
-                          </button>
+                          <p className="subjects-empty-text">Nenhum assunto nesta categoria.</p>
                         ) : (
                           group.items.map(({ subject, proposals }) => {
+                            const isSubjectPickedByMe = proposals.some((p) =>
+                              p.supporterPubs.includes(myPubHex),
+                            );
                             const isSubjExpanded =
                               proposals.length > 0 &&
                               (expandedSubjects.has(subject.scope) ||
@@ -317,7 +385,14 @@ export function SubjectsView({
                                   )));
 
                             return (
-                              <div key={subject.docIdHex}>
+                              <div
+                                key={subject.docIdHex}
+                                className={
+                                  isSubjExpanded
+                                    ? 'subjects-subject subjects-subject--expanded'
+                                    : 'subjects-subject'
+                                }
+                              >
                                 <div className="tree-channel" style={{ paddingRight: 6 }}>
                                   <button
                                     type="button"
@@ -337,6 +412,15 @@ export function SubjectsView({
                                   >
                                     {subject.title}
                                   </button>
+                                  {isSubjectPickedByMe && (
+                                    <span
+                                      className="subjects-proposal-picked"
+                                      title="Você deu pick neste assunto"
+                                      aria-label="Você deu pick neste assunto"
+                                    >
+                                      <MaterialIcon name="pick" filled />
+                                    </span>
+                                  )}
                                   <span className="tree-badge gov-tabular">{proposals.length}</span>
                                   {proposals.length > 0 && (
                                     <button
@@ -359,31 +443,48 @@ export function SubjectsView({
                                 </div>
 
                                 {isSubjExpanded && (
-                                  <div style={{ paddingLeft: 18 }}>
-                                    {proposals.map((proposal) => (
-                                      <button
-                                        key={proposal.docIdHex}
-                                        type="button"
-                                        className="tree-channel"
-                                        style={{
-                                          width: '100%',
-                                          background: 'none',
-                                          border: 'none',
-                                          textAlign: 'left',
-                                        }}
-                                        onClick={() =>
-                                          onOpenProposal(group.id, subject.scope, proposal.docIdHex)
-                                        }
-                                        title={proposal.title}
-                                      >
-                                        <span className="tree-channel__title">
-                                          {proposal.title}
-                                        </span>
-                                        <span className="tree-badge gov-tabular">
-                                          {proposal.pickCount}
-                                        </span>
-                                      </button>
-                                    ))}
+                                  <div className="subjects-proposals-list">
+                                    {proposals.map((proposal) => {
+                                      const isPickedByMe =
+                                        proposal.supporterPubs.includes(myPubHex);
+                                      return (
+                                        <button
+                                          key={proposal.docIdHex}
+                                          type="button"
+                                          className="tree-channel"
+                                          style={{
+                                            width: '100%',
+                                            background: 'none',
+                                            border: 'none',
+                                            textAlign: 'left',
+                                          }}
+                                          onClick={() =>
+                                            onOpenProposal(
+                                              group.id,
+                                              subject.scope,
+                                              proposal.docIdHex,
+                                            )
+                                          }
+                                          title={proposal.title}
+                                        >
+                                          <span className="tree-channel__title">
+                                            {proposal.title}
+                                          </span>
+                                          {isPickedByMe && (
+                                            <span
+                                              className="subjects-proposal-picked"
+                                              title="Você deu pick"
+                                              aria-label="Você deu pick"
+                                            >
+                                              <MaterialIcon name="pick" filled />
+                                            </span>
+                                          )}
+                                          <span className="tree-badge gov-tabular">
+                                            {proposal.pickCount}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>
@@ -445,35 +546,42 @@ export function SubjectsView({
           active={searchOpen || normalizedQuery.length > 0}
           onClick={() => setSearchOpen((prev) => !prev)}
         />
-        <SelectMenu
-          variant="pill"
+        <FloatingPillSelect
           icon="category"
           ariaLabel="Filtrar por categoria"
           align="right"
           direction="up"
           value={categoryFilter}
           active={categoryFilter !== ALL_CATEGORIES_FILTER}
-          onChange={setCategoryFilter}
+          onChange={(nextFilter) => {
+            setCategoryFilter(nextFilter);
+            setActiveCategoryId(nextFilter === ALL_CATEGORIES_FILTER ? null : nextFilter);
+          }}
           options={[
             { value: ALL_CATEGORIES_FILTER, label: 'Todas categorias' },
             { value: GENERAL_CATEGORY_ID, label: 'Geral' },
             ...categories.map((cat) => ({ value: cat.docIdHex, label: cat.title })),
           ]}
         />
-        {expandableScopes.length > 0 && (
-          <FloatingPillButton
-            icon={allExpanded ? 'unfold_less' : 'unfold_more'}
-            ariaPressed={allExpanded}
-            ariaLabel={allExpanded ? 'Recolher tudo' : 'Expandir tudo'}
-            active={allExpanded}
-            onClick={toggleExpandAll}
-          />
-        )}
+        <FloatingPillButton
+          icon="add_circle"
+          ariaLabel="Criar categoria"
+          title="Criar categoria"
+          disabled={busy}
+          onClick={onRequestNewCategory}
+        />
         <FloatingPillButton
           icon="add"
-          ariaLabel="Novo assunto"
+          ariaLabel="Criar assunto"
+          title="Criar assunto"
           disabled={busy}
           onClick={() => onRequestNewSubject(targetNewSubjectCategory)}
+        />
+        <FloatingPillButton
+          icon="hub"
+          ariaLabel="Ver grafo"
+          title="Ver grafo"
+          onClick={onOpenGraph}
         />
       </FloatingPill>
     </div>

@@ -917,12 +917,27 @@ export function App() {
 
             {activeView === 'subjects' && explorer.selectedCommunity && !routeCommunityMissing && (
               <SubjectsView
+                myPubHex={myPubHex}
                 communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+                communities={explorer.communities}
+                selectedCommunityId={explorer.selectedCommunityId}
                 projection={projection}
                 hiddenDocIds={explorer.hiddenDocIds}
                 sidebarCollapsed={sidebarCollapsed}
                 busy={explorer.busy}
                 onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                onSelectCommunity={(communityId) => navigate({ kind: 'subjects', communityId })}
+                onAddCommunity={() => navigate({ kind: 'add-community' })}
+                onOpenGraph={() => {
+                  if (explorer.selectedCommunityId) {
+                    navigate({
+                      kind: 'graph',
+                      communityId: explorer.selectedCommunityId,
+                      categoryId: null,
+                      subjectScope: null,
+                    });
+                  }
+                }}
                 onOpenSubject={handleSelectSubjectFromTree}
                 onOpenProposal={handleOpenProposalFromFeed}
                 onRequestNewSubject={handleRequestNewSubject}
@@ -970,6 +985,11 @@ export function App() {
                   }
                 }}
                 onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                onOpenSubjects={() => {
+                  if (explorer.selectedCommunityId) {
+                    navigate({ kind: 'subjects', communityId: explorer.selectedCommunityId });
+                  }
+                }}
                 onOpenCategoryInWorkspace={handleSelectCategory}
                 onOpenSubjectInWorkspace={handleSelectSubjectFromTree}
                 onOpenProposalInWorkspace={handleOpenProposalFromFeed}

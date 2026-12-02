@@ -18,6 +18,7 @@ import {
   ProposalBranchNode,
   SpineSubjectNode,
 } from '../utils/sankey-graph.js';
+import { FloatingPill, FloatingPillButton, FloatingPillSelect } from './FloatingPill.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { SupportersCollapsible } from './SupportersCollapsible.js';
 
@@ -30,6 +31,7 @@ export interface CommunityGraphViewProps {
   readonly busy: boolean;
   readonly onChangeFocus: (focus: GraphFocus) => void;
   readonly onToggleSidebar: () => void;
+  readonly onOpenSubjects: () => void;
   readonly onOpenCategoryInWorkspace: (categoryId: string) => void;
   readonly onOpenSubjectInWorkspace: (categoryId: string, scope: string) => void;
   readonly onOpenProposalInWorkspace: (
@@ -114,6 +116,7 @@ export function CommunityGraphView({
   busy,
   onChangeFocus,
   onToggleSidebar,
+  onOpenSubjects,
   onOpenCategoryInWorkspace,
   onOpenSubjectInWorkspace,
   onOpenProposalInWorkspace,
@@ -121,6 +124,7 @@ export function CommunityGraphView({
   onShareProposal,
 }: CommunityGraphViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [expandedSubjectScopes, setExpandedSubjectScopes] = useState<ReadonlySet<string>>(() =>
     focus.kind === 'subject' ? new Set([focus.subjectScope]) : new Set(),
   );
@@ -1029,166 +1033,7 @@ export function CommunityGraphView({
 
           {renderBreadcrumb()}
         </div>
-
-        <div className="channel-topbar__actions">
-          {activeCategoryId !== null && (
-            <button
-              type="button"
-              className="btn btn--outlined btn--sm"
-              onClick={() => onOpenCategoryInWorkspace(activeCategoryId)}
-            >
-              <MaterialIcon name="open_in_new" />
-              <span>Abrir no Workspace</span>
-            </button>
-          )}
-        </div>
       </header>
-
-      <div className="graph-toolbar">
-        <div className="graph-toolbar__group">
-          <div className="feed-search graph-search">
-            <MaterialIcon name="search" />
-            <input
-              type="search"
-              className="feed-search__input"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={
-                focus.kind === 'community' ? 'Buscar categoria...' : 'Buscar assunto ou proposta...'
-              }
-              aria-label="Filtrar no grafo"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="icon-btn icon-btn--xs"
-                onClick={() => setSearchQuery('')}
-                aria-label="Limpar busca"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            )}
-          </div>
-
-          {categoryOptions.length > 0 && (
-            <label className="feed-select-wrap">
-              <MaterialIcon name="category" />
-              <select
-                className="feed-select"
-                value={activeCategoryId ?? ''}
-                onChange={(e) => {
-                  const catId = e.target.value;
-                  if (!catId) {
-                    onChangeFocus({ kind: 'community' });
-                  } else {
-                    onChangeFocus({ kind: 'category', categoryId: catId });
-                  }
-                }}
-                aria-label="Escolher categoria do grafo"
-              >
-                <option value="">Todas as categorias (mapa)</option>
-                {categoryOptions.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.title} ({cat.subjectCount})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        {scene && (
-          <div ref={metaPopoverRef} className="graph-toolbar__meta overflow-menu">
-            <button
-              type="button"
-              className="btn btn--outlined btn--sm"
-              aria-haspopup="dialog"
-              aria-expanded={showMetaPopover}
-              onClick={() => setShowMetaPopover((prev) => !prev)}
-            >
-              <MaterialIcon name="info" />
-              <span>Legenda</span>
-            </button>
-
-            {showMetaPopover && (
-              <div
-                className="overflow-menu__popover"
-                role="dialog"
-                aria-label="Resumo e legenda do grafo"
-                style={{ padding: 12, gap: 10, minWidth: 240 }}
-              >
-                <div className="graph-stats gov-tabular" style={{ flexWrap: 'wrap' }}>
-                  {scene.kind === 'community-map' ? (
-                    <>
-                      <span>{scene.stats.categoriesCount} categoria(s)</span>
-                      <span>· {scene.stats.subjectsCount} assunto(s)</span>
-                      <span>· {scene.stats.proposalsCount} proposta(s)</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{scene.stats.subjectsCount} assunto(s)</span>
-                      <span>· {scene.stats.proposalsCount} proposta(s)</span>
-                      <span>· {scene.stats.totalPicks} pick(s)</span>
-                      <span>· {scene.stats.consensusCount} consenso(s)</span>
-                    </>
-                  )}
-                </div>
-
-                <div
-                  className="graph-legend"
-                  aria-label="Legenda do grafo"
-                  style={{
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: 6,
-                    paddingTop: 8,
-                    borderTop: '1px solid var(--gov-border-subtle)',
-                  }}
-                >
-                  <span className="graph-legend__item">
-                    <span className="graph-legend__dot graph-legend__dot--primary" />
-                    <span>Líder / Ativo</span>
-                  </span>
-                  <span className="graph-legend__item">
-                    <span className="graph-legend__dot graph-legend__dot--consensus" />
-                    <span>Consenso</span>
-                  </span>
-                  <span className="graph-legend__item">
-                    <span className="graph-legend__dot graph-legend__dot--warning" />
-                    <span>Em síntese</span>
-                  </span>
-                </div>
-
-                {scene.kind === 'category-tree' && (
-                  <label
-                    className="graph-controls-pill__spacing"
-                    title="Ajustar distância vertical entre os nós"
-                    style={{
-                      paddingTop: 8,
-                      borderTop: '1px solid var(--gov-border-subtle)',
-                      justifyContent: 'space-between',
-                      width: '100%',
-                    }}
-                  >
-                    <span className="md-label-medium">Espaçamento</span>
-                    <input
-                      type="range"
-                      className="graph-slider"
-                      min={6}
-                      max={40}
-                      step={2}
-                      value={nodeSpacing}
-                      onChange={(e) => setNodeSpacing(Number(e.target.value))}
-                      aria-label="Distância entre nós"
-                    />
-                    <span className="graph-ctrl-spacing-val gov-tabular">{nodeSpacing}px</span>
-                  </label>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
 
       <div className="graph-workspace">
         <div
@@ -1404,6 +1249,183 @@ export function CommunityGraphView({
 
         {renderInspectorDrawer()}
       </div>
+
+      {searchOpen && (
+        <section className="feed-dock-bottom workspace-dock-bottom" aria-label="Busca no grafo">
+          <div className="feed-container feed-toolbar">
+            <div className="feed-search-bar">
+              <div className="feed-search feed-search--prominent">
+                <MaterialIcon name="search" />
+                <input
+                  type="text"
+                  inputMode="search"
+                  enterKeyHint="search"
+                  className="feed-search__input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    focus.kind === 'community'
+                      ? 'Buscar categoria...'
+                      : 'Buscar assunto ou proposta...'
+                  }
+                  aria-label="Filtrar no grafo"
+                />
+                <button
+                  type="button"
+                  className="icon-btn icon-btn--xs"
+                  onClick={() => {
+                    if (searchQuery) {
+                      setSearchQuery('');
+                    } else {
+                      setSearchOpen(false);
+                    }
+                  }}
+                  aria-label={searchQuery ? 'Limpar busca' : 'Fechar busca'}
+                  title={searchQuery ? 'Limpar busca' : 'Fechar busca'}
+                >
+                  <MaterialIcon name="close" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <FloatingPill ariaLabel="Ações do grafo">
+        <FloatingPillButton
+          icon="search"
+          ariaPressed={searchOpen}
+          ariaLabel="Filtrar no grafo"
+          active={searchOpen || searchQuery.trim().length > 0}
+          onClick={() => setSearchOpen((prev) => !prev)}
+        />
+        {categoryOptions.length > 0 && (
+          <FloatingPillSelect
+            icon="category"
+            ariaLabel="Escolher categoria do grafo"
+            align="right"
+            direction="up"
+            value={activeCategoryId ?? ''}
+            active={activeCategoryId !== null}
+            onChange={(catId) => {
+              if (!catId) {
+                onChangeFocus({ kind: 'community' });
+              } else {
+                onChangeFocus({ kind: 'category', categoryId: catId });
+              }
+            }}
+            options={[
+              { value: '', label: 'Todas as categorias (mapa)' },
+              ...categoryOptions.map((cat) => ({
+                value: cat.id,
+                label: `${cat.title} (${cat.subjectCount})`,
+              })),
+            ]}
+          />
+        )}
+        {scene && (
+          <div ref={metaPopoverRef} className="overflow-menu">
+            <FloatingPillButton
+              icon="info"
+              ariaLabel="Legenda e resumo do grafo"
+              title="Legenda"
+              active={showMetaPopover}
+              ariaPressed={showMetaPopover}
+              onClick={() => setShowMetaPopover((prev) => !prev)}
+            />
+            {showMetaPopover && (
+              <div
+                className="overflow-menu__popover graph-meta-popover"
+                role="dialog"
+                aria-label="Resumo e legenda do grafo"
+                style={{ padding: 12, gap: 10, minWidth: 240 }}
+              >
+                <div className="graph-stats gov-tabular" style={{ flexWrap: 'wrap' }}>
+                  {scene.kind === 'community-map' ? (
+                    <>
+                      <span>{scene.stats.categoriesCount} categoria(s)</span>
+                      <span>· {scene.stats.subjectsCount} assunto(s)</span>
+                      <span>· {scene.stats.proposalsCount} proposta(s)</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{scene.stats.subjectsCount} assunto(s)</span>
+                      <span>· {scene.stats.proposalsCount} proposta(s)</span>
+                      <span>· {scene.stats.totalPicks} pick(s)</span>
+                      <span>· {scene.stats.consensusCount} consenso(s)</span>
+                    </>
+                  )}
+                </div>
+
+                <div
+                  className="graph-legend"
+                  aria-label="Legenda do grafo"
+                  style={{
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: 6,
+                    paddingTop: 8,
+                    borderTop: '1px solid var(--gov-border-subtle)',
+                  }}
+                >
+                  <span className="graph-legend__item">
+                    <span className="graph-legend__dot graph-legend__dot--primary" />
+                    <span>Líder / Ativo</span>
+                  </span>
+                  <span className="graph-legend__item">
+                    <span className="graph-legend__dot graph-legend__dot--consensus" />
+                    <span>Consenso</span>
+                  </span>
+                  <span className="graph-legend__item">
+                    <span className="graph-legend__dot graph-legend__dot--warning" />
+                    <span>Em síntese</span>
+                  </span>
+                </div>
+
+                {scene.kind === 'category-tree' && (
+                  <label
+                    className="graph-controls-pill__spacing"
+                    title="Ajustar distância vertical entre os nós"
+                    style={{
+                      paddingTop: 8,
+                      borderTop: '1px solid var(--gov-border-subtle)',
+                      justifyContent: 'space-between',
+                      width: '100%',
+                    }}
+                  >
+                    <span className="md-label-medium">Espaçamento</span>
+                    <input
+                      type="range"
+                      className="graph-slider"
+                      min={6}
+                      max={40}
+                      step={2}
+                      value={nodeSpacing}
+                      onChange={(e) => setNodeSpacing(Number(e.target.value))}
+                      aria-label="Distância entre nós"
+                    />
+                    <span className="graph-ctrl-spacing-val gov-tabular">{nodeSpacing}px</span>
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {activeCategoryId !== null && (
+          <FloatingPillButton
+            icon="open_in_new"
+            ariaLabel="Abrir no Workspace"
+            title="Abrir no Workspace"
+            onClick={() => onOpenCategoryInWorkspace(activeCategoryId)}
+          />
+        )}
+        <FloatingPillButton
+          icon="forum"
+          ariaLabel="Ver assuntos"
+          title="Ver assuntos"
+          onClick={onOpenSubjects}
+        />
+      </FloatingPill>
     </div>
   );
 }
