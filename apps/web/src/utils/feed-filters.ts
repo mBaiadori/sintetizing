@@ -18,10 +18,10 @@ export interface StatusFilterOption {
 }
 
 export const STATUS_FILTER_OPTIONS: readonly StatusFilterOption[] = [
-  { id: 'needs-my-pick', label: 'Sem apoio', icon: 'how_to_vote' },
+  { id: 'needs-my-pick', label: 'Sem pick', icon: 'pick' },
   { id: 'near-quorum', label: 'Quase lá', icon: 'local_fire_department' },
   { id: 'reached', label: 'Consenso', icon: 'check_circle' },
-  { id: 'my-picks', label: 'Apoiados', icon: 'verified_user' },
+  { id: 'my-picks', label: 'Pickeds', icon: 'verified_user' },
 ];
 
 /**

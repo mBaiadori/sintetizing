@@ -115,7 +115,7 @@ export function ProfileView({
       {!projection ? (
         <section className="card empty-box">
           <p className="md-body-medium">
-            Selecione uma comunidade na barra lateral para ver seu histórico de apoios.
+            Selecione uma comunidade na barra lateral para ver seu histórico de picks.
           </p>
         </section>
       ) : (
@@ -123,14 +123,14 @@ export function ProfileView({
           <div className="card__header">
             <div className="btn-row">
               <MaterialIcon name="history" />
-              <h2 className="md-title-medium">Histórico de Apoios ({myPicks.length})</h2>
+              <h2 className="md-title-medium">Histórico de Picks ({myPicks.length})</h2>
             </div>
           </div>
 
           {myPicks.length === 0 ? (
             <div className="empty-box">
               <p className="md-body-medium">
-                Você ainda não apoiou nenhuma proposta nesta comunidade.
+                Você ainda não picku nenhuma proposta nesta comunidade.
               </p>
             </div>
           ) : (
@@ -203,7 +203,7 @@ export function ProfileView({
 
         <div className="progressive-details__body">
           <p className="md-body-medium">
-            Gere comunidades, membros, categorias, assuntos, propostas e apoios locais para testar
+            Gere comunidades, membros, categorias, assuntos, propostas e picks locais para testar
             desempenho e navegação.
           </p>
 

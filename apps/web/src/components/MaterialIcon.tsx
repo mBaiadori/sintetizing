@@ -52,6 +52,7 @@ export type MaterialIconName =
   | 'open_in_new'
   | 'person'
   | 'person_add'
+  | 'pick'
   | 'picture_as_pdf'
   | 'preview'
   | 'published_with_changes'
@@ -84,6 +85,51 @@ export interface MaterialIconProps {
 }
 
 export function MaterialIcon({ name, filled = false }: MaterialIconProps) {
+  if (name === 'pick') {
+    const starPath =
+      'M12 .4c.58 0 1.1.33 1.36.84l2.68 5.42c.22.45.65.77 1.15.84l5.98.87c1.33.19 1.86 1.83.9 2.77l-4.33 4.22c-.36.36-.53.87-.44 1.38l1.02 5.96c.23 1.33-1.17 2.35-2.36 1.72l-5.35-2.81a1.55 1.55 0 0 0-1.42 0l-5.35 2.81c-1.19.63-2.59-.39-2.36-1.72l1.02-5.96c.09-.51-.08-1.02-.44-1.38L.93 11.14c-.96-.94-.43-2.58.9-2.77l5.98-.87c.5-.07.93-.39 1.15-.84L10.64 1.24c.26-.51.78-.84 1.36-.84z';
+    const checkPath = 'M9.4 13.0l1.85 1.85 3.65-3.65';
+    return (
+      <svg
+        viewBox="-2 -2 28 28"
+        width="1em"
+        height="1em"
+        style={{ flexShrink: 0, display: 'inline-block' }}
+        className="pick-icon"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.85}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {filled ? (
+          <>
+            <defs>
+              <mask id="pick-star-mask">
+                <rect x="-2" y="-2" width="28" height="28" fill="white" />
+                <path
+                  d={checkPath}
+                  stroke="black"
+                  strokeWidth={3.1}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+              </mask>
+            </defs>
+            <path d={starPath} fill="currentColor" stroke="none" mask="url(#pick-star-mask)" />
+          </>
+        ) : (
+          <>
+            <path d={starPath} />
+            <path d={checkPath} strokeWidth={2.7} />
+          </>
+        )}
+      </svg>
+    );
+  }
+
   const className = filled
     ? 'material-symbols-rounded material-symbols-rounded--filled'
     : 'material-symbols-rounded';

@@ -39,6 +39,7 @@ import {
 import type { GraphFocus } from '../utils/sankey-graph.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
+import { PickButton } from './PickButton.js';
 import { ProposalDiffPanel } from './ProposalDiffPanel.js';
 import {
   createDefaultField,
@@ -207,6 +208,23 @@ export function WorkspaceColumns({
   const [workshopDrawerTab, setWorkshopDrawerTab] = useState<WorkshopDrawerTab>('chat');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [subjectDetailsExpanded, setSubjectDetailsExpanded] = useState(false);
+  const [proposalDetailsExpanded, setProposalDetailsExpanded] = useState(false);
+  const [techDetailsModalOpen, setTechDetailsModalOpen] = useState(false);
+  const [copiedTechField, setCopiedTechField] = useState<string | null>(null);
+
+  const handleCopyTechValue = (key: string, value: string) => {
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopiedTechField(key);
+      window.setTimeout(() => {
+        setCopiedTechField((prev) => (prev === key ? null : prev));
+      }, 1500);
+    });
+  };
+  const [compareSelectActive, setCompareSelectActive] = useState(false);
+  const [compareBaseId, setCompareBaseId] = useState<string | null>(null);
+  const [dragProposalId, setDragProposalId] = useState<string | null>(null);
+  const [dragOverProposalId, setDragOverProposalId] = useState<string | null>(null);
+  const [diffBaseOverrideId, setDiffBaseOverrideId] = useState<string | null>(null);
   const [desktopChatOpen, setDesktopChatOpen] = useState(false);
   const [mobileForkPane, setMobileForkPane] = useState<'edit' | 'original'>('edit');
 
@@ -496,13 +514,54 @@ export function WorkspaceColumns({
     ? subjectProposals.filter((p) => p.parentHashHex === activeProposal.docIdHex)
     : [];
 
+  const navProposals =
+    activeProposal && visibleProposals.some((p) => p.docIdHex === activeProposal.docIdHex)
+      ? visibleProposals
+      : subjectProposals;
+  const activeNavIndex = activeProposal
+    ? navProposals.findIndex((p) => p.docIdHex === activeProposal.docIdHex)
+    : -1;
+  const prevNavProposal = activeNavIndex > 0 ? (navProposals[activeNavIndex - 1] ?? null) : null;
+  const nextNavProposal =
+    activeNavIndex >= 0 && activeNavIndex < navProposals.length - 1
+      ? (navProposals[activeNavIndex + 1] ?? null)
+      : null;
+
+  const stepToProposal = (target: ProposalSummaryView) => {
+    setProposalDetailsExpanded(false);
+    if (drawerMode === 'diff') {
+      setForkTargetId(target.docIdHex);
+    } else {
+      closeComposerOnly();
+    }
+    onSelectProposal(target.docIdHex);
+  };
+
   const isOverlayOpen =
     selectedSubject !== null && (activeProposal !== null || drawerMode === 'new-proposal');
 
   const closeComposerOnly = useCallback(() => {
     setDrawerMode('closed');
     setForkTargetId(null);
+    setDiffBaseOverrideId(null);
   }, []);
+
+  const openComparisonPair = useCallback(
+    (baseId: string, targetId: string) => {
+      if (baseId === targetId) {
+        return;
+      }
+      setCompareSelectActive(false);
+      setCompareBaseId(null);
+      setDragProposalId(null);
+      setDragOverProposalId(null);
+      setDiffBaseOverrideId(baseId);
+      setForkTargetId(targetId);
+      setDrawerMode('diff');
+      onSelectProposal(targetId);
+    },
+    [onSelectProposal],
+  );
 
   const closeAllOverlay = useCallback(() => {
     closeComposerOnly();
@@ -688,48 +747,37 @@ export function WorkspaceColumns({
 
   const renderVotePill = (prop: ProposalSummaryView) => {
     const isMyPick = prop.supporterPubs.includes(myPubHex);
-    if (isMyPick) {
-      return (
-        <button
-          type="button"
-          className="vote-pill vote-pill--active"
-          disabled
-          aria-label={`Apoiado (${prop.pickCount})`}
-          title={`Apoiado · ${prop.pickCount}`}
-        >
-          <MaterialIcon name="check_circle" filled />
-          <span className="gov-tabular">
-            <span className="vote-pill__label">Apoiado · </span>
-            {prop.pickCount}
-          </span>
-        </button>
-      );
-    }
     return (
-      <button
-        type="button"
-        className="vote-pill"
+      <PickButton
+        count={prop.pickCount}
+        picked={isMyPick}
         disabled={busy || !prop.isVotingOpen}
+        size="md"
         onClick={() => void onPickProposal(prop.scope, prop.docIdHex)}
-        aria-label={
-          prop.isVotingOpen
-            ? `Apoiar proposta (${prop.pickCount})`
-            : `Votação encerrada (${prop.pickCount})`
+        ariaLabel={
+          isMyPick
+            ? `Picked (${prop.pickCount})`
+            : prop.isVotingOpen
+              ? `Dar pick (${prop.pickCount})`
+              : `Votação encerrada (${prop.pickCount})`
         }
-        title={prop.isVotingOpen ? 'Apoiar esta proposta' : 'Prazo de votação encerrado'}
-      >
-        <MaterialIcon name="how_to_vote" />
-        <span className="gov-tabular">
-          <span className="vote-pill__label">{prop.isVotingOpen ? 'Apoiar · ' : 'Apoios · '}</span>
-          {prop.pickCount}
-        </span>
-      </button>
+        title={
+          isMyPick
+            ? `Picked · ${prop.pickCount}`
+            : prop.isVotingOpen
+              ? 'Dar pick nesta proposta'
+              : 'Prazo de votação encerrado'
+        }
+      />
     );
   };
 
   const renderProposalRow = (prop: ProposalSummaryView, isHiddenRow = false) => {
     const isMyPick = prop.supporterPubs.includes(myPubHex);
     const isSelected = prop.docIdHex === selectedProposalId;
+    const isCompareBase = compareSelectActive && compareBaseId === prop.docIdHex;
+    const isDropTarget = dragOverProposalId === prop.docIdHex && dragProposalId !== prop.docIdHex;
+    const isDragging = dragProposalId === prop.docIdHex;
     const heat =
       prop.quorumPct === null
         ? { quorumProgressPct: 0, quorumReached: false }
@@ -750,6 +798,9 @@ export function WorkspaceColumns({
             ? 'proposal-list-row--pending'
             : '',
       isSelected ? 'proposal-list-row--selected' : '',
+      isCompareBase ? 'proposal-list-row--compare-base' : '',
+      isDropTarget ? 'proposal-list-row--drop-target' : '',
+      isDragging ? 'proposal-list-row--dragging' : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -760,17 +811,64 @@ export function WorkspaceColumns({
         data-proposal-id={prop.docIdHex}
         className={rowClass}
         role="listitem"
+        draggable={!isHiddenRow && subjectProposals.length >= 2}
+        onDragStart={(e) => {
+          setDragProposalId(prop.docIdHex);
+          e.dataTransfer.effectAllowed = 'link';
+          e.dataTransfer.setData('text/plain', prop.docIdHex);
+        }}
+        onDragOver={(e) => {
+          if (!dragProposalId || dragProposalId === prop.docIdHex) {
+            return;
+          }
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'link';
+          if (dragOverProposalId !== prop.docIdHex) {
+            setDragOverProposalId(prop.docIdHex);
+          }
+        }}
+        onDragLeave={() => {
+          if (dragOverProposalId === prop.docIdHex) {
+            setDragOverProposalId(null);
+          }
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const sourceId = dragProposalId || e.dataTransfer.getData('text/plain');
+          if (sourceId && sourceId !== prop.docIdHex) {
+            openComparisonPair(sourceId, prop.docIdHex);
+          } else {
+            setDragProposalId(null);
+            setDragOverProposalId(null);
+          }
+        }}
+        onDragEnd={() => {
+          setDragProposalId(null);
+          setDragOverProposalId(null);
+        }}
       >
         <button
           type="button"
           className="proposal-list-row__main"
           onClick={() => {
+            if (compareSelectActive && !isHiddenRow) {
+              if (!compareBaseId) {
+                setCompareBaseId(prop.docIdHex);
+              } else if (compareBaseId === prop.docIdHex) {
+                setCompareBaseId(null);
+              } else {
+                openComparisonPair(compareBaseId, prop.docIdHex);
+              }
+              return;
+            }
             closeComposerOnly();
             onSelectProposal(prop.docIdHex);
           }}
         >
           <div className="proposal-list-row__head">
             <span className="proposal-list-row__title">{prop.title}</span>
+            {isCompareBase && <span className="chip chip--stze">1ª · Base</span>}
+            {isDropTarget && <span className="chip chip--memb">Solte para comparar</span>}
             {prop.parentHashHex && (
               <span className="feed-row__muted" title="Derivação de outra proposta">
                 <MaterialIcon name="fork_right" />
@@ -829,6 +927,12 @@ export function WorkspaceColumns({
             );
             setConvertUseExamples(true);
           },
+        },
+        {
+          id: 'tech-details',
+          label: 'Detalhes técnicos',
+          icon: 'info',
+          onSelect: () => setTechDetailsModalOpen(true),
         },
         {
           id: 'toggle-hide-proposal',
@@ -1357,7 +1461,7 @@ export function WorkspaceColumns({
                     <MaterialIcon name="forum" />
                     <h2 className="md-title-medium">Nenhum assunto em {categoryTitle}</h2>
                     <p className="md-body-medium">
-                      Abra o primeiro assunto desta categoria para começar a enviar e apoiar
+                      Abra o primeiro assunto desta categoria para começar a enviar e dar pick
                       propostas.
                     </p>
                     {!showNewSubjectForm && (
@@ -1499,24 +1603,73 @@ export function WorkspaceColumns({
                           </>
                         )}
                       </p>
-                      {selectedSubject.body && (
-                        <button
-                          type="button"
-                          className="subject-details-toggle"
-                          aria-expanded={subjectDetailsExpanded}
-                          onClick={() => setSubjectDetailsExpanded((prev) => !prev)}
-                        >
-                          <span>{subjectDetailsExpanded ? 'Ocultar detalhes' : 'Detalhes'}</span>
-                          <MaterialIcon
-                            name={subjectDetailsExpanded ? 'expand_less' : 'expand_more'}
-                          />
-                        </button>
-                      )}
+                      <div className="btn-row" style={{ gap: 6 }}>
+                        {subjectProposals.length >= 2 && (
+                          <button
+                            type="button"
+                            className={
+                              compareSelectActive
+                                ? 'subject-details-toggle subject-details-toggle--active'
+                                : 'subject-details-toggle'
+                            }
+                            aria-pressed={compareSelectActive}
+                            onClick={() => {
+                              setCompareSelectActive((prev) => !prev);
+                              setCompareBaseId(null);
+                            }}
+                          >
+                            <MaterialIcon name="compare_arrows" />
+                            <span>{compareSelectActive ? 'Cancelar' : 'Comparar'}</span>
+                          </button>
+                        )}
+                        {selectedSubject.body && (
+                          <button
+                            type="button"
+                            className="subject-details-toggle"
+                            aria-expanded={subjectDetailsExpanded}
+                            onClick={() => setSubjectDetailsExpanded((prev) => !prev)}
+                          >
+                            <span>{subjectDetailsExpanded ? 'Ocultar detalhes' : 'Detalhes'}</span>
+                            <MaterialIcon
+                              name={subjectDetailsExpanded ? 'expand_less' : 'expand_more'}
+                            />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     {selectedSubject.body && subjectDetailsExpanded && (
                       <p className="subject-stage-header__body">{selectedSubject.body}</p>
                     )}
                   </header>
+
+                  {compareSelectActive && (
+                    <div className="compare-select-banner" role="status">
+                      <MaterialIcon name="compare_arrows" />
+                      <span className="compare-select-banner__text">
+                        {!compareBaseId ? (
+                          'Toque na 1ª proposta (Base) ou arraste uma sobre outra.'
+                        ) : (
+                          <>
+                            Base:{' '}
+                            <strong>
+                              {subjectProposals.find((p) => p.docIdHex === compareBaseId)?.title ??
+                                'Selecionada'}
+                            </strong>{' '}
+                            → Agora toque na 2ª proposta para comparar.
+                          </>
+                        )}
+                      </span>
+                      {compareBaseId && (
+                        <button
+                          type="button"
+                          className="btn btn--outlined btn--sm"
+                          onClick={() => setCompareBaseId(null)}
+                        >
+                          Trocar
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {subjectProposals.length === 0 ? (
                     <div className="empty-state">
@@ -1619,8 +1772,8 @@ export function WorkspaceColumns({
                               <MaterialIcon name="history" />
                               <span>
                                 {showSuperseded
-                                  ? 'Recolher versões sem apoio'
-                                  : `Versões sem apoio (${supersededProposals.length})`}
+                                  ? 'Recolher versões sem pick'
+                                  : `Versões sem pick (${supersededProposals.length})`}
                               </span>
                             </button>
                           )}
@@ -1966,17 +2119,38 @@ export function WorkspaceColumns({
                         </>
                       )}
 
-                      <OverflowMenu items={proposalOverflowItems} label="Ações da proposta" />
+                      {navProposals.length > 1 && activeNavIndex >= 0 && (
+                        <div
+                          className="proposal-drawer-nav gov-tabular"
+                          aria-label="Navegar entre propostas"
+                        >
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn--xs"
+                            disabled={!prevNavProposal}
+                            onClick={() => prevNavProposal && stepToProposal(prevNavProposal)}
+                            title="Proposta anterior"
+                            aria-label="Proposta anterior"
+                          >
+                            <MaterialIcon name="chevron_left" />
+                          </button>
+                          <span className="proposal-drawer-nav__counter">
+                            {activeNavIndex + 1}/{navProposals.length}
+                          </span>
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn--xs"
+                            disabled={!nextNavProposal}
+                            onClick={() => nextNavProposal && stepToProposal(nextNavProposal)}
+                            title="Próxima proposta"
+                            aria-label="Próxima proposta"
+                          >
+                            <MaterialIcon name="chevron_right" />
+                          </button>
+                        </div>
+                      )}
 
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={closeAllOverlay}
-                        title="Fechar (Esc)"
-                        aria-label="Fechar detalhes da proposta"
-                      >
-                        <MaterialIcon name="close" />
-                      </button>
+                      <OverflowMenu items={proposalOverflowItems} label="Ações da proposta" />
                     </div>
                   </header>
 
@@ -2028,68 +2202,15 @@ export function WorkspaceColumns({
                     >
                       {!(
                         isMobileDrawerViewport &&
-                        isForkSplitActive &&
-                        mobileForkPane === 'edit'
+                        ((isForkSplitActive && mobileForkPane === 'edit') || isDiffSplitActive)
                       ) && (
                         <div className="detail-drawer__pane">
-                          {/* Barra Única Integrada de Consenso / Estado / Prazo */}
-                          <section className="consensus-bar">
-                            <div className="consensus-bar__header gov-tabular">
-                              <strong className="consensus-bar__status">
-                                {activeProposal.quorumPct === null
-                                  ? activeProposal.status === 'APPROVED'
-                                    ? `Mais apoiada no encerramento · ${activeProposal.pickCount} apoio(s)`
-                                    : `Assunto aberto · ${activeProposal.pickCount} apoio(s)`
-                                  : activeProposal.status === 'APPROVED'
-                                    ? `Aprovada no prazo · ${activeProposal.pickCount} apoios`
-                                    : activeProposal.status === 'EXPIRED'
-                                      ? `Prazo encerrado sem quórum · ${activeProposal.pickCount} de ${activeRequiredVotes}`
-                                      : activeHeat.quorumReached
-                                        ? `Consenso atingido · ${activeProposal.pickCount} apoios`
-                                        : `${activeProposal.pickCount} de ${activeRequiredVotes} apoios necessários`}
-                              </strong>
-                              <span className="consensus-bar__meta">
-                                {activeProposal.quorumPct === null
-                                  ? 'Sem meta de quórum'
-                                  : `Quórum de ${activeProposal.quorumPct}% (${activeMembersCount} membros ativos)`}
-                              </span>
-                            </div>
-
-                            {activeProposal.quorumPct !== null && (
-                              <div className="progress-track" aria-hidden="true">
-                                <div
-                                  className={
-                                    activeHeat.quorumReached || activeProposal.status === 'APPROVED'
-                                      ? 'progress-fill progress-fill--consensus'
-                                      : 'progress-fill'
-                                  }
-                                  style={{
-                                    width: `${activeHeat.quorumProgressPct}%`,
-                                  }}
-                                />
-                              </div>
-                            )}
-
-                            {activeProposal.deadlineUnixSeconds !== null && (
-                              <p className="md-label-medium" style={{ marginTop: 8 }}>
-                                {activeProposal.isVotingOpen
-                                  ? `Prazo limite: ${formatDeadlineShort(activeProposal.deadlineUnixSeconds)}`
-                                  : `Prazo encerrado em ${formatDeadlineShort(activeProposal.deadlineUnixSeconds)}`}
-                              </p>
-                            )}
-
-                            <SupportersCollapsible
-                              supporterPubs={activeProposal.supporterPubs}
-                              members={members}
-                              myPubHex={myPubHex}
-                            />
-                          </section>
-
                           {activeProposal.parentHashHex && (
                             <button
                               type="button"
                               className="proposal-detail__lineage"
                               onClick={() => {
+                                setProposalDetailsExpanded(false);
                                 closeComposerOnly();
                                 onSelectProposal(activeProposal.parentHashHex);
                               }}
@@ -2118,6 +2239,103 @@ export function WorkspaceColumns({
                             </div>
                           </div>
 
+                          <div className="proposal-summary-bar gov-tabular">
+                            <span
+                              className={
+                                activeHeat.quorumReached || activeProposal.status === 'APPROVED'
+                                  ? 'chip chip--memb'
+                                  : activeProposal.status === 'EXPIRED'
+                                    ? 'chip chip--left'
+                                    : 'chip'
+                              }
+                            >
+                              {activeProposal.quorumPct === null
+                                ? `${activeProposal.pickCount} pick(s)`
+                                : activeProposal.status === 'APPROVED'
+                                  ? `Aprovada · ${activeProposal.pickCount} picks`
+                                  : activeProposal.status === 'EXPIRED'
+                                    ? `Encerrada · ${activeProposal.pickCount}/${activeRequiredVotes}`
+                                    : activeHeat.quorumReached
+                                      ? `Consenso · ${activeProposal.pickCount} picks`
+                                      : `${activeProposal.pickCount}/${activeRequiredVotes} picks`}
+                            </span>
+
+                            {activeProposal.deadlineUnixSeconds !== null && (
+                              <span className="proposal-summary-bar__deadline">
+                                {formatDeadlineShort(activeProposal.deadlineUnixSeconds)}
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              className="subject-details-toggle"
+                              aria-expanded={proposalDetailsExpanded}
+                              onClick={() => setProposalDetailsExpanded((prev) => !prev)}
+                            >
+                              <span>
+                                {proposalDetailsExpanded ? 'Ocultar detalhes' : 'Detalhes'}
+                              </span>
+                              <MaterialIcon
+                                name={proposalDetailsExpanded ? 'expand_less' : 'expand_more'}
+                              />
+                            </button>
+                          </div>
+
+                          {proposalDetailsExpanded && (
+                            <section className="consensus-bar">
+                              <div className="consensus-bar__header gov-tabular">
+                                <strong className="consensus-bar__status">
+                                  {activeProposal.quorumPct === null
+                                    ? activeProposal.status === 'APPROVED'
+                                      ? `Mais apoiada no encerramento · ${activeProposal.pickCount} pick(s)`
+                                      : `Assunto aberto · ${activeProposal.pickCount} pick(s)`
+                                    : activeProposal.status === 'APPROVED'
+                                      ? `Aprovada no prazo · ${activeProposal.pickCount} picks`
+                                      : activeProposal.status === 'EXPIRED'
+                                        ? `Prazo encerrado sem quórum · ${activeProposal.pickCount} de ${activeRequiredVotes}`
+                                        : activeHeat.quorumReached
+                                          ? `Consenso atingido · ${activeProposal.pickCount} picks`
+                                          : `${activeProposal.pickCount} de ${activeRequiredVotes} picks necessários`}
+                                </strong>
+                                <span className="consensus-bar__meta">
+                                  {activeProposal.quorumPct === null
+                                    ? 'Sem meta de quórum'
+                                    : `Quórum de ${activeProposal.quorumPct}% (${activeMembersCount} membros ativos)`}
+                                </span>
+                              </div>
+
+                              {activeProposal.quorumPct !== null && (
+                                <div className="progress-track" aria-hidden="true">
+                                  <div
+                                    className={
+                                      activeHeat.quorumReached ||
+                                      activeProposal.status === 'APPROVED'
+                                        ? 'progress-fill progress-fill--consensus'
+                                        : 'progress-fill'
+                                    }
+                                    style={{
+                                      width: `${activeHeat.quorumProgressPct}%`,
+                                    }}
+                                  />
+                                </div>
+                              )}
+
+                              {activeProposal.deadlineUnixSeconds !== null && (
+                                <p className="md-label-medium" style={{ marginTop: 4 }}>
+                                  {activeProposal.isVotingOpen
+                                    ? `Prazo limite: ${formatDeadlineShort(activeProposal.deadlineUnixSeconds)}`
+                                    : `Prazo encerrado em ${formatDeadlineShort(activeProposal.deadlineUnixSeconds)}`}
+                                </p>
+                              )}
+
+                              <SupportersCollapsible
+                                supporterPubs={activeProposal.supporterPubs}
+                                members={members}
+                                myPubHex={myPubHex}
+                              />
+                            </section>
+                          )}
+
                           <ProposalFieldsRenderer fields={activeProposal.fields} />
 
                           {childForks.length > 0 && (
@@ -2144,40 +2362,13 @@ export function WorkspaceColumns({
                                       </span>
                                     </div>
                                     <span className="chip gov-tabular">
-                                      {child.pickCount} apoio(s)
+                                      {child.pickCount} pick(s)
                                     </span>
                                   </button>
                                 ))}
                               </div>
                             </section>
                           )}
-
-                          <details className="progressive-details">
-                            <summary>
-                              <span>Detalhes técnicos</span>
-                              <MaterialIcon name="expand_more" />
-                            </summary>
-                            <div className="progressive-details__body">
-                              <div className="md-body-small">
-                                <strong>ID:</strong>{' '}
-                                <span className="mono">{shortHex(activeProposal.docIdHex)}</span>
-                              </div>
-                              <div className="md-body-small">
-                                <strong>Identificador completo:</strong>{' '}
-                                <span className="mono" style={{ wordBreak: 'break-all' }}>
-                                  {activeProposal.docIdHex}
-                                </span>
-                              </div>
-                              {activeProposal.parentHashHex && (
-                                <div className="md-body-small">
-                                  <strong>Proposta de origem:</strong>{' '}
-                                  <span className="mono" style={{ wordBreak: 'break-all' }}>
-                                    {activeProposal.parentHashHex}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          </details>
                         </div>
                       )}
 
@@ -2258,59 +2449,196 @@ export function WorkspaceColumns({
                         )}
 
                       {isDiffSplitActive && (
-                        <div className="detail-drawer__pane detail-drawer__pane--editor">
-                          <div className="composer-card__header">
-                            <div className="btn-row">
-                              <MaterialIcon name="compare_arrows" />
-                              <h2 className="md-title-medium">Comparação entre versões</h2>
+                        <div
+                          className="detail-drawer__pane detail-drawer__pane--editor"
+                          style={
+                            isMobileDrawerViewport
+                              ? { borderTop: 'none', paddingTop: 0 }
+                              : undefined
+                          }
+                        >
+                          {!isMobileDrawerViewport && (
+                            <div className="composer-card__header">
+                              <div className="btn-row">
+                                <MaterialIcon name="compare_arrows" />
+                                <h2 className="md-title-medium">Comparação entre versões</h2>
+                              </div>
                             </div>
-                          </div>
+                          )}
 
                           <ProposalDiffPanel
                             targetProposal={activeProposal}
                             candidates={subjectProposals}
-                            defaultBaseId={activeProposal.parentHashHex}
+                            defaultBaseId={diffBaseOverrideId ?? activeProposal.parentHashHex}
+                            myPubHex={myPubHex}
                           />
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <footer
-                    className="detail-drawer__mobile-bar"
-                    aria-label="Ações principais da proposta"
-                  >
-                    {renderVotePill(activeProposal)}
-
-                    <button
-                      type="button"
-                      className={
-                        isForkSplitActive ? 'btn btn--primary btn--sm' : 'btn btn--outlined btn--sm'
-                      }
-                      aria-pressed={isForkSplitActive}
-                      disabled={busy}
-                      onClick={() => toggleForkSplit(activeProposal)}
+                  {isMobileDrawerViewport && (
+                    <footer
+                      className="detail-drawer__mobile-bar"
+                      aria-label="Ações principais da proposta"
                     >
-                      <MaterialIcon name="fork_right" />
-                      <span>Síntese</span>
-                    </button>
+                      <div className="detail-drawer__mobile-actions">
+                        <button
+                          type="button"
+                          className={
+                            isDiffSplitActive
+                              ? 'btn btn--primary btn--sm'
+                              : 'btn btn--outlined btn--sm'
+                          }
+                          aria-pressed={isDiffSplitActive}
+                          onClick={() => toggleDiffSplit(activeProposal)}
+                        >
+                          <MaterialIcon name="compare_arrows" />
+                          <span>Comparar</span>
+                        </button>
 
-                    <button
-                      type="button"
-                      className={
-                        isDiffSplitActive ? 'btn btn--primary btn--sm' : 'btn btn--outlined btn--sm'
-                      }
-                      aria-pressed={isDiffSplitActive}
-                      onClick={() => toggleDiffSplit(activeProposal)}
-                    >
-                      <MaterialIcon name="compare_arrows" />
-                      <span>Comparar</span>
-                    </button>
-                  </footer>
+                        <button
+                          type="button"
+                          className={
+                            isForkSplitActive
+                              ? 'btn btn--primary btn--sm'
+                              : 'btn btn--outlined btn--sm'
+                          }
+                          aria-pressed={isForkSplitActive}
+                          disabled={busy}
+                          onClick={() => toggleForkSplit(activeProposal)}
+                        >
+                          <MaterialIcon name="fork_right" />
+                          <span>Síntese</span>
+                        </button>
+                      </div>
+
+                      {(() => {
+                        const isMyPick = activeProposal.supporterPubs.includes(myPubHex);
+                        return (
+                          <PickButton
+                            count={activeProposal.pickCount}
+                            picked={isMyPick}
+                            disabled={busy || !activeProposal.isVotingOpen}
+                            size="lg"
+                            onClick={() =>
+                              void onPickProposal(activeProposal.scope, activeProposal.docIdHex)
+                            }
+                            ariaLabel={
+                              isMyPick
+                                ? `Picked (${activeProposal.pickCount})`
+                                : activeProposal.isVotingOpen
+                                  ? `Dar pick (${activeProposal.pickCount})`
+                                  : `Votação encerrada (${activeProposal.pickCount})`
+                            }
+                          />
+                        );
+                      })()}
+                    </footer>
+                  )}
                 </>
               )
             )}
           </aside>
+        </div>
+      )}
+
+      {techDetailsModalOpen && activeProposal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tech-details-heading"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setTechDetailsModalOpen(false);
+            }
+          }}
+        >
+          <div className="modal-card stack">
+            <div className="composer-card__header">
+              <div className="btn-row">
+                <MaterialIcon name="info" />
+                <h2 id="tech-details-heading" className="md-title-medium">
+                  Detalhes técnicos
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="icon-btn icon-btn--xs"
+                onClick={() => setTechDetailsModalOpen(false)}
+                aria-label="Fechar detalhes técnicos"
+              >
+                <MaterialIcon name="close" />
+              </button>
+            </div>
+            <div className="progressive-details__body">
+              <div className="btn-row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <div className="md-body-small">
+                  <strong>ID:</strong>{' '}
+                  <span className="mono">{shortHex(activeProposal.docIdHex)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--outlined btn--sm"
+                  onClick={() => handleCopyTechValue('shortId', shortHex(activeProposal.docIdHex))}
+                >
+                  <MaterialIcon
+                    name={copiedTechField === 'shortId' ? 'check_circle' : 'content_copy'}
+                  />
+                  <span>{copiedTechField === 'shortId' ? 'Copiado' : 'Copiar'}</span>
+                </button>
+              </div>
+
+              <div
+                className="btn-row"
+                style={{ justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}
+              >
+                <div className="md-body-small" style={{ minWidth: 0, flex: 1 }}>
+                  <strong>Identificador completo:</strong>{' '}
+                  <span className="mono" style={{ wordBreak: 'break-all' }}>
+                    {activeProposal.docIdHex}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--outlined btn--sm"
+                  onClick={() => handleCopyTechValue('fullId', activeProposal.docIdHex)}
+                >
+                  <MaterialIcon
+                    name={copiedTechField === 'fullId' ? 'check_circle' : 'content_copy'}
+                  />
+                  <span>{copiedTechField === 'fullId' ? 'Copiado' : 'Copiar'}</span>
+                </button>
+              </div>
+
+              {activeProposal.parentHashHex && (
+                <div
+                  className="btn-row"
+                  style={{ justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}
+                >
+                  <div className="md-body-small" style={{ minWidth: 0, flex: 1 }}>
+                    <strong>Proposta de origem:</strong>{' '}
+                    <span className="mono" style={{ wordBreak: 'break-all' }}>
+                      {activeProposal.parentHashHex}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn--outlined btn--sm"
+                    onClick={() =>
+                      handleCopyTechValue('parentId', activeProposal.parentHashHex ?? '')
+                    }
+                  >
+                    <MaterialIcon
+                      name={copiedTechField === 'parentId' ? 'check_circle' : 'content_copy'}
+                    />
+                    <span>{copiedTechField === 'parentId' ? 'Copiado' : 'Copiar'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

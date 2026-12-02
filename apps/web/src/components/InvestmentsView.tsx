@@ -50,7 +50,7 @@ function statusChip(status: InvestmentView['status']): {
     case 'APPROVED':
       return { className: 'chip chip--memb', label: 'Oficializado' };
     case 'PENDING':
-      return { className: 'chip chip--stze', label: 'Em apoio' };
+      return { className: 'chip chip--stze', label: 'Em pick' };
     case 'EXPIRED':
       return { className: 'chip chip--left', label: 'Expirado' };
     case 'INVALID_REDEMPTION':
@@ -247,7 +247,7 @@ export function InvestmentsView({
                 <h2 className="md-title-large">Participações da Comunidade</h2>
                 <p className="md-body-medium">
                   Participações calculadas sobre registros de investimento oficializados por quórum.
-                  Governança permanece 1 membro ativo = 1 apoio (sem proprietário).
+                  Governança permanece 1 membro ativo = 1 pick (sem proprietário).
                 </p>
               </div>
               {ledger.timeline.length > 0 && (
@@ -278,9 +278,9 @@ export function InvestmentsView({
                 <strong className="md-title-medium gov-tabular">{ledger.investorCount}</strong>
               </div>
               <div className="kv-box">
-                <span className="md-label-medium">Registros oficiais / em apoio</span>
+                <span className="md-label-medium">Registros oficiais / em pick</span>
                 <strong className="md-title-medium gov-tabular">
-                  {ledger.approvedCount} oficiais · {ledger.pendingCount} em apoio
+                  {ledger.approvedCount} oficiais · {ledger.pendingCount} em pick
                 </strong>
               </div>
               <div className="kv-box">
@@ -502,7 +502,7 @@ export function InvestmentsView({
                   </div>
 
                   <div className="field">
-                    <label htmlFor="invt-deadline">Prazo limite para apoios (dias, opcional)</label>
+                    <label htmlFor="invt-deadline">Prazo limite para picks (dias, opcional)</label>
                     <input
                       id="invt-deadline"
                       className="input"
@@ -533,7 +533,7 @@ export function InvestmentsView({
                 <div className="btn-row">
                   <button type="submit" className="btn btn--primary" disabled={busy}>
                     <MaterialIcon name="send" />
-                    <span>{revisingTarget ? 'Publicar revisão' : 'Submeter para apoio'}</span>
+                    <span>{revisingTarget ? 'Publicar revisão' : 'Submeter para pick'}</span>
                   </button>
                   <button
                     type="button"
@@ -550,11 +550,11 @@ export function InvestmentsView({
             </section>
           )}
 
-          {/* Registros em Fase de Apoio (PENDING) */}
+          {/* Registros em Fase de Pick (PENDING) */}
           <section className="card">
             <div className="card__header">
               <div>
-                <h2 className="md-title-large">Em Fase de Apoio ({pendingInvestments.length})</h2>
+                <h2 className="md-title-large">Em Fase de Pick ({pendingInvestments.length})</h2>
                 <p className="md-body-medium">
                   Leia a descrição e apoie apenas se concordar com os valores e comprovações. Ao
                   atingir o quórum, o registro torna-se oficial e imutável.
@@ -604,7 +604,7 @@ export function InvestmentsView({
                                 ? `+${item.units} un.`
                                 : `-${item.units} un.`}
                             </span>
-                            <span className="chip chip--stze">Em apoio</span>
+                            <span className="chip chip--stze">Em pick</span>
                           </div>
                           <h3 className="md-title-medium" style={{ marginTop: 6 }}>
                             {item.title}
@@ -644,7 +644,7 @@ export function InvestmentsView({
                               onClick={() => void onWithdrawInvestmentSupport(item.docIdHex)}
                             >
                               <MaterialIcon name="remove_circle" />
-                              <span>Retirar apoio</span>
+                              <span>Retirar pick</span>
                             </button>
                           ) : (
                             <button
@@ -657,13 +657,13 @@ export function InvestmentsView({
                               disabled={busy}
                               title={
                                 willSealOnSupport
-                                  ? 'Este apoio completa o quórum e oficializa o registro permanentemente'
-                                  : 'Apoiar este registro'
+                                  ? 'Este pick completa o quórum e oficializa o registro permanentemente'
+                                  : 'Pick este registro'
                               }
                               onClick={() => void onSupportInvestment(item.docIdHex)}
                             >
-                              <MaterialIcon name="how_to_vote" />
-                              <span>{willSealOnSupport ? 'Apoiar e oficializar' : 'Apoiar'}</span>
+                              <MaterialIcon name="pick" />
+                              <span>{willSealOnSupport ? 'Pick e oficializar' : 'Pick'}</span>
                             </button>
                           )}
                         </div>
@@ -678,7 +678,7 @@ export function InvestmentsView({
                       <div style={{ marginTop: 10 }}>
                         <div className="btn-row" style={{ justifyContent: 'space-between' }}>
                           <span className="md-label-medium gov-tabular">
-                            Apoios: {item.pickCount} de {item.requiredVotes} necessários (
+                            Picks: {item.pickCount} de {item.requiredVotes} necessários (
                             {item.quorumPct}%)
                           </span>
                         </div>
@@ -752,7 +752,7 @@ export function InvestmentsView({
                           <p className="md-label-medium">
                             Titular: <strong>{resolveName(item.investorPubHex)}</strong> ·
                             Oficializado em {formatDateMs(item.approvedAtMs)} · {item.pickCount}{' '}
-                            {item.pickCount === 1 ? 'apoio' : 'apoios'}
+                            {item.pickCount === 1 ? 'pick' : 'picks'}
                             {item.policyAtApprovalVersionIndex !== null
                               ? ` · Estatuto v${item.policyAtApprovalVersionIndex}`
                               : ''}
@@ -794,18 +794,18 @@ export function InvestmentsView({
                             {formatDateMs(item.timestampMs)}
                           </div>
                           <div className="md-label-medium">
-                            Quórum na aprovação: {item.pickCount} apoio(s) (exigido{' '}
+                            Quórum na aprovação: {item.pickCount} pick(s) (exigido{' '}
                             {item.approvalRequiredVotes ?? item.requiredVotes} de{' '}
                             {item.approvalActiveMembersCount ?? '?'} membros ativos)
                           </div>
 
                           <div className="doc-list" style={{ marginTop: 2 }}>
                             <strong className="md-label-medium">
-                              Trilha de apoios registrados:
+                              Trilha de picks registrados:
                             </strong>
                             {item.approverEvents.map((ev) => (
                               <div key={ev.pickDocIdHex} className="md-label-medium">
-                                • {ev.action === 'SUPPORT' ? 'Apoiado' : 'Retirado'} por{' '}
+                                • {ev.action === 'SUPPORT' ? 'Picked' : 'Retirado'} por{' '}
                                 {resolveName(ev.authorPubHex, ev.authorName)} ·{' '}
                                 {formatDateMs(ev.timestampMs)}
                               </div>

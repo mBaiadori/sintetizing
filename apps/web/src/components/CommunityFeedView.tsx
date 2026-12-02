@@ -609,7 +609,7 @@ export function CommunityFeedView({
                   : 'Nenhuma proposta publicada ainda'}
               </h2>
               <p className="md-body-medium">
-                Abra o primeiro assunto para iniciar as deliberações e colher apoios da comunidade.
+                Abra o primeiro assunto para iniciar as deliberações e colher picks da comunidade.
               </p>
               <button
                 type="button"
@@ -669,7 +669,7 @@ export function CommunityFeedView({
                           subject.isExpired
                             ? 'Prazo encerrado'
                             : needsMyPick
-                              ? 'Aguardando seu apoio'
+                              ? 'Aguardando seu pick'
                               : undefined
                         }
                         onClick={() => onOpenSubject(item.categoryId, subject.scope)}
@@ -708,7 +708,7 @@ export function CommunityFeedView({
                               · {proposalCountLabel}
                             </span>
                             {myPickedProposal && (
-                              <span className="feed-row__my-pick">· Você apoiou</span>
+                              <span className="feed-row__my-pick">· Você picku</span>
                             )}
                           </div>
                         </div>
@@ -716,7 +716,7 @@ export function CommunityFeedView({
                         <div className="feed-row__quorum">
                           {subject.quorumPct === null ? (
                             <span className="feed-quorum-num gov-tabular">
-                              {leadingProposal?.pickCount ?? 0} apoio(s)
+                              {leadingProposal?.pickCount ?? 0} pick(s)
                             </span>
                           ) : (
                             <span
@@ -760,9 +760,9 @@ export function CommunityFeedView({
                           isExpired
                             ? 'Prazo encerrado'
                             : item.isMyPick
-                              ? 'Você apoiou esta proposta'
+                              ? 'Você picku esta proposta'
                               : needsMyPick
-                                ? 'Aguardando seu apoio'
+                                ? 'Aguardando seu pick'
                                 : undefined
                         }
                         onClick={() =>
@@ -836,7 +836,7 @@ export function CommunityFeedView({
                         <div className="feed-row__quorum">
                           {proposal.quorumPct === null ? (
                             <span className="feed-quorum-num gov-tabular">
-                              {proposal.pickCount} apoio(s)
+                              {proposal.pickCount} pick(s)
                             </span>
                           ) : (
                             <span

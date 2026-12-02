@@ -519,7 +519,7 @@ export function NavigationRail({
                   {pendingSupportCount > 0 && (
                     <span
                       className="tree-badge gov-tabular"
-                      title={`${pendingSupportCount} assunto(s) aguardando seu apoio`}
+                      title={`${pendingSupportCount} assunto(s) aguardando seu pick`}
                     >
                       {pendingSupportCount}
                     </span>
@@ -603,7 +603,7 @@ export function NavigationRail({
                     {pendingInvestmentCount > 0 && (
                       <span
                         className="tree-badge gov-tabular"
-                        title={`${pendingInvestmentCount} registro(s) aguardando apoio`}
+                        title={`${pendingInvestmentCount} registro(s) aguardando pick`}
                       >
                         {pendingInvestmentCount}
                       </span>
@@ -1000,7 +1000,7 @@ export function NavigationRail({
               className={
                 activeView === 'profile' ? 'sidebar-user sidebar-user--active' : 'sidebar-user'
               }
-              title="Meu perfil e histórico de apoios"
+              title="Meu perfil e histórico de picks"
               aria-current={activeView === 'profile' ? 'page' : undefined}
             >
               <span className="sidebar-user__avatar">{getInitials(identityName, 'EU')}</span>

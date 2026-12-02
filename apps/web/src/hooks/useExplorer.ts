@@ -1638,8 +1638,8 @@ export function useExplorer() {
           result: res.docIdHex,
           status:
             operation === InvestmentOperation.REDEMPTION
-              ? 'Resgate .invt enviado para apoio da comunidade.'
-              : 'Aporte .invt enviado para apoio da comunidade.',
+              ? 'Resgate .invt enviado para pick da comunidade.'
+              : 'Aporte .invt enviado para pick da comunidade.',
         };
       }),
     [
@@ -1802,7 +1802,7 @@ export function useExplorer() {
             await refreshWorkshops(firstSeededId, nextProj);
           }
 
-          return `Seed (${scale}) concluído: ${stats.communities} comunidades, ${stats.members} membros, ${stats.categories} categorias, ${stats.subjects} assuntos, ${stats.proposals} propostas, ${stats.investments} registros .invt, ${stats.picks} apoios e ${stats.chatPackets} pacotes .chat.`;
+          return `Seed (${scale}) concluído: ${stats.communities} comunidades, ${stats.members} membros, ${stats.categories} categorias, ${stats.subjects} assuntos, ${stats.proposals} propostas, ${stats.investments} registros .invt, ${stats.picks} picks e ${stats.chatPackets} pacotes .chat.`;
         } finally {
           setSeedProgress(null);
         }

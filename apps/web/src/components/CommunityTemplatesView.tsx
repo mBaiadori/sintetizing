@@ -275,8 +275,8 @@ export function CommunityTemplatesView({
     if (isMyPick) {
       return (
         <button type="button" className="vote-pill vote-pill--active" disabled>
-          <MaterialIcon name="check_circle" filled />
-          <span className="gov-tabular">Apoiado · {tpl.pickCount}</span>
+          <MaterialIcon name="pick" filled />
+          <span className="gov-tabular">Picked · {tpl.pickCount}</span>
         </button>
       );
     }
@@ -288,8 +288,8 @@ export function CommunityTemplatesView({
         onClick={() => void onPickTemplate(tpl.categoryId, tpl.docIdHex)}
         title="Eleger este modelo como o melhor desta categoria"
       >
-        <MaterialIcon name="how_to_vote" />
-        <span className="gov-tabular">Apoiar · {tpl.pickCount}</span>
+        <MaterialIcon name="pick" />
+        <span className="gov-tabular">Pick · {tpl.pickCount}</span>
       </button>
     );
   };

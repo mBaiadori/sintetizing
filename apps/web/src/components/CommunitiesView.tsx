@@ -809,9 +809,9 @@ export function CommunitiesView({
                                   className="btn btn--sm btn--consensus"
                                   disabled
                                 >
-                                  <MaterialIcon name="check_circle" filled />
+                                  <MaterialIcon name="pick" filled />
                                   <span className="gov-tabular">
-                                    Apoiado ({ver.supportCount}/{ver.requiredSupports})
+                                    Picked ({ver.supportCount}/{ver.requiredSupports})
                                   </span>
                                 </button>
                               ) : (
@@ -821,9 +821,9 @@ export function CommunitiesView({
                                   disabled={busy}
                                   onClick={() => void onSupportConfigVersion(ver.docIdHex)}
                                 >
-                                  <MaterialIcon name="how_to_vote" />
+                                  <MaterialIcon name="pick" />
                                   <span className="gov-tabular">
-                                    Apoiar ({ver.supportCount}/{ver.requiredSupports})
+                                    Pick ({ver.supportCount}/{ver.requiredSupports})
                                   </span>
                                 </button>
                               ))}
@@ -1112,7 +1112,7 @@ export function CommunitiesView({
                                         <span className="chip">Fundador</span>
                                       ) : (
                                         <span className="chip gov-tabular">
-                                          {m.pickCount} apoio(s)
+                                          {m.pickCount} pick(s)
                                         </span>
                                       )}
                                     </div>
@@ -1122,7 +1122,7 @@ export function CommunitiesView({
 
                                 {m.isFounder && (
                                   <span className="md-label-medium gov-tabular">
-                                    {m.pickCount} apoio(s)
+                                    {m.pickCount} pick(s)
                                   </span>
                                 )}
                               </article>

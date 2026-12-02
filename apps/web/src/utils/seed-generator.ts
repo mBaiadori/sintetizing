@@ -264,7 +264,7 @@ const SUBJECT_TOPICS = [
   'Reforma dos espaços compartilhados',
   'Programa de energia solar local',
   'Diretrizes de acessibilidade universal',
-  'Fundo de apoio a projetos novos',
+  'Fundo de pick a projetos novos',
   'Calendário de assembleias mensais',
   'Sistema de coleta seletiva',
   'Conectividade para áreas periféricas',
@@ -304,7 +304,7 @@ function deterministicPick<T>(items: readonly T[], index: number): T {
 
 /**
  * Gera um conjunto de dados completo e criptograficamente válido (pacotes TLV assinados em Ed25519)
- * para popular comunidades, membros, categorias, assuntos, propostas e apoios em grande escala.
+ * para popular comunidades, membros, categorias, assuntos, propostas e picks em grande escala.
  */
 export async function generateSeedDataset(params: {
   readonly identity: LocalIdentity;
@@ -520,7 +520,7 @@ export async function generateSeedDataset(params: {
       totalSubjects += 1;
     }
 
-    // 5. Propostas e Apoios (Picks)
+    // 5. Propostas e Picks (Picks)
     for (let sIdx = 0; sIdx < subjects.length; sIdx += 1) {
       const subj = subjects[sIdx]!;
       const subjectProposalIds: Uint8Array[] = [];
@@ -633,7 +633,7 @@ export async function generateSeedDataset(params: {
         subjectProposalIds.push(propDocId);
         totalProposals += 1;
 
-        // Distribui apoios (PICKS) de membros distintos; deixa ~30% dos assuntos sem voto do usuário local para popular pendências
+        // Distribui picks (PICKS) de membros distintos; deixa ~30% dos assuntos sem voto do usuário local para popular pendências
         const maxSupporters = Math.max(
           1,
           Math.floor(simMembers.length * config.maxPicksPerProposalRatio),
@@ -1061,7 +1061,7 @@ export async function generateSeedDataset(params: {
           author: simMembers[3]!,
           operation: InvestmentOperation.CONTRIBUTION,
           units: 25,
-          title: 'Inversor solar adicional (em fase de apoio)',
+          title: 'Inversor solar adicional (em fase de pick)',
           body: 'Equipamento avaliado em R$ 2.500,00 aguardando confirmação dos membros para entrar no cálculo de participação.',
           ts: invtStartTs + 2_400_000,
           supportersCount: Math.max(1, invtQuorumNeeded - 2),

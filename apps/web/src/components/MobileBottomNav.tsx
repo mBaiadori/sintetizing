@@ -333,7 +333,7 @@ export function MobileBottomNav({
               {pendingSupportCount > 0 && (
                 <span
                   className="mobile-bottom-nav__badge gov-tabular"
-                  aria-label={`${pendingSupportCount} assunto(s) aguardando apoio`}
+                  aria-label={`${pendingSupportCount} assunto(s) aguardando pick`}
                 >
                   {pendingSupportCount > 99 ? '99+' : pendingSupportCount}
                 </span>

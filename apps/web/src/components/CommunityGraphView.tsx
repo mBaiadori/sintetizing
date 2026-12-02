@@ -544,10 +544,10 @@ export function CommunityGraphView({
               <div className="graph-inspector__quorum-head gov-tabular">
                 <strong>
                   {proposal.quorumPct === null
-                    ? `Assunto aberto · ${proposal.pickCount} apoio(s)`
+                    ? `Assunto aberto · ${proposal.pickCount} pick(s)`
                     : quorumReached
-                      ? `Consenso atingido (${proposal.pickCount} apoios)`
-                      : `${proposal.pickCount} de ${requiredVotes} apoios (${quorumProgressPct}%)`}
+                      ? `Consenso atingido (${proposal.pickCount} picks)`
+                      : `${proposal.pickCount} de ${requiredVotes} picks (${quorumProgressPct}%)`}
                 </strong>
               </div>
               {proposal.quorumPct !== null && (
@@ -629,8 +629,8 @@ export function CommunityGraphView({
             <div className="graph-inspector__actions">
               {isMyPick ? (
                 <button type="button" className="vote-pill vote-pill--active" disabled>
-                  <MaterialIcon name="check_circle" filled />
-                  <span className="gov-tabular">Apoiado · {proposal.pickCount}</span>
+                  <MaterialIcon name="pick" filled />
+                  <span className="gov-tabular">Picked · {proposal.pickCount}</span>
                 </button>
               ) : (
                 <button
@@ -639,12 +639,12 @@ export function CommunityGraphView({
                   disabled={busy || !proposal.isVotingOpen}
                   onClick={() => void onPickProposal(proposal.scope, proposal.docIdHex)}
                   title={
-                    proposal.isVotingOpen ? 'Apoiar esta proposta' : 'Prazo de votação encerrado'
+                    proposal.isVotingOpen ? 'Pick esta proposta' : 'Prazo de votação encerrado'
                   }
                 >
-                  <MaterialIcon name="how_to_vote" />
+                  <MaterialIcon name="pick" />
                   <span className="gov-tabular">
-                    {proposal.isVotingOpen ? 'Apoiar' : 'Encerrada'} · {proposal.pickCount}
+                    {proposal.isVotingOpen ? 'Pick' : 'Encerrada'} · {proposal.pickCount}
                   </span>
                 </button>
               )}
@@ -743,7 +743,7 @@ export function CommunityGraphView({
                     >
                       <span className="graph-inspector__fork-title">{branch.title}</span>
                       <span className="gov-tabular">
-                        {branch.pickCount} {branch.pickCount === 1 ? 'apoio' : 'apoios'}
+                        {branch.pickCount} {branch.pickCount === 1 ? 'pick' : 'picks'}
                       </span>
                     </button>
                   ))}
@@ -929,7 +929,7 @@ export function CommunityGraphView({
           )}
         </span>
         <span className="graph-branch__supports gov-tabular">
-          {branch.pickCount} {branch.pickCount === 1 ? 'apoio' : 'apoios'}
+          {branch.pickCount} {branch.pickCount === 1 ? 'pick' : 'picks'}
           {branch.isMyPick ? ' · Você' : ''}
         </span>
       </span>
@@ -1128,7 +1128,7 @@ export function CommunityGraphView({
                     <>
                       <span>{scene.stats.subjectsCount} assunto(s)</span>
                       <span>· {scene.stats.proposalsCount} proposta(s)</span>
-                      <span>· {scene.stats.totalPicks} apoio(s)</span>
+                      <span>· {scene.stats.totalPicks} pick(s)</span>
                       <span>· {scene.stats.consensusCount} consenso(s)</span>
                     </>
                   )}

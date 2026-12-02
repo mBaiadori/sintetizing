@@ -327,7 +327,7 @@ export function App() {
           </div>
           <p className="md-body-medium" style={{ marginBottom: 16 }}>
             Crie sua identidade para participar de comunidades, publicar propostas e registrar seus
-            apoios.
+            picks.
           </p>
           {explorer.errorMessage && (
             <div className="banner banner--error" role="alert" style={{ marginBottom: 14 }}>
@@ -755,7 +755,7 @@ export function App() {
                     </button>
                     <div className="channel-title-wrap">
                       <MaterialIcon name="person" />
-                      <h1 className="channel-title">Meu Perfil e Apoios</h1>
+                      <h1 className="channel-title">Meu Perfil e Picks</h1>
                     </div>
                   </div>
                   <div className="channel-topbar__actions">

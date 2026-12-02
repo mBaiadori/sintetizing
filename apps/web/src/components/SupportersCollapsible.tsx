@@ -89,7 +89,7 @@ export function SupportersCollapsible({
       >
         <span className="supporters-collapsible__title">
           <MaterialIcon name="groups" />
-          <span className="gov-tabular">Ver apoiadores ({supporterPubs.length})</span>
+          <span className="gov-tabular">Ver picks ({supporterPubs.length})</span>
         </span>
         <MaterialIcon name={expanded ? 'expand_less' : 'expand_more'} />
       </button>
@@ -104,15 +104,15 @@ export function SupportersCollapsible({
                 className="supporters-collapsible__input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar apoiador..."
-                aria-label="Buscar apoiador"
+                placeholder="Buscar quem deu pick..."
+                aria-label="Buscar quem deu pick"
               />
               {searchQuery && (
                 <button
                   type="button"
                   className="icon-btn icon-btn--xs"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Limpar busca de apoiador"
+                  aria-label="Limpar busca"
                 >
                   <MaterialIcon name="close" />
                 </button>
@@ -122,7 +122,7 @@ export function SupportersCollapsible({
 
           {visibleSupporters.length === 0 ? (
             <p className="supporters-collapsible__empty">
-              Nenhum apoiador encontrado para "{searchQuery}".
+              Nenhum pick encontrado para "{searchQuery}".
             </p>
           ) : (
             <>
