@@ -14,6 +14,7 @@ import {
 } from '../utils/media-client.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
+import { Button, Input, TabList } from './ui/index.js';
 
 type FilesFilterKind = 'all' | 'images' | 'documents' | 'videos';
 
@@ -132,51 +133,37 @@ function VerifiedMediaPreview({
   }, [file.mimeType, file.sha256, serverUrl]);
 
   return (
-    <div className="stack-sm" style={{ marginTop: 6 }}>
+    <div className="stack-sm mt-1.5">
       {!serverUrl && (
-        <span className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
+        <span className="md-body-small text-removal">
           Configure um servidor de arquivos para visualizar esta imagem.
         </span>
       )}
 
       {loading && <span className="md-body-small">Carregando imagem...</span>}
 
-      {error && (
-        <span className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
-          {error}
-        </span>
-      )}
+      {error && <span className="md-body-small text-removal">{error}</span>}
 
       {file.mimeType === 'image/webp' && objectUrl && (
-        <div
-          style={{
-            borderRadius: 8,
-            overflow: 'hidden',
-            border: '1px solid var(--gov-border-default)',
-            background: 'var(--surface-subtle)',
-            maxHeight: 220,
-            display: 'flex',
-            justifyContent: 'center',
-          }}
-        >
+        <div className="flex max-h-[220px] justify-center overflow-hidden rounded-[var(--radius-sm)] border border-outline-variant bg-surface-subtle">
           <img
             src={objectUrl}
             alt={file.latestLabel}
-            style={{ maxWidth: '100%', maxHeight: 220, objectFit: 'contain' }}
+            className="max-h-[220px] max-w-full object-contain"
           />
         </div>
       )}
 
       <div className="btn-row">
-        <button
-          type="button"
-          className="btn btn--outlined btn--sm"
+        <Button
+          variant="outlined"
+          size="sm"
           disabled={downloading || !serverUrl}
           onClick={onDownload}
         >
           <MaterialIcon name="download" />
           <span>{downloading ? 'Baixando...' : 'Baixar arquivo'}</span>
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -326,7 +313,7 @@ export function CommunityFilesView({
     }
 
     return (
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', minWidth: 0 }}>
+      <div className="flex min-w-0 flex-wrap gap-x-3.5 gap-y-1">
         {usages.map((usage) => (
           <button
             key={`${usage.sourceKind}-${usage.docIdHex}`}
@@ -338,20 +325,7 @@ export function CommunityFilesView({
                 onOpenSubject(usage.subjectScope);
               }
             }}
-            style={{
-              padding: '2px 0',
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--gov-primary)',
-              font: 'inherit',
-              fontSize: '0.8125rem',
-              fontWeight: 500,
-              textAlign: 'left',
-              cursor: 'pointer',
-              minWidth: 0,
-              overflowWrap: 'anywhere',
-              whiteSpace: 'normal',
-            }}
+            className="min-w-0 cursor-pointer border-0 bg-transparent py-0.5 text-left text-[0.8125rem] font-medium whitespace-normal text-primary [overflow-wrap:anywhere] hover:underline"
           >
             {usage.sourceKind === 'PROPOSAL' ? 'Proposta' : 'Rascunho'}: {usage.title} (
             {usage.subjectTitle})
@@ -400,53 +374,31 @@ export function CommunityFilesView({
           </div>
 
           <div className="stack-sm">
-            <div className="tabs-scroll" role="tablist" aria-label="Filtrar arquivos por tipo">
-              {(
-                [
-                  ['all', 'Todos'],
-                  ['images', 'Imagens'],
-                  ['documents', 'Documentos'],
-                  ['videos', 'Vídeos'],
-                ] as const
-              ).map(([key, label]) => {
-                const isSelected = filter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    className={isSelected ? 'discord-tab discord-tab--active' : 'discord-tab'}
-                    style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-                    onClick={() => setFilter(key)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
+            <TabList
+              tabs={[
+                { id: 'all', label: 'Todos' },
+                { id: 'images', label: 'Imagens' },
+                { id: 'documents', label: 'Documentos' },
+                { id: 'videos', label: 'Vídeos' },
+              ]}
+              activeId={filter}
+              onChange={setFilter}
+              ariaLabel="Filtrar arquivos por tipo"
+            />
 
-            <div className="btn-row" style={{ justifyContent: 'space-between', gap: 10 }}>
-              <input
-                className="input"
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <Input
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar por nome, assunto ou proposta..."
                 aria-label="Buscar arquivos da comunidade"
-                style={{ flex: '1 1 240px', minWidth: 0 }}
+                className="min-w-0 flex-[1_1_240px]"
               />
 
               <label
                 htmlFor="files-include-drafts"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  minHeight: 44,
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                }}
+                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-sm text-on-surface"
               >
                 <input
                   id="files-include-drafts"
@@ -482,7 +434,7 @@ export function CommunityFilesView({
                         {
                           id: 'download-image',
                           label: isDownloading ? 'Baixando...' : 'Baixar arquivo',
-                          icon: 'download',
+                          icon: 'download' as const,
                           disabled: isDownloading || !activeMediaServerUrl,
                           onSelect: () => void handleDownloadFile(file),
                         },
@@ -491,20 +443,17 @@ export function CommunityFilesView({
                   {
                     id: 'copy-sha',
                     label: 'Copiar código SHA-256',
-                    icon: 'content_copy',
+                    icon: 'content_copy' as const,
                     onSelect: () => void copySha(file.sha256),
                   },
                 ];
 
                 return (
                   <article key={file.sha256} className="proposal-list-row" role="listitem">
-                    <div className="stack-xs" style={{ flex: 1, minWidth: 0 }}>
-                      <div className="proposal-list-row__head" style={{ minWidth: 0 }}>
+                    <div className="stack-xs min-w-0 flex-1">
+                      <div className="proposal-list-row__head min-w-0">
                         <MaterialIcon name={getMediaIcon(file.mimeType)} />
-                        <span
-                          className="proposal-list-row__title"
-                          style={{ minWidth: 0, overflowWrap: 'anywhere' }}
-                        >
+                        <span className="proposal-list-row__title min-w-0 [overflow-wrap:anywhere]">
                           {file.latestLabel}
                         </span>
                         <span
@@ -515,10 +464,7 @@ export function CommunityFilesView({
                       </div>
 
                       <div className="proposal-list-row__sub">
-                        <span
-                          className="proposal-list-row__meta gov-tabular"
-                          style={{ minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'normal' }}
-                        >
+                        <span className="proposal-list-row__meta gov-tabular min-w-0 whitespace-normal [overflow-wrap:anywhere]">
                           {formatFileTypeLabel(file.mimeType)} ·{' '}
                           {formatBytesCompact(file.sizeBytes)} · {formatDateMs(file.lastSeenMs)} ·{' '}
                           {file.usageCount} {file.usageCount === 1 ? 'uso' : 'usos'}
@@ -527,14 +473,7 @@ export function CommunityFilesView({
 
                       {renderUsagesList(file.usages)}
 
-                      {rowError && (
-                        <span
-                          className="md-body-small"
-                          style={{ color: 'var(--md-sys-color-error)' }}
-                        >
-                          {rowError}
-                        </span>
-                      )}
+                      {rowError && <span className="md-body-small text-removal">{rowError}</span>}
 
                       {isImage && isExpanded && (
                         <VerifiedMediaPreview
@@ -601,30 +540,21 @@ export function CommunityFilesView({
 
                 return (
                   <article key={video.url} className="proposal-list-row" role="listitem">
-                    <div className="stack-xs" style={{ flex: 1, minWidth: 0 }}>
-                      <div className="proposal-list-row__head" style={{ minWidth: 0 }}>
+                    <div className="stack-xs min-w-0 flex-1">
+                      <div className="proposal-list-row__head min-w-0">
                         <MaterialIcon name="smart_display" />
-                        <span
-                          className="proposal-list-row__title"
-                          style={{ minWidth: 0, overflowWrap: 'anywhere' }}
-                        >
+                        <span className="proposal-list-row__title min-w-0 [overflow-wrap:anywhere]">
                           {video.latestLabel}
                         </span>
                         <span className="chip chip--stze">{video.provider}</span>
                       </div>
 
-                      <div className="proposal-list-row__sub" style={{ minWidth: 0 }}>
+                      <div className="proposal-list-row__sub min-w-0">
                         <a
                           href={video.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="md-label-medium"
-                          style={{
-                            minWidth: 0,
-                            overflowWrap: 'anywhere',
-                            color: 'var(--gov-primary)',
-                            textDecoration: 'none',
-                          }}
+                          className="md-label-medium min-w-0 text-primary no-underline [overflow-wrap:anywhere] hover:underline"
                         >
                           {video.url}
                         </a>

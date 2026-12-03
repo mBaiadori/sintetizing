@@ -17,6 +17,7 @@ import type {
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
+import { Button, Dialog, Field, Input, TabList } from './ui/index.js';
 import { ProposalDiffPanel } from './ProposalDiffPanel.js';
 import {
   createDefaultField,
@@ -332,36 +333,21 @@ export function CommunityTemplatesView({
       <div className="subview-scroll">
         <div className="subview-container stack">
           <div className="stack-xs">
-            <div className="tabs-scroll" role="tablist" aria-label="Categorias de modelos">
-              {categories.map((cat) => {
-                const isSelected = cat.docIdHex === activeCategoryId;
-                return (
-                  <button
-                    key={cat.docIdHex}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    className={isSelected ? 'discord-tab discord-tab--active' : 'discord-tab'}
-                    style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-                    onClick={() => {
-                      onSelectTemplate(null);
-                      setDrawerMode('closed');
-                      onSelectCategory(cat.docIdHex);
-                    }}
-                  >
-                    <span>
-                      {cat.title} · <span className="gov-tabular">{cat.templateCount}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <TabList
+              tabs={categories.map((cat) => ({
+                id: cat.docIdHex,
+                label: `${cat.title} · ${cat.templateCount}`,
+              }))}
+              activeId={activeCategoryId}
+              onChange={(catId) => {
+                onSelectTemplate(null);
+                setDrawerMode('closed');
+                onSelectCategory(catId);
+              }}
+              ariaLabel="Categorias de modelos"
+            />
 
-            {activeCategory?.body && (
-              <p className="md-body-small" style={{ margin: 0 }}>
-                {activeCategory.body}
-              </p>
-            )}
+            {activeCategory?.body && <p className="md-body-small m-0">{activeCategory.body}</p>}
           </div>
 
           {categoryTemplates.length === 0 ? (
@@ -469,7 +455,7 @@ export function CommunityTemplatesView({
 
                 <div className="detail-drawer__body">
                   <div className="detail-drawer__reading">
-                    <p className="md-body-small" style={{ marginBottom: 12 }}>
+                    <p className="md-body-small mb-3">
                       Preencha os campos com exemplos ou instruções (ex.: “Ex.: Descreva o
                       orçamento...”) para orientar quem criar propostas usando este modelo.
                     </p>
@@ -571,7 +557,7 @@ export function CommunityTemplatesView({
                     >
                       <div className="detail-drawer__pane">
                         {(activeTemplate.isTopInCategory || activeTemplate.isBuiltIn) && (
-                          <div className="btn-row" style={{ marginBottom: 10 }}>
+                          <div className="btn-row mb-2.5">
                             {activeTemplate.isTopInCategory && (
                               <span className="chip chip--memb">Preferido nesta categoria</span>
                             )}
@@ -619,9 +605,7 @@ export function CommunityTemplatesView({
                         </div>
 
                         {activeTemplate.body && (
-                          <p className="md-body-medium" style={{ marginBottom: 14 }}>
-                            {activeTemplate.body}
-                          </p>
+                          <p className="md-body-medium mb-3.5">{activeTemplate.body}</p>
                         )}
 
                         <SupportersCollapsible
@@ -632,7 +616,7 @@ export function CommunityTemplatesView({
 
                         <ProposalFieldsRenderer fields={activeTemplate.fields} />
 
-                        <details className="progressive-details" style={{ marginTop: 18 }}>
+                        <details className="progressive-details mt-[18px]">
                           <summary>
                             <span>Detalhes técnicos</span>
                             <MaterialIcon name="expand_more" />
@@ -644,14 +628,12 @@ export function CommunityTemplatesView({
                             </div>
                             <div className="md-body-small">
                               <strong>Identificador completo:</strong>{' '}
-                              <span className="mono" style={{ wordBreak: 'break-all' }}>
-                                {activeTemplate.docIdHex}
-                              </span>
+                              <span className="mono break-all">{activeTemplate.docIdHex}</span>
                             </div>
                             {activeTemplate.parentHashHex && (
                               <div className="md-body-small">
                                 <strong>Modelo de origem:</strong>{' '}
-                                <span className="mono" style={{ wordBreak: 'break-all' }}>
+                                <span className="mono break-all">
                                   {activeTemplate.parentHashHex}
                                 </span>
                               </div>
@@ -788,110 +770,70 @@ export function CommunityTemplatesView({
         </div>
       )}
 
-      {showNewCatModal && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="new-tpl-cat-heading"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              closeNewCategoryModal();
-            }
-          }}
-        >
-          <form className="modal-card" onSubmit={(e) => void handleCreateCategorySubmit(e)}>
-            <div className="composer-card__header">
-              <h2 id="new-tpl-cat-heading" className="md-title-large">
-                Nova Categoria de Modelo
-              </h2>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={closeNewCategoryModal}
-                aria-label="Fechar modal"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            </div>
-            {newCatError && (
-              <p className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
-                {newCatError}
-              </p>
-            )}
-            <div className="field">
-              <label htmlFor="new-tpl-cat-title">Nome da categoria (mín. 5 caracteres)</label>
-              <input
-                id="new-tpl-cat-title"
-                className="input"
-                minLength={5}
-                required
-                autoFocus={!isMobileViewport}
-                value={newCatTitle}
-                onChange={(e) => {
-                  setNewCatTitle(e.target.value);
-                  if (newCatError) setNewCatError(null);
-                }}
-                placeholder="Ex.: Prestação de Contas"
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="new-tpl-cat-body">Descrição (opcional)</label>
-              <input
-                id="new-tpl-cat-body"
-                className="input"
-                value={newCatBody}
-                onChange={(e) => setNewCatBody(e.target.value)}
-                placeholder="Ex.: Relatórios mensais, notas fiscais e auditoria"
-              />
-            </div>
-            <div className="btn-row">
-              <button type="submit" className="btn btn--primary" disabled={busy}>
-                <MaterialIcon name="send" />
-                <span>Publicar categoria</span>
-              </button>
-              <button type="button" className="btn btn--outlined" onClick={closeNewCategoryModal}>
-                Cancelar
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <Dialog
+        open={showNewCatModal}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeNewCategoryModal();
+          }
+        }}
+        title="Nova Categoria de Modelo"
+        closeLabel="Fechar modal"
+      >
+        <form className="flex flex-col gap-3" onSubmit={(e) => void handleCreateCategorySubmit(e)}>
+          {newCatError && (
+            <p className="text-xs font-medium text-removal" role="alert">
+              {newCatError}
+            </p>
+          )}
+          <Field label="Nome da categoria (mín. 5 caracteres)" htmlFor="new-tpl-cat-title">
+            <Input
+              id="new-tpl-cat-title"
+              minLength={5}
+              required
+              autoFocus={!isMobileViewport}
+              value={newCatTitle}
+              onChange={(e) => {
+                setNewCatTitle(e.target.value);
+                if (newCatError) setNewCatError(null);
+              }}
+              placeholder="Ex.: Prestação de Contas"
+            />
+          </Field>
+          <Field label="Descrição (opcional)" htmlFor="new-tpl-cat-body">
+            <Input
+              id="new-tpl-cat-body"
+              value={newCatBody}
+              onChange={(e) => setNewCatBody(e.target.value)}
+              placeholder="Ex.: Relatórios mensais, notas fiscais e auditoria"
+            />
+          </Field>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button type="submit" variant="primary" disabled={busy}>
+              <MaterialIcon name="send" />
+              <span>Publicar categoria</span>
+            </Button>
+            <Button type="button" variant="outlined" onClick={closeNewCategoryModal}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      </Dialog>
 
-      {showUseModal && activeTemplate && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="use-tpl-heading"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowUseModal(false);
-            }
-          }}
-        >
-          <div className="modal-card">
-            <div className="composer-card__header">
-              <h2 id="use-tpl-heading" className="md-title-large">
-                Usar Modelo em Assunto
-              </h2>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setShowUseModal(false)}
-                aria-label="Fechar modal"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            </div>
-
-            <p className="md-body-medium" style={{ marginBottom: 12 }}>
+      <Dialog
+        open={showUseModal && activeTemplate !== null}
+        onOpenChange={setShowUseModal}
+        title="Usar Modelo em Assunto"
+        closeLabel="Fechar modal"
+      >
+        {activeTemplate && (
+          <div className="flex flex-col gap-3">
+            <p className="md-body-medium">
               Escolha em qual assunto abrir uma nova proposta pré-preenchida com{' '}
               <strong>{activeTemplate.title}</strong>:
             </p>
 
-            <div className="field">
-              <label htmlFor="use-tpl-subject">Assunto de destino</label>
+            <Field label="Assunto de destino" htmlFor="use-tpl-subject">
               <select
                 id="use-tpl-subject"
                 className="select"
@@ -904,12 +846,11 @@ export function CommunityTemplatesView({
                   </option>
                 ))}
               </select>
-            </div>
+            </Field>
 
-            <div className="btn-row">
-              <button
-                type="button"
-                className="btn btn--primary"
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
                 disabled={!targetSubjectScope}
                 onClick={() => {
                   setShowUseModal(false);
@@ -918,18 +859,14 @@ export function CommunityTemplatesView({
               >
                 <MaterialIcon name="description" />
                 <span>Abrir criador de proposta</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn--outlined"
-                onClick={() => setShowUseModal(false)}
-              >
+              </Button>
+              <Button variant="outlined" onClick={() => setShowUseModal(false)}>
                 Cancelar
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
     </div>
   );
 }

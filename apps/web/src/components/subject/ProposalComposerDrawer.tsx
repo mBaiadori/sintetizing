@@ -15,6 +15,7 @@ import {
   unixSecondsToLocalInput,
 } from '../ProposalDocumentFields.js';
 import { TemplateSelectorBar } from '../TemplateSelectorBar.js';
+import { Drawer } from '../ui/index.js';
 
 export interface ProposalComposerDrawerProps {
   readonly open: boolean;
@@ -79,23 +80,6 @@ export function ProposalComposerDrawer({
     setSubmitError(null);
   }, [open, subject, baseProposal]);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, busy, onClose]);
-
-  if (!open) {
-    return null;
-  }
-
   const isImprovement = baseProposal !== null;
   const headingLabel = isImprovement ? 'Propor melhoria' : 'Nova proposta';
   const draftKey = isImprovement ? `improve-${baseProposal.docIdHex}` : `new-${subject.scope}`;
@@ -143,106 +127,88 @@ export function ProposalComposerDrawer({
   };
 
   return (
-    <div
-      className="detail-drawer-backdrop"
-      role="presentation"
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) {
+    <Drawer
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
           onClose();
         }
       }}
+      preventClose={busy}
+      size="xl"
+      closeLabel="Cancelar"
+      title={
+        <span className="inline-flex items-center gap-2">
+          <MaterialIcon name={isImprovement ? 'edit_note' : 'add_circle'} />
+          <span className="truncate">
+            {headingLabel} · {subject.title}
+          </span>
+        </span>
+      }
     >
-      <aside
-        className="detail-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="proposal-composer-drawer-heading"
-      >
-        <header className="detail-drawer__header">
-          <div className="detail-drawer__context">
-            <MaterialIcon name={isImprovement ? 'edit_note' : 'add_circle'} />
-            <span id="proposal-composer-drawer-heading" className="detail-drawer__subject">
-              {headingLabel} · {subject.title}
+      <div className="detail-drawer__reading stack">
+        {isImprovement && (
+          <div className="banner banner--info" role="status">
+            <MaterialIcon name="info" />
+            <span>
+              Você está criando uma proposta de melhoria com base em “{baseProposal.title}”.
             </span>
           </div>
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={busy}
-            onClick={onClose}
-            title="Fechar (Esc)"
-            aria-label="Cancelar"
-          >
-            <MaterialIcon name="close" />
-          </button>
-        </header>
+        )}
 
-        <div className="detail-drawer__body">
-          <div className="detail-drawer__reading stack">
-            {isImprovement && (
-              <div className="banner banner--info" role="status">
-                <MaterialIcon name="info" />
-                <span>
-                  Você está criando uma proposta de melhoria com base em “{baseProposal.title}”.
-                </span>
-              </div>
-            )}
-
-            {submitError && (
-              <div className="banner banner--error" role="alert">
-                <MaterialIcon name="warning" />
-                <span>{submitError}</span>
-              </div>
-            )}
-
-            {!isImprovement && (
-              <TemplateSelectorBar
-                templateCategories={templateCategories}
-                templates={templates}
-                onApplyTemplate={(template, clearExamples) =>
-                  setFields(instantiateTemplateFields(template.fields, clearExamples))
-                }
-              />
-            )}
-
-            <ProposalDocumentComposer
-              modeLabel={headingLabel}
-              submitLabel="Publicar proposta"
-              submitIcon="send"
-              deliberationMode={subject.deliberationMode}
-              quorumPct={subject.quorumPct}
-              subjectScope={subject.scope}
-              parentHashHex={baseProposal?.docIdHex ?? null}
-              draftId={draftKey}
-              existingDrafts={[]}
-              title={title}
-              deadlineInput={deadlineInput}
-              fields={fields}
-              busy={busy}
-              skipConfirm={true}
-              hideLocalDraftActions={true}
-              onChangeTitle={(nextTitle) => {
-                setTitle(nextTitle);
-                if (submitError) {
-                  setSubmitError(null);
-                }
-              }}
-              onChangeDeadlineInput={(nextDeadline) => {
-                setDeadlineInput(nextDeadline);
-                if (submitError) {
-                  setSubmitError(null);
-                }
-              }}
-              onChangeFields={setFields}
-              onSaveDraft={NOOP_SAVE_DRAFT}
-              onDeleteDraft={NOOP_DELETE_DRAFT}
-              onLoadDraft={NOOP_LOAD_DRAFT}
-              onSubmitPublish={handleSubmitPublish}
-              onCancel={onClose}
-            />
+        {submitError && (
+          <div className="banner banner--error" role="alert">
+            <MaterialIcon name="warning" />
+            <span>{submitError}</span>
           </div>
-        </div>
-      </aside>
-    </div>
+        )}
+
+        {!isImprovement && (
+          <TemplateSelectorBar
+            templateCategories={templateCategories}
+            templates={templates}
+            onApplyTemplate={(template, clearExamples) =>
+              setFields(instantiateTemplateFields(template.fields, clearExamples))
+            }
+          />
+        )}
+
+        <ProposalDocumentComposer
+          modeLabel={headingLabel}
+          submitLabel="Publicar proposta"
+          submitIcon="send"
+          deliberationMode={subject.deliberationMode}
+          quorumPct={subject.quorumPct}
+          subjectScope={subject.scope}
+          parentHashHex={baseProposal?.docIdHex ?? null}
+          draftId={draftKey}
+          existingDrafts={[]}
+          title={title}
+          deadlineInput={deadlineInput}
+          fields={fields}
+          busy={busy}
+          skipConfirm={true}
+          hideLocalDraftActions={true}
+          onChangeTitle={(nextTitle) => {
+            setTitle(nextTitle);
+            if (submitError) {
+              setSubmitError(null);
+            }
+          }}
+          onChangeDeadlineInput={(nextDeadline) => {
+            setDeadlineInput(nextDeadline);
+            if (submitError) {
+              setSubmitError(null);
+            }
+          }}
+          onChangeFields={setFields}
+          onSaveDraft={NOOP_SAVE_DRAFT}
+          onDeleteDraft={NOOP_DELETE_DRAFT}
+          onLoadDraft={NOOP_LOAD_DRAFT}
+          onSubmitPublish={handleSubmitPublish}
+          onCancel={onClose}
+        />
+      </div>
+    </Drawer>
   );
 }

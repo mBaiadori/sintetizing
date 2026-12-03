@@ -33,7 +33,7 @@ import type { AppViewMode } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
 import { SubjectStageView } from './components/subject/SubjectStageView.js';
-import { Button, Dialog } from './components/ui/index.js';
+import { Button, Dialog, Field, Input, Textarea } from './components/ui/index.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
 import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
 import { isCompactViewport, useViewportMode } from './hooks/useViewportMode.js';
@@ -416,34 +416,30 @@ export function App() {
               <h1 className="md-headline-small">Sintetize</h1>
             </div>
           </div>
-          <p className="md-body-medium" style={{ marginBottom: 16 }}>
+          <p className="md-body-medium mb-4">
             Crie sua identidade para participar de comunidades, publicar propostas e registrar seus
             picks.
           </p>
           {explorer.errorMessage && (
-            <div className="banner banner--error" role="alert" style={{ marginBottom: 14 }}>
-              <span className="material-symbols-rounded" aria-hidden="true">
-                error
-              </span>
+            <div className="banner banner--error mb-3.5" role="alert">
+              <MaterialIcon name="error" />
               <span>{explorer.errorMessage}</span>
             </div>
           )}
-          <div className="field">
-            <label htmlFor="identity-name">Seu nome de exibição</label>
-            <input
+          <Field label="Seu nome de exibição" htmlFor="identity-name" className="mb-3">
+            <Input
               id="identity-name"
-              className="input"
               placeholder="Ex.: Ana Silva"
               value={displayNameInput}
               onChange={(e) => setDisplayNameInput(e.target.value)}
               required
             />
-          </div>
-          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 10 }}>
-            <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
+          </Field>
+          <div className="flex flex-wrap gap-2.5">
+            <Button type="submit" variant="primary" disabled={explorer.busy}>
               <MaterialIcon name="verified_user" />
               <span>Gerar identidade local</span>
-            </button>
+            </Button>
             <button
               type="button"
               className="btn btn--tonal"
@@ -460,11 +456,7 @@ export function App() {
               </span>
             </button>
           </div>
-          {explorer.seedProgress && (
-            <p className="md-body-medium" style={{ marginTop: 12 }}>
-              {explorer.seedProgress}
-            </p>
-          )}
+          {explorer.seedProgress && <p className="md-body-medium mt-3">{explorer.seedProgress}</p>}
         </form>
       </div>
     );
@@ -672,34 +664,32 @@ export function App() {
           {visibleStatusMessage && (
             <div className="banner banner--info" role="status">
               <MaterialIcon name="info" />
-              <span style={{ flex: 1 }}>{visibleStatusMessage}</span>
-              <button
-                type="button"
-                className="icon-btn icon-btn--xs"
+              <span className="flex-1">{visibleStatusMessage}</span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => setDismissedStatus(true)}
                 aria-label="Fechar aviso"
                 title="Fechar aviso"
               >
                 <MaterialIcon name="close" />
-              </button>
+              </Button>
             </div>
           )}
 
           {visibleErrorMessage && (
             <div className="banner banner--error" role="alert">
-              <span className="material-symbols-rounded" aria-hidden="true">
-                error
-              </span>
-              <span style={{ flex: 1 }}>{visibleErrorMessage}</span>
-              <button
-                type="button"
-                className="icon-btn icon-btn--xs"
+              <MaterialIcon name="error" />
+              <span className="flex-1">{visibleErrorMessage}</span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => setDismissedError(true)}
                 aria-label="Fechar aviso"
                 title="Fechar aviso"
               >
                 <MaterialIcon name="close" />
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -1199,11 +1189,10 @@ export function App() {
         >
           {explorer.selectedCommunity && (
             <div className="flex flex-col gap-3">
-              <div className="field mb-0">
-                <label htmlFor="settings-relays">Relays Nostr (1 por linha)</label>
-                <textarea
+              <Field label="Relays Nostr (1 por linha)" htmlFor="settings-relays">
+                <Textarea
                   id="settings-relays"
-                  className="textarea mono"
+                  monospace
                   rows={3}
                   value={relaysDraft}
                   onChange={(e) => setRelaysDraft(e.target.value)}
@@ -1233,34 +1222,35 @@ export function App() {
                     Restaurar padrão
                   </Button>
                 </div>
-              </div>
+              </Field>
 
               <hr className="my-1 border-0 border-t border-border-subtle" />
 
-              <div className="field mb-0">
-                <label htmlFor="settings-media-server">
-                  Servidor de imagens e arquivos (neste dispositivo)
-                </label>
-                <input
+              <Field
+                label="Servidor de imagens e arquivos (neste dispositivo)"
+                htmlFor="settings-media-server"
+                hint={
+                  <>
+                    {(() => {
+                      const activeMediaServerUrl = resolveMediaServerUrl(
+                        projection?.activeConfig?.mediaServerUrl ?? null,
+                      );
+                      return activeMediaServerUrl
+                        ? `Servidor ativo: ${activeMediaServerUrl}`
+                        : 'Nenhum servidor configurado no momento.';
+                    })()}{' '}
+                    Retenção de arquivos órfãos: {projection?.activeConfig?.mediaOrphanDays ?? 15}{' '}
+                    dias.
+                  </>
+                }
+              >
+                <Input
                   id="settings-media-server"
-                  className="input"
                   type="url"
                   value={serverOverrideInput}
                   onChange={(e) => setServerOverrideInput(e.target.value)}
                   placeholder="https://media.suacomunidade.org"
                 />
-                <span className="mt-1.5 block text-xs text-on-surface-variant">
-                  {(() => {
-                    const activeMediaServerUrl = resolveMediaServerUrl(
-                      projection?.activeConfig?.mediaServerUrl ?? null,
-                    );
-                    return activeMediaServerUrl
-                      ? `Servidor ativo: ${activeMediaServerUrl}`
-                      : 'Nenhum servidor configurado no momento.';
-                  })()}{' '}
-                  Retenção de arquivos órfãos: {projection?.activeConfig?.mediaOrphanDays ?? 15}{' '}
-                  dias.
-                </span>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button
                     variant="primary"
@@ -1279,53 +1269,40 @@ export function App() {
                     <span>Salvar servidor</span>
                   </Button>
                 </div>
-              </div>
+              </Field>
             </div>
           )}
         </Dialog>
 
         {/* Modal limpo para criação de nova categoria */}
-        {showNewCategoryForm && explorer.selectedCommunity && (
-          <div
-            className="modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-cat-heading"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                closeNewCategoryModal();
-              }
-            }}
-          >
-            <form className="modal-card" onSubmit={(e) => void handleCreateCategorySubmit(e)}>
-              <div className="composer-card__header">
-                <h2 id="new-cat-heading" className="md-title-large">
-                  Nova Categoria
-                </h2>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={closeNewCategoryModal}
-                  aria-label="Fechar modal"
-                >
-                  <MaterialIcon name="close" />
-                </button>
-              </div>
+        <Dialog
+          open={showNewCategoryForm && explorer.selectedCommunity !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              closeNewCategoryModal();
+            }
+          }}
+          title="Nova Categoria"
+          closeLabel="Fechar modal"
+        >
+          {explorer.selectedCommunity && (
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => void handleCreateCategorySubmit(e)}
+            >
               {newCatError && (
-                <p className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
+                <p className="text-xs font-medium text-removal" role="alert">
                   {newCatError}
                 </p>
               )}
               {!confirmNewCategory ? (
                 <>
-                  <div className="field">
-                    <label htmlFor="new-cat-title">Nome da categoria (mín. 5 caracteres)</label>
-                    <input
+                  <Field label="Nome da categoria (mín. 5 caracteres)" htmlFor="new-cat-title">
+                    <Input
                       id="new-cat-title"
-                      className="input"
                       minLength={5}
                       required
-                      autoFocus={!isCompactViewport()}
+                      autoFocus={viewportMode !== 'mobile'}
                       value={newCatTitle}
                       onChange={(e) => {
                         setNewCatTitle(e.target.value);
@@ -1333,29 +1310,23 @@ export function App() {
                       }}
                       placeholder="Ex.: Infraestrutura"
                     />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="new-cat-body">Descrição (opcional)</label>
-                    <input
+                  </Field>
+                  <Field label="Descrição (opcional)" htmlFor="new-cat-body">
+                    <Input
                       id="new-cat-body"
-                      className="input"
                       value={newCatBody}
                       onChange={(e) => setNewCatBody(e.target.value)}
                       placeholder="Ex.: Obras, iluminação e manutenção"
                     />
-                  </div>
-                  <div className="btn-row">
-                    <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
+                  </Field>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="visibility" />
                       <span>Revisar categoria</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--outlined"
-                      onClick={closeNewCategoryModal}
-                    >
+                    </Button>
+                    <Button type="button" variant="outlined" onClick={closeNewCategoryModal}>
                       Cancelar
-                    </button>
+                    </Button>
                   </div>
                 </>
               ) : (
@@ -1374,54 +1345,42 @@ export function App() {
                       </li>
                     )}
                   </ul>
-                  <div className="btn-row">
-                    <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="send" />
                       <span>Confirmar e publicar</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="btn btn--outlined"
+                      variant="outlined"
                       onClick={() => setConfirmNewCategory(false)}
                     >
                       Voltar para editar
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
             </form>
-          </div>
-        )}
+          )}
+        </Dialog>
 
         {/* Modal para criação de novo assunto mantendo a página atual */}
-        {newSubjectModalCategoryId && explorer.selectedCommunity && (
-          <div
-            className="modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-subj-heading"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                closeNewSubjectModal();
-              }
-            }}
-          >
-            <form className="modal-card" onSubmit={(e) => void handleCreateSubjectModalSubmit(e)}>
-              <div className="composer-card__header">
-                <h2 id="new-subj-heading" className="md-title-large">
-                  Novo Assunto
-                </h2>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={closeNewSubjectModal}
-                  aria-label="Fechar modal"
-                >
-                  <MaterialIcon name="close" />
-                </button>
-              </div>
-              <div className="field">
-                <label>Categoria</label>
+        <Dialog
+          open={newSubjectModalCategoryId !== null && explorer.selectedCommunity !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              closeNewSubjectModal();
+            }
+          }}
+          title="Novo Assunto"
+          closeLabel="Fechar modal"
+        >
+          {newSubjectModalCategoryId && explorer.selectedCommunity && (
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => void handleCreateSubjectModalSubmit(e)}
+            >
+              <Field label="Categoria">
                 <SelectMenu
                   value={newSubjectModalCategoryId}
                   options={[
@@ -1441,20 +1400,18 @@ export function App() {
                   variant="pill"
                   ariaLabel="Selecionar categoria do assunto"
                 />
-              </div>
+              </Field>
               {newSubjectError && (
-                <p className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
+                <p className="text-xs font-medium text-removal" role="alert">
                   {newSubjectError}
                 </p>
               )}
-              <div className="field">
-                <label htmlFor="new-subj-title">Título do assunto (mín. 5 caracteres)</label>
-                <input
+              <Field label="Título do assunto (mín. 5 caracteres)" htmlFor="new-subj-title">
+                <Input
                   id="new-subj-title"
-                  className="input"
                   minLength={5}
                   required
-                  autoFocus={!isCompactViewport()}
+                  autoFocus={viewportMode !== 'mobile'}
                   value={newSubjectTitle}
                   onChange={(e) => {
                     setNewSubjectTitle(e.target.value);
@@ -1462,30 +1419,28 @@ export function App() {
                   }}
                   placeholder="Ex.: Iluminação da praça central"
                 />
-              </div>
-              <div className="field">
-                <label htmlFor="new-subj-body">Descrição (opcional)</label>
-                <textarea
+              </Field>
+              <Field label="Descrição (opcional)" htmlFor="new-subj-body">
+                <Textarea
                   id="new-subj-body"
-                  className="input"
                   rows={3}
                   value={newSubjectBody}
                   onChange={(e) => setNewSubjectBody(e.target.value)}
                   placeholder="Contexto inicial para a discussão..."
                 />
-              </div>
-              <div className="btn-row">
-                <button type="submit" className="btn btn--primary" disabled={explorer.busy}>
+              </Field>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <Button type="submit" variant="primary" disabled={explorer.busy}>
                   <MaterialIcon name="send" />
                   <span>Criar assunto</span>
-                </button>
-                <button type="button" className="btn btn--outlined" onClick={closeNewSubjectModal}>
+                </Button>
+                <Button type="button" variant="outlined" onClick={closeNewSubjectModal}>
                   Cancelar
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
-        )}
+          )}
+        </Dialog>
       </div>
     </MediaRuntimeProvider>
   );

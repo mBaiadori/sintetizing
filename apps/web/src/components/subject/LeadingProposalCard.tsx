@@ -93,11 +93,8 @@ export function LeadingProposalCard({
 
   return (
     <article className={cardClassName} aria-label={`Proposta líder: ${proposal.title}`}>
-      <div
-        className="btn-row"
-        style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
-      >
-        <div className="btn-row" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="official-proposal-doc__badge">
             <MaterialIcon name={statusMeta.icon} filled={statusMeta.isHighlighted} />
             <span>{statusMeta.label}</span>
@@ -129,23 +126,13 @@ export function LeadingProposalCard({
       </div>
 
       {bodyText.length > 0 && (
-        <div className="official-proposal-doc__fields" style={{ whiteSpace: 'pre-wrap' }}>
-          {bodyText}
-        </div>
+        <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
       )}
 
       {proposal.fields.length > 0 && <ProposalFieldsRenderer fields={proposal.fields} />}
 
       <div className="official-proposal-doc__progress">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            gap: '8px',
-            flexWrap: 'wrap',
-          }}
-        >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
           <strong className="gov-tabular">{supportSummary.label}</strong>
           {supportSummary.remainingText !== null && <span>{supportSummary.remainingText}</span>}
         </div>

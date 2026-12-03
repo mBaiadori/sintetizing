@@ -210,7 +210,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           : `${proposal.pickCount}/${proposal.requiredVotes} picks`;
 
     return (
-      <div className="stack" style={{ gap: '10px' }}>
+      <div className="stack gap-2.5">
         {showDiff && selectedCompareBaseId ? (
           <section
             className="official-proposal-doc official-proposal-doc--seamless"
@@ -248,23 +248,13 @@ export function SubjectStageView(props: SubjectStageViewProps) {
             </header>
 
             {bodyText.length > 0 && (
-              <div className="official-proposal-doc__fields" style={{ whiteSpace: 'pre-wrap' }}>
-                {bodyText}
-              </div>
+              <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
             )}
 
             {proposal.fields.length > 0 && <ProposalFieldsRenderer fields={proposal.fields} />}
 
             <div className="official-proposal-doc__progress">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'baseline',
-                  gap: '8px',
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <strong className="gov-tabular">{supportSummary}</strong>
               </div>
               {proposal.quorumPct !== null && (

@@ -8,6 +8,7 @@ import { getInitialDefaultRelays } from '../hooks/useExplorer.js';
 import type { SeedScale } from '../utils/seed-generator.js';
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
+import { Field, Input, TabList, Textarea } from './ui/index.js';
 
 export type CommunitiesTab = 'overview' | 'members' | 'relays' | 'add';
 
@@ -309,8 +310,7 @@ export function CommunitiesView({
                 </select>
               </div>
               <details
-                className="progressive-details"
-                style={{ marginBottom: 14 }}
+                className="progressive-details mb-3.5"
                 onToggle={(e) => setCreateAdvancedOpen(e.currentTarget.open)}
               >
                 <summary>
@@ -346,16 +346,10 @@ export function CommunitiesView({
                       />
                     </div>
                   </div>
-                  <div className="field" style={{ marginBottom: 0 }}>
+                  <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="comm-invt-enabled"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        cursor: 'pointer',
-                        fontWeight: 500,
-                      }}
+                      className="flex cursor-pointer items-center gap-2 font-medium text-on-surface"
                     >
                       <input
                         id="comm-invt-enabled"
@@ -365,20 +359,19 @@ export function CommunitiesView({
                       />
                       <span>Habilitar registro opcional de investimentos</span>
                     </label>
-                    <span className="md-label-medium" style={{ display: 'block', marginTop: 4 }}>
+                    <span className="md-label-medium mt-1 block">
                       Permite registrar aportes e resgates em unidades inteiras validados por
                       quórum. Defina no estatuto acima o significado da unidade e regras de
                       saída/sucessão.
                     </span>
                     {newCommInvtEnabled && (
-                      <div className="field" style={{ marginTop: 10, marginBottom: 0 }}>
-                        <label htmlFor="comm-invt-quorum">
-                          Quórum específico para investimentos (%, opcional — padrão:{' '}
-                          {newCommQuorum}%)
-                        </label>
-                        <input
+                      <Field
+                        label={`Quórum específico para investimentos (%, opcional — padrão: ${newCommQuorum}%)`}
+                        htmlFor="comm-invt-quorum"
+                        className="mt-2.5"
+                      >
+                        <Input
                           id="comm-invt-quorum"
-                          className="input"
                           type="number"
                           min={1}
                           max={100}
@@ -386,7 +379,7 @@ export function CommunitiesView({
                           value={newCommInvtQuorum}
                           onChange={(e) => setNewCommInvtQuorum(e.target.value)}
                         />
-                      </div>
+                      </Field>
                     )}
                   </div>
                 </div>
@@ -412,9 +405,12 @@ export function CommunitiesView({
 
               {invitePreview && (
                 <div
-                  className={invitePreview.valid ? 'banner banner--info' : 'banner banner--error'}
+                  className={
+                    invitePreview.valid
+                      ? 'banner banner--info mb-3.5'
+                      : 'banner banner--error mb-3.5'
+                  }
                   role="status"
-                  style={{ marginBottom: 14 }}
                 >
                   <MaterialIcon name={invitePreview.valid ? 'verified_user' : 'warning'} />
                   <span>
@@ -479,48 +475,24 @@ export function CommunitiesView({
     <div className="stack">
       {/* Cabeçalho e Abas estilo Server Settings do Discord */}
       <div className="server-settings-header">
-        <div
-          className="discord-tabs tabs-scroll"
-          role="tablist"
-          aria-label="Seções da comunidade"
-          style={{ minWidth: 0, maxWidth: '100%' }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'overview'}
-            className={activeTab === 'overview' ? 'discord-tab discord-tab--active' : 'discord-tab'}
-            style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-            onClick={() => onChangeTab('overview')}
-          >
-            <MaterialIcon name="description" />
-            <span>Regras e Estatuto</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'members'}
-            className={activeTab === 'members' ? 'discord-tab discord-tab--active' : 'discord-tab'}
-            style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-            onClick={() => onChangeTab('members')}
-          >
-            <MaterialIcon name="groups" />
-            <span>Membros ({projection?.members.length ?? 0})</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'relays'}
-            className={activeTab === 'relays' ? 'discord-tab discord-tab--active' : 'discord-tab'}
-            style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-            onClick={() => onChangeTab('relays')}
-          >
-            <MaterialIcon name="sync" />
-            <span>Sincronização ({selectedCommunity.relays.length})</span>
-          </button>
-        </div>
+        <TabList
+          tabs={[
+            { id: 'overview', label: 'Regras e Estatuto', icon: 'description' },
+            {
+              id: 'members',
+              label: `Membros (${projection?.members.length ?? 0})`,
+              icon: 'groups',
+            },
+            {
+              id: 'relays',
+              label: `Sincronização (${selectedCommunity.relays.length})`,
+              icon: 'sync',
+            },
+          ]}
+          activeId={activeTab}
+          onChange={(tab) => onChangeTab(tab)}
+          ariaLabel="Seções da comunidade"
+        />
 
         <button type="button" className="btn btn--sm btn--tonal" onClick={onGoToWorkspace}>
           <MaterialIcon name="category" />
@@ -555,7 +527,7 @@ export function CommunitiesView({
             <p className="md-body-medium">Sincronizando regras da comunidade...</p>
           ) : (
             <>
-              <div className="kv-strip" style={{ marginBottom: 14, alignItems: 'flex-start' }}>
+              <div className="kv-strip mb-3.5 items-start">
                 <div className="kv-box">
                   <span className="md-label-medium">Quórum para mudar regras</span>
                   <strong className="md-title-medium gov-tabular">
@@ -678,8 +650,7 @@ export function CommunitiesView({
                     </select>
                   </div>
                   <details
-                    className="progressive-details"
-                    style={{ marginBottom: 14 }}
+                    className="progressive-details mb-3.5"
                     onToggle={(e) => setV2AdvancedOpen(e.currentTarget.open)}
                   >
                     <summary>
@@ -715,16 +686,10 @@ export function CommunitiesView({
                           />
                         </div>
                       </div>
-                      <div className="field" style={{ marginBottom: 0 }}>
+                      <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="v2-invt-enabled"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            cursor: 'pointer',
-                            fontWeight: 500,
-                          }}
+                          className="flex cursor-pointer items-center gap-2 font-medium text-on-surface"
                         >
                           <input
                             id="v2-invt-enabled"
@@ -735,14 +700,13 @@ export function CommunitiesView({
                           <span>Habilitar registro de investimentos</span>
                         </label>
                         {v2InvtEnabled && (
-                          <div className="field" style={{ marginTop: 10, marginBottom: 0 }}>
-                            <label htmlFor="v2-invt-quorum">
-                              Quórum específico para investimentos (%, opcional — padrão: {v2Quorum}
-                              %)
-                            </label>
-                            <input
+                          <Field
+                            label={`Quórum específico para investimentos (%, opcional — padrão: ${v2Quorum}%)`}
+                            htmlFor="v2-invt-quorum"
+                            className="mt-2.5"
+                          >
+                            <Input
                               id="v2-invt-quorum"
-                              className="input"
                               type="number"
                               min={1}
                               max={100}
@@ -750,7 +714,7 @@ export function CommunitiesView({
                               value={v2InvtQuorum}
                               onChange={(e) => setV2InvtQuorum(e.target.value)}
                             />
-                          </div>
+                          </Field>
                         )}
                       </div>
                     </div>
@@ -763,7 +727,7 @@ export function CommunitiesView({
               )}
 
               {projection.configVersions.filter((v) => v.status !== 'ACTIVE').length > 0 && (
-                <div className="doc-list" style={{ marginTop: 18 }}>
+                <div className="doc-list mt-[18px]">
                   <h3 className="md-title-medium">Versões propostas / anteriores</h3>
                   {projection.configVersions
                     .filter((v) => v.status !== 'ACTIVE')
@@ -786,7 +750,7 @@ export function CommunitiesView({
                                 </span>
                                 <strong className="md-title-medium">{ver.title}</strong>
                               </div>
-                              <p className="md-body-medium" style={{ marginTop: 4 }}>
+                              <p className="md-body-medium mt-1">
                                 Quórum {ver.quorumPct}% · Inatividade {ver.inactivityDays} dias —{' '}
                                 {ver.body}
                               </p>
@@ -896,7 +860,7 @@ export function CommunitiesView({
               </div>
 
               {projection && inviteRules && (
-                <div className="kv-strip" style={{ marginBottom: 16, alignItems: 'flex-start' }}>
+                <div className="kv-strip mb-4 items-start">
                   <div className="kv-box">
                     <span className="md-label-medium">Segurança de convites</span>
                     <strong className="md-title-medium">
@@ -907,7 +871,7 @@ export function CommunitiesView({
                           : `Fase inicial (${activeMembersCount} de ${inviteRules.bootstrapMaxMembers} membros) · 1 assinatura`}
                     </strong>
                     {inviteRules.requiresEndorsement && (
-                      <span className="md-label-medium" style={{ marginTop: 4 }}>
+                      <span className="md-label-medium mt-1">
                         Janela de rotação: {inviteRules.rotationWindowSize} ingresso(s)
                         {cooldownNames.length > 0
                           ? ` · Em espera: ${cooldownNames.join(', ')}`
@@ -927,7 +891,7 @@ export function CommunitiesView({
                             ? 'Em espera na rotação'
                             : 'Elegível para apadrinhar'}
                     </strong>
-                    <span className="md-label-medium" style={{ marginTop: 4 }}>
+                    <span className="md-label-medium mt-1">
                       {isInCooldown
                         ? 'Aguarde outro membro convidar ou co-assine um convite abaixo.'
                         : inviteRules.requiresEndorsement
@@ -939,7 +903,7 @@ export function CommunitiesView({
               )}
 
               {generatedInviteCode && (
-                <div className="inline-form" style={{ marginTop: 0, marginBottom: 16 }}>
+                <div className="mb-4 rounded-[var(--radius-md)] border border-outline-variant bg-surface p-4">
                   <div className="card__header">
                     <span className="md-title-medium">
                       {generatedHasEndorsement
@@ -957,43 +921,32 @@ export function CommunitiesView({
                       <span>Copiar convite</span>
                     </button>
                   </div>
-                  <p
-                    className="mono"
-                    style={{
-                      margin: 0,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      wordBreak: 'break-all',
-                    }}
-                  >
-                    {generatedInviteCode}
-                  </p>
+                  <p className="mono m-0 line-clamp-2 break-all">{generatedInviteCode}</p>
                 </div>
               )}
 
               {projection && isMyMemberActive && !isFounderOnly && (
                 <form
-                  className="inline-form"
-                  style={{ marginTop: 0, marginBottom: 16 }}
+                  className="mb-4 rounded-[var(--radius-md)] border border-outline-variant bg-surface p-4"
                   onSubmit={(e) => void handleEndorseInvite(e)}
                 >
-                  <div className="field" style={{ marginBottom: 10 }}>
-                    <label htmlFor="endorse-invite-code">Endossar convite de outro membro</label>
-                    <p className="md-label-medium" style={{ marginBottom: 6 }}>
+                  <Field
+                    label="Endossar convite de outro membro"
+                    htmlFor="endorse-invite-code"
+                    className="mb-2.5"
+                  >
+                    <p className="md-label-medium mb-1.5">
                       Quando a comunidade passa de 5 membros ativos, cole o código de convite gerado
                       pelo padrinho para co-assiná-lo.
                     </p>
-                    <textarea
+                    <Textarea
                       id="endorse-invite-code"
-                      className="textarea mono"
+                      monospace
                       value={endorseInput}
                       onChange={(e) => setEndorseInput(e.target.value)}
                       placeholder="Cole aqui o código de convite enviado pelo padrinho"
                     />
-                  </div>
+                  </Field>
                   <button
                     type="submit"
                     className="btn btn--sm btn--tonal"
@@ -1022,7 +975,7 @@ export function CommunitiesView({
 
                   return (
                     <>
-                      <div className="feed-search" style={{ marginBottom: 12 }}>
+                      <div className="feed-search mb-3">
                         <MaterialIcon name="search" />
                         <input
                           type="search"
@@ -1151,7 +1104,7 @@ export function CommunitiesView({
               />
             </div>
 
-            <div className="btn-row" style={{ marginBottom: 14 }}>
+            <div className="btn-row mb-3.5">
               <button
                 type="button"
                 className="chip chip--button"

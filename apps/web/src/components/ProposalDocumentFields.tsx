@@ -303,21 +303,11 @@ function ProposalMediaFieldView({
         <img
           src={previewUrl}
           alt={field.label || 'Imagem anexada'}
-          style={{
-            maxWidth: '100%',
-            maxHeight: 280,
-            borderRadius: 8,
-            objectFit: 'contain',
-            border: '1px solid var(--gov-border-default)',
-          }}
+          className="max-h-[280px] max-w-full rounded-[var(--radius-sm)] border border-outline-variant object-contain"
         />
       )}
 
-      {error && (
-        <span className="md-label-medium" style={{ color: 'var(--md-sys-color-error)' }}>
-          {error}
-        </span>
-      )}
+      {error && <span className="md-label-medium text-removal">{error}</span>}
     </div>
   );
 }
@@ -406,8 +396,11 @@ function ProposalMediaFieldEditor({
           placeholder="Legenda / nome do arquivo"
         />
         <label
-          className="btn btn--primary btn--sm"
-          style={{ cursor: uploading ? 'wait' : 'pointer', justifyContent: 'center' }}
+          className={
+            uploading
+              ? 'btn btn--primary btn--sm cursor-wait justify-center'
+              : 'btn btn--primary btn--sm cursor-pointer justify-center'
+          }
         >
           <MaterialIcon name="upload_file" />
           <span>
@@ -421,7 +414,7 @@ function ProposalMediaFieldEditor({
             type="file"
             accept={ACCEPTED_MEDIA_FILE_INPUT}
             disabled={uploading || !onUploadMedia}
-            style={{ display: 'none' }}
+            className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0] ?? null;
               void handleFileChange(file);
@@ -435,13 +428,7 @@ function ProposalMediaFieldEditor({
         <img
           src={previewUrl}
           alt={field.label || 'Prévia da imagem'}
-          style={{
-            maxWidth: '100%',
-            maxHeight: 180,
-            borderRadius: 8,
-            objectFit: 'contain',
-            border: '1px solid var(--gov-border-default)',
-          }}
+          className="max-h-[180px] max-w-full rounded-[var(--radius-sm)] border border-outline-variant object-contain"
         />
       )}
 
@@ -482,16 +469,8 @@ function ProposalMediaFieldEditor({
           {Math.max(1, Math.round(field.sizeBytes / 1024))} KB)
         </span>
       )}
-      {uploadInfo && (
-        <span className="md-label-medium" style={{ color: 'var(--primary)' }}>
-          {uploadInfo}
-        </span>
-      )}
-      {uploadError && (
-        <span className="md-label-medium" style={{ color: 'var(--md-sys-color-error)' }}>
-          {uploadError}
-        </span>
-      )}
+      {uploadInfo && <span className="md-label-medium text-primary">{uploadInfo}</span>}
+      {uploadError && <span className="md-label-medium text-removal">{uploadError}</span>}
     </div>
   );
 }
@@ -848,7 +827,7 @@ export function ProposalDocumentComposer({
         </div>
 
         <section className="proposal-preview-card">
-          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="chip chip--stze">{modeLabel}</span>
             <span className="chip">
               {deliberationMode === 'OPEN'
@@ -860,9 +839,7 @@ export function ProposalDocumentComposer({
             )}
           </div>
 
-          <h2 className="md-title-large" style={{ marginTop: 10 }}>
-            {title.trim()}
-          </h2>
+          <h2 className="md-title-large mt-2.5">{title.trim()}</h2>
 
           <ProposalFieldsRenderer fields={fields} />
         </section>
@@ -1278,7 +1255,7 @@ export function ProposalDocumentComposer({
         ))}
       </div>
 
-      <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+      <div className="flex flex-wrap items-center gap-2">
         <button type="submit" className="btn btn--primary" disabled={busy}>
           <MaterialIcon name={skipConfirm ? submitIcon : 'preview'} />
           <span>{skipConfirm ? submitLabel : `Revisar e ${submitLabel}`}</span>

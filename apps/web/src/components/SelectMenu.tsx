@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import * as RadixSelect from '@radix-ui/react-select';
+import { useState } from 'react';
+import { cn } from '../utils/cn.js';
 import { MaterialIcon } from './MaterialIcon.js';
 
 export interface SelectMenuOption {
@@ -10,14 +12,25 @@ export interface SelectMenuProps {
   readonly value: string;
   readonly options: readonly SelectMenuOption[];
   readonly onChange: (value: string) => void;
-  readonly icon?: 'category' | 'sort' | 'filter_list';
+  readonly icon?: 'category' | 'sort' | 'filter_list' | undefined;
   readonly ariaLabel: string;
-  readonly variant?: 'pill' | 'tile' | 'floating';
-  readonly active?: boolean;
-  readonly align?: 'left' | 'right' | 'center';
-  readonly direction?: 'down' | 'up';
+  readonly variant?: 'pill' | 'tile' | 'floating' | undefined;
+  readonly active?: boolean | undefined;
+  readonly align?: 'left' | 'right' | 'center' | undefined;
+  readonly direction?: 'down' | 'up' | undefined;
 }
 
+const EMPTY_VALUE_SENTINEL = '__sintetize_empty__';
+
+function encodeValue(value: string): string {
+  return value === '' ? EMPTY_VALUE_SENTINEL : value;
+}
+
+function decodeValue(value: string): string {
+  return value === EMPTY_VALUE_SENTINEL ? '' : value;
+}
+
+/** Seletor de opções acessível sobre Radix Select com suporte a pill, tile e floating. */
 export function SelectMenu({
   value,
   options,
@@ -30,39 +43,8 @@ export function SelectMenu({
   direction = 'down',
 }: SelectMenuProps) {
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const listId = useId();
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handlePointerDown = (e: PointerEvent) => {
-      if (
-        containerRef.current &&
-        e.target instanceof Node &&
-        !containerRef.current.contains(e.target)
-      ) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
 
   const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
-
   const isIconOnly = variant === 'tile' || variant === 'floating';
 
   const triggerClass =
@@ -71,36 +53,31 @@ export function SelectMenu({
         ? 'floating-pill__btn floating-pill__btn--active'
         : 'floating-pill__btn'
       : variant === 'tile'
-        ? [
-            'feed-icon-tile',
-            active ? 'feed-icon-tile--active' : '',
-            open ? 'feed-icon-tile--open' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')
-        : open
-          ? 'select-menu__trigger select-menu__trigger--open'
-          : 'select-menu__trigger';
+        ? cn('feed-icon-tile', active && 'feed-icon-tile--active', open && 'feed-icon-tile--open')
+        : cn(
+            'inline-flex min-h-11 max-w-full flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-[var(--radius-sm)] border border-outline-variant bg-surface-paper px-2.5 text-[0.8125rem] font-medium text-on-surface transition-colors hover:border-primary hover:bg-surface-container sm:min-h-9 sm:flex-initial sm:justify-start',
+            open && 'border-primary bg-surface-container',
+          );
 
-  const containerClass =
-    variant === 'floating'
-      ? 'select-menu select-menu--floating'
-      : variant === 'tile'
-        ? 'select-menu select-menu--tile'
-        : 'select-menu';
+  const radixAlign = align === 'right' ? 'end' : align === 'center' ? 'center' : 'start';
+  const radixSide = direction === 'up' ? 'top' : 'bottom';
 
   return (
-    <div ref={containerRef} className={containerClass}>
-      <button
-        ref={buttonRef}
-        type="button"
+    <RadixSelect.Root
+      open={open}
+      onOpenChange={setOpen}
+      value={encodeValue(value)}
+      onValueChange={(next) => {
+        const decoded = decodeValue(next);
+        if (decoded !== value) {
+          onChange(decoded);
+        }
+      }}
+    >
+      <RadixSelect.Trigger
         className={triggerClass}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
         aria-label={ariaLabel}
         title={selectedOption?.label ?? ariaLabel}
-        onClick={() => setOpen((prev) => !prev)}
       >
         {isIconOnly ? (
           <>
@@ -111,61 +88,48 @@ export function SelectMenu({
           </>
         ) : (
           <>
-            {icon && <MaterialIcon name={icon} />}
-            <span className="select-menu__label">{selectedOption?.label ?? ''}</span>
-            <MaterialIcon name={open ? 'expand_less' : 'expand_more'} />
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              {icon && (
+                <MaterialIcon
+                  name={icon}
+                  className="shrink-0 text-[17px] text-on-surface-variant"
+                />
+              )}
+              <span className="truncate">{selectedOption?.label ?? ''}</span>
+            </span>
+            <MaterialIcon
+              name={open ? 'expand_less' : 'expand_more'}
+              className="shrink-0 text-[17px] text-on-surface-variant"
+            />
           </>
         )}
-      </button>
+      </RadixSelect.Trigger>
 
-      {open && (
-        <div
-          id={listId}
-          className={[
-            'select-menu__popover',
-            align === 'right'
-              ? 'select-menu__popover--right'
-              : align === 'center'
-                ? 'select-menu__popover--center'
-                : '',
-            direction === 'up' ? 'select-menu__popover--up' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          role="listbox"
-          aria-label={ariaLabel}
+      <RadixSelect.Portal>
+        <RadixSelect.Content
+          position="popper"
+          side={radixSide}
+          align={radixAlign}
+          sideOffset={variant === 'floating' ? 10 : 6}
+          collisionPadding={12}
+          className="z-90 max-h-[280px] min-w-[210px] max-w-[min(280px,calc(100vw-32px))] overflow-y-auto rounded-[var(--radius-md)] border border-outline-variant bg-surface-paper p-1.5 shadow-2 outline-none"
         >
-          {options.map((opt) => {
-            const isSelected = opt.value === value;
-            return (
-              <button
+          <RadixSelect.Viewport className="flex flex-col gap-0.5">
+            {options.map((opt) => (
+              <RadixSelect.Item
                 key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                className={
-                  isSelected
-                    ? 'select-menu__option select-menu__option--active'
-                    : 'select-menu__option'
-                }
-                onClick={() => {
-                  setOpen(false);
-                  if (opt.value !== value) {
-                    onChange(opt.value);
-                  }
-                }}
+                value={encodeValue(opt.value)}
+                className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-[0.84375rem] font-medium text-on-surface outline-none select-none transition-colors data-[highlighted]:bg-surface-container data-[state=checked]:bg-primary-container data-[state=checked]:font-semibold data-[state=checked]:text-on-primary-container sm:min-h-[38px]"
               >
-                <span className="select-menu__option-label">{opt.label}</span>
-                {isSelected && (
-                  <span className="material-symbols-rounded" aria-hidden="true">
-                    check
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+                <RadixSelect.ItemText>{opt.label}</RadixSelect.ItemText>
+                <RadixSelect.ItemIndicator>
+                  <MaterialIcon name="check" className="text-[18px] text-primary" />
+                </RadixSelect.ItemIndicator>
+              </RadixSelect.Item>
+            ))}
+          </RadixSelect.Viewport>
+        </RadixSelect.Content>
+      </RadixSelect.Portal>
+    </RadixSelect.Root>
   );
 }

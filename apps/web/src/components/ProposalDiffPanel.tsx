@@ -683,12 +683,7 @@ export function ProposalDiffPanel({
                       }
                     />
                     <strong>{label}</strong>
-                    <span
-                      className="md-label-medium"
-                      style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                    >
-                      {kindLabel}
-                    </span>
+                    <span className="md-label-medium text-on-surface-variant">{kindLabel}</span>
                   </div>
                   <div className="btn-row">
                     {valueDelta && (

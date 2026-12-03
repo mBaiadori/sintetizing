@@ -539,13 +539,7 @@ export function CommunityGraphView({
               </p>
             </div>
 
-            <div
-              className="graph-inspector__quorum"
-              style={{
-                background: 'var(--surface-subtle)',
-                borderTop: '1px solid var(--gov-border-subtle)',
-              }}
-            >
+            <div className="graph-inspector__quorum border-t border-border-subtle bg-surface-subtle">
               <div className="graph-inspector__quorum-head gov-tabular">
                 <strong>
                   {proposal.quorumPct === null
@@ -566,7 +560,7 @@ export function CommunityGraphView({
                 </div>
               )}
               {proposal.deadlineUnixSeconds !== null && (
-                <p className="md-label-medium" style={{ marginTop: 6 }}>
+                <p className="md-label-medium mt-1.5">
                   {proposal.isVotingOpen
                     ? `Prazo até ${formatDateMs(proposal.deadlineUnixSeconds * 1000)}`
                     : `Prazo encerrado em ${formatDateMs(proposal.deadlineUnixSeconds * 1000)} (${proposal.status === 'APPROVED' ? 'Aprovada' : 'Expirada'})`}
@@ -577,8 +571,7 @@ export function CommunityGraphView({
             {parentProposal && (
               <button
                 type="button"
-                className="graph-inspector__lineage-btn surface-flat"
-                style={{ borderTop: '1px solid var(--gov-border-subtle)', borderRadius: 0 }}
+                className="graph-inspector__lineage-btn surface-flat rounded-none border-t border-border-subtle"
                 onClick={() => setSelectedProposalId(parentProposal.docIdHex)}
               >
                 <MaterialIcon name="fork_right" />
@@ -586,10 +579,7 @@ export function CommunityGraphView({
               </button>
             )}
 
-            <p
-              className="graph-inspector__body"
-              style={{ borderTop: '1px solid var(--gov-border-subtle)', paddingTop: 10 }}
-            >
+            <p className="graph-inspector__body border-t border-border-subtle pt-2.5">
               {proposal.body}
             </p>
 
@@ -598,7 +588,7 @@ export function CommunityGraphView({
               <span>{formatDateMs(proposal.timestampMs)}</span>
             </div>
 
-            <div style={{ borderTop: '1px solid var(--gov-border-subtle)', paddingTop: 8 }}>
+            <div className="border-t border-border-subtle pt-2">
               <SupportersCollapsible
                 supporterPubs={proposal.supporterPubs}
                 members={projection.members}
@@ -607,20 +597,14 @@ export function CommunityGraphView({
             </div>
 
             {childForks.length > 0 && (
-              <div
-                className="graph-inspector__forks"
-                style={{ borderTop: '1px solid var(--gov-border-subtle)', paddingTop: 10 }}
-              >
+              <div className="graph-inspector__forks border-t border-border-subtle pt-2.5">
                 <span className="md-label-medium">Sínteses derivadas ({childForks.length})</span>
                 <div className="graph-inspector__fork-list">
                   {childForks.map((child) => (
                     <button
                       key={child.docIdHex}
                       type="button"
-                      className="graph-inspector__fork-chip surface-flat"
-                      style={{
-                        background: 'var(--surface-subtle)',
-                      }}
+                      className="graph-inspector__fork-chip surface-flat bg-surface-subtle"
                       onClick={() => setSelectedProposalId(child.docIdHex)}
                     >
                       <span className="graph-inspector__fork-title">{child.title}</span>
@@ -744,10 +728,7 @@ export function CommunityGraphView({
               </p>
             </div>
 
-            <div
-              className="graph-inspector__forks"
-              style={{ borderTop: '1px solid var(--gov-border-subtle)', paddingTop: 10 }}
-            >
+            <div className="graph-inspector__forks border-t border-border-subtle pt-2.5">
               <span className="md-label-medium gov-tabular">
                 {proposalCount}{' '}
                 {proposalCount === 1 ? 'proposta vinculada' : 'propostas vinculadas'}
@@ -759,8 +740,7 @@ export function CommunityGraphView({
                     <button
                       key={branch.id}
                       type="button"
-                      className="graph-inspector__fork-chip surface-flat"
-                      style={{ background: 'var(--surface-subtle)' }}
+                      className="graph-inspector__fork-chip surface-flat bg-surface-subtle"
                       onClick={() => {
                         setSelectedSubjectScope(null);
                         setSelectedProposalId(branch.proposal.docIdHex);
@@ -1366,12 +1346,11 @@ export function CommunityGraphView({
             />
             {showMetaPopover && (
               <div
-                className="overflow-menu__popover graph-meta-popover"
+                className="overflow-menu__popover graph-meta-popover min-w-[240px] gap-2.5 p-3"
                 role="dialog"
                 aria-label="Resumo e legenda do grafo"
-                style={{ padding: 12, gap: 10, minWidth: 240 }}
               >
-                <div className="graph-stats gov-tabular" style={{ flexWrap: 'wrap' }}>
+                <div className="graph-stats gov-tabular flex-wrap">
                   {scene.kind === 'community-map' ? (
                     <>
                       <span>{scene.stats.categoriesCount} categoria(s)</span>
@@ -1389,15 +1368,8 @@ export function CommunityGraphView({
                 </div>
 
                 <div
-                  className="graph-legend"
+                  className="graph-legend flex-col items-start gap-1.5 border-t border-border-subtle pt-2"
                   aria-label="Legenda do grafo"
-                  style={{
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: 6,
-                    paddingTop: 8,
-                    borderTop: '1px solid var(--gov-border-subtle)',
-                  }}
                 >
                   <span className="graph-legend__item">
                     <span className="graph-legend__dot graph-legend__dot--primary" />
@@ -1415,14 +1387,8 @@ export function CommunityGraphView({
 
                 {scene.kind === 'category-tree' && (
                   <label
-                    className="graph-controls-pill__spacing"
+                    className="graph-controls-pill__spacing w-full justify-between border-t border-border-subtle pt-2"
                     title="Ajustar distância vertical entre os nós"
-                    style={{
-                      paddingTop: 8,
-                      borderTop: '1px solid var(--gov-border-subtle)',
-                      justifyContent: 'space-between',
-                      width: '100%',
-                    }}
                   >
                     <span className="md-label-medium">Espaçamento</span>
                     <input

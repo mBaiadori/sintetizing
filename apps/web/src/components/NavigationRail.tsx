@@ -980,8 +980,7 @@ export function NavigationRail({
                 <AppLink
                   to={{ kind: 'add-community' }}
                   onNavigate={onNavigate}
-                  className="tree-empty-btn"
-                  style={{ marginTop: 8 }}
+                  className="tree-empty-btn mt-2"
                 >
                   <MaterialIcon name="add" />
                   <span>Entrar ou criar comunidade</span>

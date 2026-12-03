@@ -57,7 +57,7 @@ export function EpochSnapshotsDrawerContent({
         </div>
       </div>
 
-      <div className="kv-strip" style={{ alignItems: 'flex-start' }}>
+      <div className="kv-strip">
         <div className="kv-box">
           <span className="md-label-medium">Época atual</span>
           <strong className="md-title-medium gov-tabular">
@@ -91,10 +91,7 @@ export function EpochSnapshotsDrawerContent({
       </div>
 
       <div className="stack-xs">
-        <div
-          className="btn-row"
-          style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <strong>Prévia determinística de curadoria</strong>
           <button
             type="button"
@@ -111,14 +108,14 @@ export function EpochSnapshotsDrawerContent({
           </button>
         </div>
         {!curation.isNextEpochReadyToSeal && (
-          <p className="md-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+          <p className="md-body-small text-on-surface-variant">
             A época atual ainda está aberta (término + carência em{' '}
             {formatDateMs(curation.graceEndMs)}). O botão acima gera um checkpoint manual com as
             raízes abaixo; o selamento definitivo de época ocorre a partir da Época #1.
           </p>
         )}
 
-        <div className="kv-strip" style={{ alignItems: 'flex-start' }}>
+        <div className="kv-strip">
           <div className="kv-box">
             <span className="md-label-medium">KEPT_MERKLE_ROOT ({curation.keptCount})</span>
             <code className="md-body-small">{shortHex(curation.candidateKeptRootHex)}</code>
@@ -153,18 +150,18 @@ export function EpochSnapshotsDrawerContent({
         </div>
 
         {previewItems.length === 0 ? (
-          <p className="md-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+          <p className="md-body-small text-on-surface-variant">
             {previewTab === 'pruned'
               ? 'Nenhum documento elegível para poda até o momento (todo o histórico atual está protegido).'
               : 'Nenhum documento mantido encontrado ainda.'}
           </p>
         ) : (
-          <div className="entity-list" style={{ maxHeight: '260px', overflowY: 'auto' }}>
+          <div className="entity-list max-h-[260px] overflow-y-auto">
             {previewItems.slice(0, 50).map((item) => (
               <div key={item.docIdHex} className="entity-row">
                 <div className="entity-row__main">
                   <div className="stack-xs">
-                    <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+                    <div className="flex flex-wrap items-center gap-2">
                       <strong>{item.title}</strong>
                       <span className={`chip chip--${item.universe}`}>{item.docTypeName}</span>
                       <span className="chip">Época #{item.epochIndex}</span>
@@ -188,9 +185,7 @@ export function EpochSnapshotsDrawerContent({
       <div className="stack-xs">
         <strong>Snapshots na rede ({snapshots.length})</strong>
         {snapshots.length === 0 ? (
-          <p className="md-body-small" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-            Nenhum snapshot publicado ainda.
-          </p>
+          <p className="md-body-small text-on-surface-variant">Nenhum snapshot publicado ainda.</p>
         ) : (
           <div className="entity-list">
             {snapshots.map((snap) => {
@@ -198,7 +193,7 @@ export function EpochSnapshotsDrawerContent({
               return (
                 <article key={snap.docIdHex} className="proposal-flat-row">
                   <div className="proposal-flat-row__main">
-                    <div className="proposal-flat-row__badges" style={{ flexWrap: 'wrap' }}>
+                    <div className="proposal-flat-row__badges flex-wrap">
                       <span className="official-proposal-doc__badge">
                         {snap.status === 'APPROVED'
                           ? 'Aprovado'

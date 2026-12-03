@@ -272,7 +272,7 @@ export function SubjectWorkshopPanel({
       </header>
 
       {composerOpen && (
-        <div className="composer-card" style={{ marginBottom: 12 }}>
+        <div className="composer-card mb-3">
           <div className="composer-card__header">
             <div>
               <h3 className="md-title-medium">
@@ -460,7 +460,7 @@ export function SubjectWorkshopPanel({
                     </div>
                   </div>
                 ) : (
-                  <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+                  <div className="flex flex-wrap items-center gap-2">
                     {isMine ? (
                       <>
                         <button
@@ -524,19 +524,11 @@ export function SubjectWorkshopPanel({
   );
 
   if (mode === 'chat-only') {
-    return (
-      <div className="workshop-shell" style={{ flex: 1, minHeight: 0, width: '100%' }}>
-        {chatSection}
-      </div>
-    );
+    return <div className="workshop-shell min-h-0 w-full flex-1">{chatSection}</div>;
   }
 
   if (mode === 'drafts-only') {
-    return (
-      <div className="workshop-shell" style={{ flex: 1, minHeight: 0, width: '100%' }}>
-        {draftsSection}
-      </div>
-    );
+    return <div className="workshop-shell min-h-0 w-full flex-1">{draftsSection}</div>;
   }
 
   return (

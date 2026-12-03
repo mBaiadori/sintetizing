@@ -231,7 +231,7 @@ export function GovernanceStageView({
         : [];
 
     return (
-      <div className="stack" style={{ gap: '10px' }}>
+      <div className="stack gap-2.5">
         {showCompare && compareBaseVersion ? (
           <section
             className="official-proposal-doc official-proposal-doc--seamless"
@@ -250,26 +250,10 @@ export function GovernanceStageView({
             ) : (
               <div className="stack-xs">
                 {diffRows.map((row) => (
-                  <div
-                    key={row.label}
-                    style={{
-                      padding: '8px 0',
-                      borderBottom: '1px solid var(--gov-border-subtle)',
-                    }}
-                  >
+                  <div key={row.label} className="border-b border-border-subtle py-2">
                     <strong className="md-label-medium">{row.label}</strong>
-                    <div
-                      className="md-body-small"
-                      style={{ color: 'var(--md-sys-color-error)', marginTop: 2 }}
-                    >
-                      − {row.base}
-                    </div>
-                    <div
-                      className="md-body-small"
-                      style={{ color: 'var(--gov-consensus)', marginTop: 2 }}
-                    >
-                      + {row.target}
-                    </div>
+                    <div className="md-body-small mt-0.5 text-removal">− {row.base}</div>
+                    <div className="md-body-small mt-0.5 text-consensus">+ {row.target}</div>
                   </div>
                 ))}
               </div>
@@ -290,12 +274,12 @@ export function GovernanceStageView({
             </header>
 
             {ver.body.trim().length > 0 && (
-              <div className="official-proposal-doc__fields" style={{ whiteSpace: 'pre-wrap' }}>
+              <div className="official-proposal-doc__fields whitespace-pre-wrap">
                 {ver.body.trim()}
               </div>
             )}
 
-            <div className="kv-strip" style={{ alignItems: 'flex-start' }}>
+            <div className="kv-strip">
               <div className="kv-box">
                 <span className="md-label-medium">Quórum para mudar regras</span>
                 <strong className="md-title-medium gov-tabular">
@@ -328,9 +312,7 @@ export function GovernanceStageView({
             </div>
 
             {supportedByMe && ver.status === 'PENDING' && (
-              <p className="md-body-small" style={{ color: 'var(--gov-consensus)' }}>
-                Você já deu pick nesta versão.
-              </p>
+              <p className="md-body-small text-consensus">Você já deu pick nesta versão.</p>
             )}
           </article>
         )}
@@ -668,10 +650,10 @@ export function GovernanceStageView({
               </button>
             </header>
 
-            <div className="workshop-sheet__body" style={{ overflowY: 'auto' }}>
+            <div className="workshop-sheet__body overflow-y-auto">
               {drawerMode === 'members' && (
                 <div className="stack">
-                  <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       className="btn btn--sm btn--primary"
@@ -700,7 +682,7 @@ export function GovernanceStageView({
                   </div>
 
                   {projection && inviteRules && (
-                    <div className="kv-strip" style={{ alignItems: 'flex-start' }}>
+                    <div className="kv-strip">
                       <div className="kv-box">
                         <span className="md-label-medium">Segurança de convites</span>
                         <strong className="md-title-medium">
@@ -711,7 +693,7 @@ export function GovernanceStageView({
                               : `Fase inicial (${activeMembersCount} de ${inviteRules.bootstrapMaxMembers}) · 1 assinatura`}
                         </strong>
                         {inviteRules.requiresEndorsement && (
-                          <span className="md-label-medium" style={{ marginTop: 4 }}>
+                          <span className="md-label-medium mt-1">
                             Rotação: {inviteRules.rotationWindowSize} ingresso(s)
                             {cooldownNames.length > 0
                               ? ` · Em espera: ${cooldownNames.join(', ')}`
@@ -736,7 +718,7 @@ export function GovernanceStageView({
                   )}
 
                   {generatedInviteCode && (
-                    <div className="inline-form" style={{ marginTop: 0 }}>
+                    <div className="mb-3 rounded-[var(--radius-md)] border border-outline-variant bg-surface p-4">
                       <div className="card__header">
                         <span className="md-title-medium">
                           {generatedHasEndorsement
@@ -754,30 +736,16 @@ export function GovernanceStageView({
                           <span>Copiar</span>
                         </button>
                       </div>
-                      <p
-                        className="mono"
-                        style={{
-                          margin: 0,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          wordBreak: 'break-all',
-                        }}
-                      >
-                        {generatedInviteCode}
-                      </p>
+                      <p className="mono m-0 line-clamp-2 break-all">{generatedInviteCode}</p>
                     </div>
                   )}
 
                   {projection && isMyMemberActive && !isFounderOnly && (
                     <form
-                      className="inline-form"
-                      style={{ marginTop: 0 }}
+                      className="mb-3 rounded-[var(--radius-md)] border border-outline-variant bg-surface p-4"
                       onSubmit={(e) => void handleEndorseSubmit(e)}
                     >
-                      <div className="field" style={{ marginBottom: 10 }}>
+                      <div className="field mb-2.5!">
                         <label htmlFor="gov-endorse-code">Endossar convite de outro membro</label>
                         <textarea
                           id="gov-endorse-code"

@@ -40,10 +40,7 @@ export function ProfileView({
   return (
     <div className="stack">
       {/* Cartão unificado de perfil */}
-      <section
-        className="profile-hero-card"
-        style={{ paddingBottom: 14, borderBottom: '1px solid var(--gov-border-subtle)' }}
-      >
+      <section className="profile-hero-card border-b border-border-subtle pb-3.5">
         <div className="profile-hero-top">
           <div className="profile-hero-identity">
             <span className="profile-avatar-lg">{getInitials(identity.displayName, 'EU')}</span>
@@ -69,33 +66,26 @@ export function ProfileView({
                 )}
               </div>
               {selectedCommunityTitle && (
-                <p className="md-body-medium" style={{ marginTop: 2 }}>
-                  {selectedCommunityTitle}
-                </p>
+                <p className="md-body-medium mt-0.5">{selectedCommunityTitle}</p>
               )}
             </div>
           </div>
 
-          <div className="btn-row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="btn btn--sm btn--outlined" onClick={copyPub}>
               <MaterialIcon name="content_copy" />
               <span>Copiar identificador</span>
             </button>
             <details>
-              <summary
-                className="md-label-medium"
-                style={{ cursor: 'pointer', padding: '6px 4px', userSelect: 'none' }}
-              >
+              <summary className="md-label-medium cursor-pointer px-1 py-1.5 select-none">
                 Identificador técnico
               </summary>
-              <span className="md-label-medium mono" style={{ display: 'block', paddingTop: 4 }}>
-                {shortHex(myPubHex)}
-              </span>
+              <span className="md-label-medium mono block pt-1">{shortHex(myPubHex)}</span>
             </details>
           </div>
         </div>
 
-        <div className="kv-strip" style={{ marginTop: 16 }}>
+        <div className="kv-strip mt-4">
           <div className="kv-box">
             <span className="md-label-medium">Identidade criada</span>
             <strong className="md-title-medium">{formatDateMs(identity.createdAtMs)}</strong>
@@ -156,7 +146,7 @@ export function ProfileView({
                       : 'Alteração de regras');
                 return (
                   <article key={pick.docIdHex} className="entity-row">
-                    <div className="proposal-flat-row" style={{ borderBottom: 'none', padding: 0 }}>
+                    <div className="proposal-flat-row border-b-0! p-0!">
                       <div className="proposal-flat-row__main">
                         <div className="proposal-flat-row__badges">
                           <span
@@ -216,7 +206,7 @@ export function ProfileView({
             desempenho e navegação.
           </p>
 
-          <div className="field" style={{ marginBottom: 0 }}>
+          <div className="field mb-0!">
             <label htmlFor="seed-scale-select">Escala do Seed</label>
             <select
               id="seed-scale-select"
@@ -231,14 +221,14 @@ export function ProfileView({
                 </option>
               ))}
             </select>
-            <span className="md-label-medium" style={{ display: 'block', marginTop: 4 }}>
+            <span className="md-label-medium mt-1 block">
               {SEED_SCALE_CONFIGS[seedScale].description}
             </span>
           </div>
 
           {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
 
-          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
               className="btn btn--tonal"

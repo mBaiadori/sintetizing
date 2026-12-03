@@ -267,7 +267,7 @@ export function InvestmentsView({
         aria-label={item.title}
       >
         <header className="proposal-detail-header">
-          <div className="proposal-flat-row__badges" style={{ marginBottom: 4 }}>
+          <div className="proposal-flat-row__badges mb-1">
             <span
               className={item.operation === 'CONTRIBUTION' ? 'chip chip--memb' : 'chip chip--left'}
             >
@@ -283,12 +283,12 @@ export function InvestmentsView({
         </header>
 
         {item.body.trim().length > 0 && (
-          <div className="official-proposal-doc__fields" style={{ whiteSpace: 'pre-wrap' }}>
+          <div className="official-proposal-doc__fields whitespace-pre-wrap">
             {item.body.trim()}
           </div>
         )}
 
-        <div className="kv-strip" style={{ alignItems: 'flex-start' }}>
+        <div className="kv-strip">
           <div className="kv-box">
             <span className="md-label-medium">Submetido por</span>
             <strong className="md-title-medium">{authorName}</strong>
@@ -312,7 +312,7 @@ export function InvestmentsView({
         {item.supporterPubs.length > 0 && (
           <div className="stack-xs">
             <span className="md-label-medium">Aprovado / apoiado por:</span>
-            <p className="md-body-small" style={{ margin: 0 }}>
+            <p className="md-body-small m-0">
               {item.supporterPubs.map((pub) => resolveName(pub)).join(', ')}
             </p>
           </div>
@@ -385,7 +385,7 @@ export function InvestmentsView({
           </div>
 
           {!ledger.enabled && (
-            <div className="banner banner--info" role="status" style={{ margin: '8px 16px 0' }}>
+            <div className="banner banner--info mx-4 mt-2" role="status">
               <MaterialIcon name="info" />
               <span>
                 Módulo desabilitado no estatuto.{' '}
@@ -624,7 +624,7 @@ export function InvestmentsView({
               </button>
             </header>
 
-            <div className="workshop-sheet__body" style={{ overflowY: 'auto' }}>
+            <div className="workshop-sheet__body overflow-y-auto">
               {drawerMode === 'portfolio' && (
                 <div className="stack">
                   <div className="kv-strip">
@@ -657,10 +657,7 @@ export function InvestmentsView({
                         const isMe = share.investorPubHex === myPubHex;
                         return (
                           <div key={share.investorPubHex} className="entity-row">
-                            <div
-                              className="entity-row__main"
-                              style={{ justifyContent: 'space-between', paddingRight: 4 }}
-                            >
+                            <div className="entity-row__main justify-between pr-1">
                               <div className="entity-row__main">
                                 <div className="member-avatar" aria-hidden="true">
                                   {getInitials(name)}
@@ -692,7 +689,7 @@ export function InvestmentsView({
                 <div className="entity-list">
                   {ledger.timeline.map((pt) => (
                     <div key={pt.docIdHex} className="entity-row">
-                      <div className="entity-row__main" style={{ justifyContent: 'space-between' }}>
+                      <div className="entity-row__main justify-between">
                         <div>
                           <strong>{pt.title}</strong>
                           <div className="md-label-medium">
