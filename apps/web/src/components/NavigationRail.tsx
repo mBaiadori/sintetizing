@@ -11,7 +11,7 @@ import {
   MIN_SIDEBAR_WIDTH,
 } from '../utils/sidebar-preferences.js';
 import { AppLink } from './AppLink.js';
-import { FloatingPill, FloatingPillButton, FloatingPillSelect } from './FloatingPill.js';
+import { CommunitySwitcherSheet } from './CommunitySwitcherSheet.js';
 import { MaterialIcon } from './MaterialIcon.js';
 
 export type AppViewMode =
@@ -112,10 +112,6 @@ export function NavigationRail({
   onRequestNewCategory,
   onRequestNewSubject,
 }: NavigationRailProps) {
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [activeCategoryId, setActiveCategoryId] = useState<string>(
-    selectedCategoryId || GENERAL_CATEGORY_ID,
-  );
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [isResizing, setIsResizing] = useState(false);
   const dragStartRef = useRef<{
@@ -365,9 +361,6 @@ export function NavigationRail({
 
   const toggleCategoryExpand = (group: CategoryGroup) => {
     const currentlyExpanded = isGroupExpanded(group);
-    if (!currentlyExpanded) {
-      setActiveCategoryId(group.id);
-    }
     if (hasActiveFilter) {
       setSearchExpandedOverrides((prev) => ({
         ...prev,
@@ -441,77 +434,23 @@ export function NavigationRail({
         aria-label="Navegação principal"
         aria-hidden={collapsed || undefined}
       >
-        {/* Coluna 1: Server Rail (Comunidades estilo Discord) */}
-        <nav className="server-rail" aria-label="Comunidades">
-          {communities.map((comm) => {
-            const isActive = comm.communityId === selectedCommunityId && !isAddingCommunity;
-            return (
-              <div
-                key={comm.communityId}
-                className={isActive ? 'server-item server-item--active' : 'server-item'}
-              >
-                <span className="server-item__pill" aria-hidden="true" />
-                <AppLink
-                  to={{ kind: 'feed', communityId: comm.communityId }}
-                  onNavigate={(nextRoute) => {
-                    if (onSelectCommunity && nextRoute.kind === 'feed') {
-                      onSelectCommunity(nextRoute.communityId);
-                    } else {
-                      onNavigate(nextRoute);
-                    }
-                  }}
-                  className={isActive ? 'server-icon server-icon--active' : 'server-icon'}
-                  title={comm.title}
-                  aria-label={`Comunidade ${comm.title}`}
-                  aria-current={isActive ? 'true' : undefined}
-                >
-                  {getInitials(comm.title)}
-                </AppLink>
-              </div>
-            );
-          })}
-
-          {communities.length > 0 && <div className="server-rail__divider" aria-hidden="true" />}
-
-          <div className={isAddingCommunity ? 'server-item server-item--active' : 'server-item'}>
-            <span className="server-item__pill" aria-hidden="true" />
-            <AppLink
-              to={{ kind: 'add-community' }}
-              onNavigate={onNavigate}
-              className={
-                isAddingCommunity
-                  ? 'server-icon server-icon--action server-icon--active'
-                  : 'server-icon server-icon--action'
-              }
-              title="Criar ou entrar em comunidade"
-              aria-label="Criar ou entrar em comunidade"
-              aria-current={isAddingCommunity ? 'page' : undefined}
-            >
-              <MaterialIcon name="add" />
-            </AppLink>
-          </div>
-        </nav>
-
-        {/* Coluna 2: Sidebar de Assuntos da Comunidade Ativa */}
+        {/* Sidebar de Assuntos da Comunidade Ativa */}
         <aside
           className={isResizing ? 'channel-sidebar channel-sidebar--resizing' : 'channel-sidebar'}
           style={{ width: `${effectiveWidth}px` }}
           aria-label="Assuntos da comunidade"
         >
-          {/* Topo: Nome da comunidade + Recolher */}
+          {/* Topo: Seletor de comunidade estilo Slack + Recolher */}
           <div className="sidebar-header">
-            <div className="sidebar-community-btn" title={selectedCommunityTitle ?? 'Sintetize'}>
-              <span className="sidebar-community-title">
-                {selectedCommunityTitle ?? 'Sintetize'}
-              </span>
-              {hasCommunity && selectedCommunityId && (
-                <span className="sidebar-active-category">
-                  {activeCategoryId === GENERAL_CATEGORY_ID
-                    ? 'Geral'
-                    : (categories.find((c) => c.docIdHex === activeCategoryId)?.title ?? 'Geral')}
-                </span>
-              )}
-            </div>
+            <CommunitySwitcherSheet
+              communities={communities}
+              selectedCommunityId={selectedCommunityId}
+              selectedCommunityTitle={selectedCommunityTitle}
+              isAddingCommunity={isAddingCommunity}
+              onSelectCommunity={onSelectCommunity}
+              onNavigate={onNavigate}
+              className="sidebar-community-btn"
+            />
 
             <div className="sidebar-header__actions">
               <button
@@ -541,11 +480,11 @@ export function NavigationRail({
                   aria-current={activeView === 'feed' ? 'page' : undefined}
                 >
                   <MaterialIcon name="dynamic_feed" filled={activeView === 'feed'} />
-                  <span className="tree-channel__title">Home</span>
+                  <span className="tree-channel__title">Início</span>
                   {pendingSupportCount > 0 && (
                     <span
                       className="tree-badge gov-tabular"
-                      title={`${pendingSupportCount} assunto(s) aguardando seu pick`}
+                      title={`${pendingSupportCount} assunto(s) aguardando seu apoio`}
                     >
                       {pendingSupportCount}
                     </span>
@@ -629,7 +568,7 @@ export function NavigationRail({
                     {pendingInvestmentCount > 0 && (
                       <span
                         className="tree-badge gov-tabular"
-                        title={`${pendingInvestmentCount} registro(s) aguardando pick`}
+                        title={`${pendingInvestmentCount} registro(s) aguardando apoio`}
                       >
                         {pendingInvestmentCount}
                       </span>
@@ -909,21 +848,33 @@ export function NavigationRail({
                           {expanded && (
                             <div id={panelId} className="tree-channels">
                               {group.items.length === 0 ? (
-                                <AppLink
-                                  to={{
-                                    kind: 'workspace',
-                                    communityId: selectedCommunityId,
-                                    categoryId: group.id,
-                                    subjectScope: null,
-                                    proposalId: null,
-                                    newSubject: true,
-                                  }}
-                                  onNavigate={onNavigate}
-                                  className="tree-empty-btn"
-                                >
-                                  <MaterialIcon name="add" />
-                                  <span>Criar assunto</span>
-                                </AppLink>
+                                onRequestNewSubject ? (
+                                  <button
+                                    type="button"
+                                    className="tree-empty-btn"
+                                    disabled={busy}
+                                    onClick={() => onRequestNewSubject(group.id)}
+                                  >
+                                    <MaterialIcon name="add" />
+                                    <span>Novo assunto</span>
+                                  </button>
+                                ) : (
+                                  <AppLink
+                                    to={{
+                                      kind: 'workspace',
+                                      communityId: selectedCommunityId,
+                                      categoryId: group.id,
+                                      subjectScope: null,
+                                      proposalId: null,
+                                      newSubject: true,
+                                    }}
+                                    onNavigate={onNavigate}
+                                    className="tree-empty-btn"
+                                  >
+                                    <MaterialIcon name="add" />
+                                    <span>Criar assunto</span>
+                                  </AppLink>
+                                )
                               ) : (
                                 <>
                                   {visibleItems.map(({ subject: subj }) => {
@@ -997,6 +948,18 @@ export function NavigationRail({
                                       )}
                                     </div>
                                   )}
+
+                                  {onRequestNewSubject && (
+                                    <button
+                                      type="button"
+                                      className="tree-empty-btn"
+                                      disabled={busy}
+                                      onClick={() => onRequestNewSubject(group.id)}
+                                    >
+                                      <MaterialIcon name="add" />
+                                      <span>Novo assunto</span>
+                                    </button>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -1012,8 +975,17 @@ export function NavigationRail({
             <div className="sidebar-tree">
               <div className="sidebar-empty-hint">
                 <p className="md-body-medium">
-                  Use o botão <strong>+</strong> para criar ou entrar em uma comunidade.
+                  Selecione uma comunidade no topo ou crie uma nova para começar.
                 </p>
+                <AppLink
+                  to={{ kind: 'add-community' }}
+                  onNavigate={onNavigate}
+                  className="tree-empty-btn"
+                  style={{ marginTop: 8 }}
+                >
+                  <MaterialIcon name="add" />
+                  <span>Entrar ou criar comunidade</span>
+                </AppLink>
               </div>
             </div>
           )}
@@ -1026,7 +998,7 @@ export function NavigationRail({
               className={
                 activeView === 'profile' ? 'sidebar-user sidebar-user--active' : 'sidebar-user'
               }
-              title="Meu perfil e histórico de picks"
+              title="Meu perfil e histórico de apoios"
               aria-current={activeView === 'profile' ? 'page' : undefined}
             >
               <span className="sidebar-user__avatar">{getInitials(identityName, 'EU')}</span>
@@ -1093,91 +1065,6 @@ export function NavigationRail({
             }}
           />
         </aside>
-
-        {!collapsed && hasCommunity && selectedCommunityId && (
-          <>
-            {mobileSearchOpen && (
-              <div className="nav-rail-mobile-search">
-                <div className="feed-search feed-search--prominent">
-                  <MaterialIcon name="search" />
-                  <input
-                    type="text"
-                    inputMode="search"
-                    enterKeyHint="search"
-                    className="feed-search__input"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar assuntos..."
-                    aria-label="Buscar assuntos"
-                  />
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--xs"
-                    onClick={() => {
-                      if (searchQuery) {
-                        setSearchQuery('');
-                      } else {
-                        setMobileSearchOpen(false);
-                      }
-                    }}
-                    aria-label={searchQuery ? 'Limpar busca' : 'Fechar busca'}
-                    title={searchQuery ? 'Limpar busca' : 'Fechar busca'}
-                  >
-                    <MaterialIcon name="close" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <FloatingPill className="nav-rail-mobile-pill" ariaLabel="Ações de assuntos">
-              <FloatingPillButton
-                icon="search"
-                active={mobileSearchOpen || searchQuery.trim().length > 0}
-                filled={mobileSearchOpen || searchQuery.trim().length > 0}
-                ariaPressed={mobileSearchOpen}
-                ariaLabel="Buscar assuntos"
-                onClick={() => setMobileSearchOpen((prev) => !prev)}
-              />
-
-              <FloatingPillSelect
-                icon="category"
-                ariaLabel="Filtrar por categoria"
-                active={isCategoryFiltered}
-                value={categoryFilter}
-                onChange={(nextFilter) => {
-                  setCategoryFilter(nextFilter);
-                  if (nextFilter !== ALL_CATEGORIES_FILTER) {
-                    setActiveCategoryId(nextFilter);
-                  }
-                }}
-                options={[
-                  { value: ALL_CATEGORIES_FILTER, label: 'Todas as categorias' },
-                  { value: GENERAL_CATEGORY_ID, label: 'Geral' },
-                  ...categories.map((cat) => ({
-                    value: cat.docIdHex,
-                    label: cat.title,
-                  })),
-                ]}
-              />
-
-              <FloatingPillButton
-                icon="add_circle"
-                disabled={busy}
-                ariaLabel="Nova categoria"
-                onClick={onRequestNewCategory}
-              />
-
-              {onRequestNewSubject && (
-                <FloatingPillButton
-                  icon="add"
-                  disabled={busy}
-                  ariaLabel="Novo assunto"
-                  onClick={() => onRequestNewSubject(activeCategoryId)}
-                />
-              )}
-            </FloatingPill>
-          </>
-        )}
       </div>
     </>
   );

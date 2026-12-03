@@ -19,6 +19,7 @@ export type MaterialIconName =
   | 'cloud_off'
   | 'compare_arrows'
   | 'content_copy'
+  | 'create_new_folder'
   | 'dataset'
   | 'delete'
   | 'delete_forever'

@@ -8,17 +8,17 @@ export interface MobileBottomNavProps {
   readonly activeView: AppViewMode;
   readonly hasCommunity: boolean;
   readonly selectedCommunityId: string | null;
-  readonly hasSelectedSubject?: boolean;
+  readonly hasSelectedSubject?: boolean | undefined;
   readonly pendingSupportCount: number;
   readonly invtEnabled: boolean;
   readonly pendingInvestmentCount: number;
   readonly onNavigate: (route: AppRoute) => void;
+  readonly onOpenSettings?: (() => void) | undefined;
 }
 
 const EXPLORE_VIEWS: ReadonlySet<AppViewMode> = new Set<AppViewMode>([
   'graph',
   'templates',
-  'investments',
   'profile',
   'storage',
 ]);
@@ -26,12 +26,12 @@ const EXPLORE_VIEWS: ReadonlySet<AppViewMode> = new Set<AppViewMode>([
 export function MobileBottomNav({
   activeView,
   hasCommunity,
-  hasSelectedSubject = false,
   selectedCommunityId,
   pendingSupportCount,
   invtEnabled,
   pendingInvestmentCount,
   onNavigate,
+  onOpenSettings,
 }: MobileBottomNavProps) {
   const [exploreOpen, setExploreOpen] = useState(false);
 
@@ -57,24 +57,28 @@ export function MobileBottomNav({
       ? { kind: 'feed', communityId: selectedCommunityId }
       : { kind: 'add-community' };
 
-  const subjectsRoute: AppRoute =
-    hasCommunity && selectedCommunityId
-      ? { kind: 'subjects', communityId: selectedCommunityId }
-      : { kind: 'add-community' };
   const filesRoute: AppRoute =
     hasCommunity && selectedCommunityId
       ? { kind: 'files', communityId: selectedCommunityId }
       : { kind: 'add-community' };
+
+  const investmentsRoute: AppRoute =
+    hasCommunity && selectedCommunityId
+      ? { kind: 'investments', communityId: selectedCommunityId }
+      : { kind: 'add-community' };
+
   const governanceRoute: AppRoute =
     hasCommunity && selectedCommunityId
       ? { kind: 'community-settings', communityId: selectedCommunityId }
       : { kind: 'add-community' };
 
-  const isHomeActive = activeView === 'feed';
-  const isWorkspaceActive =
-    activeView === 'subjects' || (activeView === 'workspace' && hasSelectedSubject);
+  const isHomeActive =
+    activeView === 'feed' || activeView === 'subjects' || activeView === 'workspace';
   const isFilesActive = activeView === 'files';
+  const isInvestmentsActive = activeView === 'investments';
   const isGovernanceActive = activeView === 'communities';
+  const showInvestmentsTab =
+    Boolean(hasCommunity && selectedCommunityId) && (invtEnabled || isInvestmentsActive);
   const isExploreActive = EXPLORE_VIEWS.has(activeView);
 
   const handleSheetNavigate = (route: AppRoute) => {
@@ -95,120 +99,105 @@ export function MobileBottomNav({
             className="mobile-bottom-nav__sheet"
             role="dialog"
             aria-modal="true"
-            aria-label="Explorar seções"
+            aria-label="Mais seções"
           >
-            <div className="composer-card__header" style={{ marginBottom: 4 }}>
-              <span className="md-title-medium">Explorar</span>
+            <div className="mobile-bottom-nav__sheet-header">
+              <span className="mobile-bottom-nav__sheet-title">Mais</span>
               <button
                 type="button"
-                className="icon-btn"
+                className="icon-btn gov-touch-target"
                 onClick={() => setExploreOpen(false)}
-                aria-label="Fechar menu Explorar"
+                aria-label="Fechar menu Mais"
               >
                 <MaterialIcon name="close" />
               </button>
             </div>
 
-            {hasCommunity && selectedCommunityId && (
-              <>
-                <AppLink
-                  to={{
-                    kind: 'graph',
-                    communityId: selectedCommunityId,
-                    categoryId: null,
-                    subjectScope: null,
-                  }}
-                  onNavigate={handleSheetNavigate}
-                  className={
-                    activeView === 'graph'
-                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
-                      : 'sidebar-feed-btn'
-                  }
-                  aria-current={activeView === 'graph' ? 'page' : undefined}
-                >
-                  <MaterialIcon name="hub" filled={activeView === 'graph'} />
-                  <span className="tree-channel__title">Grafo</span>
-                </AppLink>
-
-                <AppLink
-                  to={{
-                    kind: 'templates',
-                    communityId: selectedCommunityId,
-                    categoryId: null,
-                    templateId: null,
-                  }}
-                  onNavigate={handleSheetNavigate}
-                  className={
-                    activeView === 'templates'
-                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
-                      : 'sidebar-feed-btn'
-                  }
-                  aria-current={activeView === 'templates' ? 'page' : undefined}
-                >
-                  <MaterialIcon name="edit_note" filled={activeView === 'templates'} />
-                  <span className="tree-channel__title">Modelos</span>
-                </AppLink>
-
-                {(invtEnabled || activeView === 'investments') && (
+            <div className="mobile-bottom-nav__sheet-list">
+              {hasCommunity && selectedCommunityId && (
+                <>
                   <AppLink
-                    to={{ kind: 'investments', communityId: selectedCommunityId }}
+                    to={{
+                      kind: 'graph',
+                      communityId: selectedCommunityId,
+                      categoryId: null,
+                      subjectScope: null,
+                    }}
                     onNavigate={handleSheetNavigate}
                     className={
-                      activeView === 'investments'
-                        ? 'sidebar-feed-btn sidebar-feed-btn--active'
-                        : 'sidebar-feed-btn'
+                      activeView === 'graph'
+                        ? 'mobile-bottom-nav__sheet-item mobile-bottom-nav__sheet-item--active gov-touch-target'
+                        : 'mobile-bottom-nav__sheet-item gov-touch-target'
                     }
-                    aria-current={activeView === 'investments' ? 'page' : undefined}
+                    aria-current={activeView === 'graph' ? 'page' : undefined}
                   >
-                    <MaterialIcon
-                      name="account_balance_wallet"
-                      filled={activeView === 'investments'}
-                    />
-                    <span className="tree-channel__title">Investimentos</span>
-                    {pendingInvestmentCount > 0 && (
-                      <span className="tree-badge gov-tabular">{pendingInvestmentCount}</span>
-                    )}
+                    <MaterialIcon name="hub" filled={activeView === 'graph'} />
+                    <span>Grafo</span>
                   </AppLink>
-                )}
-              </>
-            )}
 
-            <AppLink
-              to={{ kind: 'profile' }}
-              onNavigate={handleSheetNavigate}
-              className={
-                activeView === 'profile'
-                  ? 'sidebar-feed-btn sidebar-feed-btn--active'
-                  : 'sidebar-feed-btn'
-              }
-              aria-current={activeView === 'profile' ? 'page' : undefined}
-            >
-              <MaterialIcon name="person" filled={activeView === 'profile'} />
-              <span className="tree-channel__title">Meu Perfil</span>
-            </AppLink>
+                  <AppLink
+                    to={{
+                      kind: 'templates',
+                      communityId: selectedCommunityId,
+                      categoryId: null,
+                      templateId: null,
+                    }}
+                    onNavigate={handleSheetNavigate}
+                    className={
+                      activeView === 'templates'
+                        ? 'mobile-bottom-nav__sheet-item mobile-bottom-nav__sheet-item--active gov-touch-target'
+                        : 'mobile-bottom-nav__sheet-item gov-touch-target'
+                    }
+                    aria-current={activeView === 'templates' ? 'page' : undefined}
+                  >
+                    <MaterialIcon name="edit_note" filled={activeView === 'templates'} />
+                    <span>Modelos</span>
+                  </AppLink>
+                </>
+              )}
 
-            <AppLink
-              to={{ kind: 'storage' }}
-              onNavigate={handleSheetNavigate}
-              className={
-                activeView === 'storage'
-                  ? 'sidebar-feed-btn sidebar-feed-btn--active'
-                  : 'sidebar-feed-btn'
-              }
-              aria-current={activeView === 'storage' ? 'page' : undefined}
-            >
-              <MaterialIcon name="dataset" filled={activeView === 'storage'} />
-              <span className="tree-channel__title">Dados Locais</span>
-            </AppLink>
+              <AppLink
+                to={{ kind: 'profile' }}
+                onNavigate={handleSheetNavigate}
+                className={
+                  activeView === 'profile'
+                    ? 'mobile-bottom-nav__sheet-item mobile-bottom-nav__sheet-item--active gov-touch-target'
+                    : 'mobile-bottom-nav__sheet-item gov-touch-target'
+                }
+                aria-current={activeView === 'profile' ? 'page' : undefined}
+              >
+                <MaterialIcon name="person" filled={activeView === 'profile'} />
+                <span>Meu Perfil</span>
+              </AppLink>
 
-            <AppLink
-              to={{ kind: 'add-community' }}
-              onNavigate={handleSheetNavigate}
-              className="sidebar-feed-btn"
-            >
-              <MaterialIcon name="add_circle" />
-              <span className="tree-channel__title">Adicionar Comunidade</span>
-            </AppLink>
+              <AppLink
+                to={{ kind: 'storage' }}
+                onNavigate={handleSheetNavigate}
+                className={
+                  activeView === 'storage'
+                    ? 'mobile-bottom-nav__sheet-item mobile-bottom-nav__sheet-item--active gov-touch-target'
+                    : 'mobile-bottom-nav__sheet-item gov-touch-target'
+                }
+                aria-current={activeView === 'storage' ? 'page' : undefined}
+              >
+                <MaterialIcon name="dataset" filled={activeView === 'storage'} />
+                <span>Dados Locais</span>
+              </AppLink>
+
+              {hasCommunity && selectedCommunityId && onOpenSettings && (
+                <button
+                  type="button"
+                  className="mobile-bottom-nav__sheet-item gov-touch-target"
+                  onClick={() => {
+                    setExploreOpen(false);
+                    onOpenSettings();
+                  }}
+                >
+                  <MaterialIcon name="tune" />
+                  <span>Configurações</span>
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -219,19 +208,28 @@ export function MobileBottomNav({
           onNavigate={handleSheetNavigate}
           className={
             isHomeActive
-              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-              : 'mobile-bottom-nav__item'
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active gov-touch-target'
+              : 'mobile-bottom-nav__item gov-touch-target'
           }
-          aria-label="Home"
-          title="Home"
+          aria-label="Início"
+          title="Início"
           aria-current={isHomeActive ? 'page' : undefined}
         >
-          <span style={{ position: 'relative', display: 'inline-flex' }}>
-            <MaterialIcon name="dynamic_feed" filled={isHomeActive} />
+          <span className="mobile-bottom-nav__icon-wrap">
+            <span
+              className={
+                isHomeActive
+                  ? 'material-symbols-rounded material-symbols-rounded--filled'
+                  : 'material-symbols-rounded'
+              }
+              aria-hidden="true"
+            >
+              home
+            </span>
             {pendingSupportCount > 0 && (
               <span
                 className="mobile-bottom-nav__badge gov-tabular"
-                aria-label={`${pendingSupportCount} assunto(s) aguardando pick`}
+                aria-label={`${pendingSupportCount} assunto(s) aguardando seu pick`}
               >
                 {pendingSupportCount > 99 ? '99+' : pendingSupportCount}
               </span>
@@ -244,8 +242,8 @@ export function MobileBottomNav({
           onNavigate={handleSheetNavigate}
           className={
             isFilesActive
-              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-              : 'mobile-bottom-nav__item'
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active gov-touch-target'
+              : 'mobile-bottom-nav__item gov-touch-target'
           }
           aria-label="Arquivos"
           title="Arquivos"
@@ -254,28 +252,40 @@ export function MobileBottomNav({
           <MaterialIcon name="folder_open" filled={isFilesActive} />
         </AppLink>
 
-        <AppLink
-          to={subjectsRoute}
-          onNavigate={handleSheetNavigate}
-          className={
-            isWorkspaceActive
-              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-              : 'mobile-bottom-nav__item'
-          }
-          aria-label="Assuntos"
-          title="Assuntos"
-          aria-current={isWorkspaceActive ? 'page' : undefined}
-        >
-          <MaterialIcon name="forum" filled={isWorkspaceActive} />
-        </AppLink>
+        {showInvestmentsTab && (
+          <AppLink
+            to={investmentsRoute}
+            onNavigate={handleSheetNavigate}
+            className={
+              isInvestmentsActive
+                ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active gov-touch-target'
+                : 'mobile-bottom-nav__item gov-touch-target'
+            }
+            aria-label="Investimentos"
+            title="Investimentos"
+            aria-current={isInvestmentsActive ? 'page' : undefined}
+          >
+            <span className="mobile-bottom-nav__icon-wrap">
+              <MaterialIcon name="account_balance_wallet" filled={isInvestmentsActive} />
+              {pendingInvestmentCount > 0 && (
+                <span
+                  className="mobile-bottom-nav__badge gov-tabular"
+                  aria-label={`${pendingInvestmentCount} registro(s) de investimento pendente(s)`}
+                >
+                  {pendingInvestmentCount > 99 ? '99+' : pendingInvestmentCount}
+                </span>
+              )}
+            </span>
+          </AppLink>
+        )}
 
         <AppLink
           to={governanceRoute}
           onNavigate={handleSheetNavigate}
           className={
             isGovernanceActive
-              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-              : 'mobile-bottom-nav__item'
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active gov-touch-target'
+              : 'mobile-bottom-nav__item gov-touch-target'
           }
           aria-label="Governança"
           title="Governança"
@@ -288,24 +298,24 @@ export function MobileBottomNav({
           type="button"
           className={
             isExploreActive || exploreOpen
-              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active'
-              : 'mobile-bottom-nav__item'
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active gov-touch-target'
+              : 'mobile-bottom-nav__item gov-touch-target'
           }
-          aria-label="Explorar"
-          title="Explorar"
+          aria-label="Mais"
+          title="Mais"
           aria-haspopup="dialog"
           aria-expanded={exploreOpen}
           onClick={() => setExploreOpen((prev) => !prev)}
         >
           <span
             className={
-              isExploreActive
+              isExploreActive || exploreOpen
                 ? 'material-symbols-rounded material-symbols-rounded--filled'
                 : 'material-symbols-rounded'
             }
             aria-hidden="true"
           >
-            apps
+            more_horiz
           </span>
         </button>
       </nav>

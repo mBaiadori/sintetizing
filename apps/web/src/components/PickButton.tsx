@@ -30,6 +30,7 @@ export function PickButton({
       disabled={picked || disabled}
       onClick={onClick}
       aria-label={ariaLabel}
+      aria-pressed={picked}
       title={title}
     >
       <MaterialIcon name="pick" filled={picked} />

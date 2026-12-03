@@ -1,5 +1,8 @@
 import './styles/tokens.css';
 import './styles/components.css';
+import './styles/slack-shell.css';
+import './styles/home-list.css';
+import './styles/subject-stage.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';

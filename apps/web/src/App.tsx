@@ -1,29 +1,34 @@
 import {
   BUILTIN_TEMPLATE_CATEGORIES,
   projectCommunityFiles,
-  type ProposalFieldView,
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
 } from '@sintetizing/domain';
+import { DEFAULT_PUBLIC_NOSTR_RELAYS } from '@sintetizing/network';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppLink } from './components/AppLink.js';
 import { CommunitiesTab, CommunitiesView } from './components/CommunitiesView.js';
-import { CommunityFeedView } from './components/CommunityFeedView.js';
+import { CommunityHomeView } from './components/CommunityHomeView.js';
 import { CommunityFilesView } from './components/CommunityFilesView.js';
 import { CommunityGraphView } from './components/CommunityGraphView.js';
 import { CommunityTemplatesView } from './components/CommunityTemplatesView.js';
+import { GovernanceStageView } from './components/GovernanceStageView.js';
 import { InvestmentsView } from './components/InvestmentsView.js';
 import { LocalStorageView } from './components/LocalStorageView.js';
 import { MaterialIcon } from './components/MaterialIcon.js';
 import { MobileBottomNav } from './components/MobileBottomNav.js';
 import { AppViewMode, NavigationRail } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
-import { SubjectsView } from './components/SubjectsView.js';
-import { WorkspaceColumns } from './components/WorkspaceColumns.js';
+import { SelectMenu } from './components/SelectMenu.js';
+import { SubjectStageView } from './components/subject/SubjectStageView.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
 import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
 import { GENERAL_CATEGORY_ID } from './utils/format.js';
-import { resolveMediaServerUrl } from './utils/media-client.js';
+import {
+  getMediaServerOverride,
+  resolveMediaServerUrl,
+  setMediaServerOverride,
+} from './utils/media-client.js';
 import { MediaRuntimeProvider } from './utils/media-context.js';
 import { AppRoute, graphFocusToRoute, routeToGraphFocus } from './utils/router.js';
 import type { GraphFocus } from './utils/sankey-graph.js';
@@ -74,13 +79,11 @@ export function App() {
   const [newSubjectTitle, setNewSubjectTitle] = useState('');
   const [newSubjectBody, setNewSubjectBody] = useState('');
   const [newSubjectError, setNewSubjectError] = useState<string | null>(null);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [relaysDraft, setRelaysDraft] = useState('');
+  const [serverOverrideInput, setServerOverrideInput] = useState(() => getMediaServerOverride());
   const [dismissedStatus, setDismissedStatus] = useState(false);
   const [dismissedError, setDismissedError] = useState(false);
-  const [pendingTemplateLaunch, setPendingTemplateLaunch] = useState<{
-    readonly subjectScope: string;
-    readonly fields: readonly ProposalFieldView[];
-    readonly titleHint: string;
-  } | null>(null);
 
   const closeNewCategoryModal = useCallback(() => {
     setShowNewCategoryForm(false);
@@ -207,25 +210,23 @@ export function App() {
   }, [closeNewCategoryModal, showNewCategoryForm]);
 
   const activeView: AppViewMode =
-    route.kind === 'subjects'
-      ? 'subjects'
-      : route.kind === 'graph'
-        ? 'graph'
-        : route.kind === 'workspace'
-          ? 'workspace'
-          : route.kind === 'templates'
-            ? 'templates'
-            : route.kind === 'files'
-              ? 'files'
-              : route.kind === 'investments'
-                ? 'investments'
-                : route.kind === 'community-settings' || route.kind === 'add-community'
-                  ? 'communities'
-                  : route.kind === 'profile'
-                    ? 'profile'
-                    : route.kind === 'storage'
-                      ? 'storage'
-                      : 'feed';
+    route.kind === 'graph'
+      ? 'graph'
+      : route.kind === 'workspace'
+        ? 'workspace'
+        : route.kind === 'templates'
+          ? 'templates'
+          : route.kind === 'files'
+            ? 'files'
+            : route.kind === 'investments'
+              ? 'investments'
+              : route.kind === 'community-settings' || route.kind === 'add-community'
+                ? 'communities'
+                : route.kind === 'profile'
+                  ? 'profile'
+                  : route.kind === 'storage'
+                    ? 'storage'
+                    : 'feed';
 
   const communitiesTab: CommunitiesTab =
     route.kind === 'add-community'
@@ -236,7 +237,6 @@ export function App() {
   const selectedCategoryId = route.kind === 'workspace' ? route.categoryId : GENERAL_CATEGORY_ID;
   const selectedSubjectScope = route.kind === 'workspace' ? route.subjectScope : null;
   const selectedProposalId = route.kind === 'workspace' ? route.proposalId : null;
-  const showNewSubjectForm = route.kind === 'workspace' ? route.newSubject : false;
   const graphFocus: GraphFocus =
     route.kind === 'graph' ? routeToGraphFocus(route) : { kind: 'community' };
 
@@ -277,11 +277,18 @@ export function App() {
         break;
       default:
         document.title = communityTitle
-          ? `Home${commSuffix} — Sintetize`
+          ? `Início${commSuffix} — Sintetize`
           : 'Sintetize — Decisão Coletiva';
         break;
     }
   }, [communityTitle, route.kind]);
+
+  // Redireciona rotas legadas /c/:id/subjects para a Home unificada (/c/:id/feed)
+  useEffect(() => {
+    if (route.kind === 'subjects') {
+      navigate({ kind: 'feed', communityId: route.communityId }, { replace: true });
+    }
+  }, [navigate, route]);
 
   // Normaliza categoryId na URL caso um deep-link tenha omitido a categoria real do assunto
   useEffect(() => {
@@ -306,6 +313,28 @@ export function App() {
       navigate({ ...route, categoryId: resolvedCategoryId }, { replace: true });
     }
   }, [navigate, projection, route]);
+
+  // Redireciona rotas /workspace sem assunto selecionado para a Home unificada (ou modal de novo assunto)
+  useEffect(() => {
+    if (
+      route.kind !== 'workspace' ||
+      explorer.loading ||
+      !explorer.selectedCommunityId ||
+      !projection ||
+      projection.communityId !== explorer.selectedCommunityId
+    ) {
+      return;
+    }
+    const hasSubject =
+      route.subjectScope !== null &&
+      projection.subjects.some((subject) => subject.scope === route.subjectScope);
+    if (!hasSubject) {
+      if (route.newSubject) {
+        setNewSubjectModalCategoryId(route.categoryId);
+      }
+      navigate({ kind: 'feed', communityId: explorer.selectedCommunityId }, { replace: true });
+    }
+  }, [explorer.loading, explorer.selectedCommunityId, navigate, projection, route]);
 
   const chatSubjectScopes = useMemo(() => {
     const scopes = new Set<string>();
@@ -417,7 +446,6 @@ export function App() {
   const members = projection?.members ?? [];
   const allSubjects = projection?.subjects ?? [];
   const allProposals = projection?.proposals ?? [];
-  const activeMembersCount = projection?.activeMemberCount ?? 0;
 
   const pendingSupportCount = allSubjects.filter((subj) => {
     if (explorer.hiddenDocIds.has(subj.docIdHex)) {
@@ -439,11 +467,6 @@ export function App() {
       : (categories.find((c) => c.docIdHex === selectedCategoryId) ?? null);
 
   const activeCategoryTitle = selectedCategoryObj ? selectedCategoryObj.title : 'Geral';
-
-  const filteredSubjects =
-    selectedCategoryId === GENERAL_CATEGORY_ID
-      ? allSubjects.filter((s) => !s.categoryHashHex || !knownCategoryIds.has(s.categoryHashHex))
-      : allSubjects.filter((s) => s.categoryHashHex === selectedCategoryId);
 
   const selectedSubject = allSubjects.find((s) => s.scope === selectedSubjectScope) ?? null;
 
@@ -507,20 +530,6 @@ export function App() {
       categoryId,
       subjectScope: scope,
       proposalId,
-      newSubject: false,
-    });
-  };
-
-  const handleSelectSubjectFromStage = (scope: string) => {
-    if (!activeCommunityId) {
-      return;
-    }
-    navigate({
-      kind: 'workspace',
-      communityId: activeCommunityId,
-      categoryId: selectedCategoryId,
-      subjectScope: scope,
-      proposalId: null,
       newSubject: false,
     });
   };
@@ -703,78 +712,96 @@ export function App() {
               </div>
             )}
 
-            {activeView === 'communities' && (
-              <div className="subview-frame">
-                <header className="channel-topbar">
-                  <div className="channel-topbar__left">
-                    <button
-                      type="button"
-                      className={
-                        sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
-                      }
-                      onClick={() => setSidebarCollapsed((prev) => !prev)}
-                      title="Mostrar barra lateral"
-                      aria-label="Mostrar barra lateral"
-                    >
-                      <MaterialIcon name="menu" />
-                    </button>
-                    <div className="channel-title-wrap">
-                      <MaterialIcon name={communitiesTab === 'add' ? 'add' : 'gavel'} />
-                      <h1 className="channel-title">
-                        {communitiesTab === 'add' || !explorer.selectedCommunity
-                          ? 'Adicionar Comunidade'
-                          : `Governança · ${communityTitle ?? 'Comunidade'}`}
-                      </h1>
+            {activeView === 'communities' &&
+              communitiesTab !== 'add' &&
+              explorer.selectedCommunity && (
+                <GovernanceStageView
+                  myPubHex={myPubHex}
+                  selectedCommunity={explorer.selectedCommunity}
+                  projection={projection}
+                  generatedInviteCode={explorer.generatedInviteCode}
+                  initialTab={communitiesTab}
+                  sidebarCollapsed={sidebarCollapsed}
+                  busy={explorer.busy}
+                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                  onBackToHome={() => {
+                    if (explorer.selectedCommunityId) {
+                      navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
+                    }
+                  }}
+                  onProposeConfigVersion={explorer.proposeConfigVersion}
+                  onSupportConfigVersion={explorer.supportConfigVersion}
+                  onGenerateInvite={() => explorer.generateInvite()}
+                  onEndorseInvite={explorer.endorseInvite}
+                  onLeaveCommunity={explorer.leaveCommunity}
+                />
+              )}
+
+            {activeView === 'communities' &&
+              (communitiesTab === 'add' || !explorer.selectedCommunity) && (
+                <div className="subview-frame">
+                  <header className="channel-topbar">
+                    <div className="channel-topbar__left">
+                      <button
+                        type="button"
+                        className={
+                          sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
+                        }
+                        onClick={() => setSidebarCollapsed((prev) => !prev)}
+                        title="Mostrar barra lateral"
+                        aria-label="Mostrar barra lateral"
+                      >
+                        <MaterialIcon name="menu" />
+                      </button>
+                      <div className="channel-title-wrap">
+                        <MaterialIcon name="add" />
+                        <h1 className="channel-title">Adicionar Comunidade</h1>
+                      </div>
+                    </div>
+                  </header>
+                  <div className="subview-scroll">
+                    <div className="subview-container">
+                      <CommunitiesView
+                        myPubHex={myPubHex}
+                        selectedCommunity={explorer.selectedCommunity}
+                        projection={projection}
+                        generatedInviteCode={explorer.generatedInviteCode}
+                        activeTab={communitiesTab}
+                        busy={explorer.busy}
+                        seedProgress={explorer.seedProgress}
+                        onChangeTab={(nextTab) => {
+                          if (nextTab === 'add') {
+                            navigate({ kind: 'add-community' });
+                          } else if (explorer.selectedCommunityId) {
+                            navigate({
+                              kind: 'community-settings',
+                              communityId: explorer.selectedCommunityId,
+                              tab: nextTab,
+                            });
+                          }
+                        }}
+                        onGoToWorkspace={() => {
+                          if (explorer.selectedCommunityId) {
+                            navigate({
+                              kind: 'feed',
+                              communityId: explorer.selectedCommunityId,
+                            });
+                          }
+                        }}
+                        onCreateCommunity={explorer.createCommunity}
+                        onJoinWithInvite={explorer.joinWithInvite}
+                        onUpdateRelays={explorer.updateRelays}
+                        onProposeConfigVersion={explorer.proposeConfigVersion}
+                        onSupportConfigVersion={explorer.supportConfigVersion}
+                        onGenerateInvite={() => explorer.generateInvite()}
+                        onEndorseInvite={explorer.endorseInvite}
+                        onLeaveCommunity={explorer.leaveCommunity}
+                        onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+                      />
                     </div>
                   </div>
-                </header>
-                <div className="subview-scroll">
-                  <div className="subview-container">
-                    <CommunitiesView
-                      myPubHex={myPubHex}
-                      selectedCommunity={explorer.selectedCommunity}
-                      projection={projection}
-                      generatedInviteCode={explorer.generatedInviteCode}
-                      activeTab={communitiesTab}
-                      busy={explorer.busy}
-                      seedProgress={explorer.seedProgress}
-                      onChangeTab={(nextTab) => {
-                        if (nextTab === 'add') {
-                          navigate({ kind: 'add-community' });
-                        } else if (explorer.selectedCommunityId) {
-                          navigate({
-                            kind: 'community-settings',
-                            communityId: explorer.selectedCommunityId,
-                            tab: nextTab,
-                          });
-                        }
-                      }}
-                      onGoToWorkspace={() => {
-                        if (explorer.selectedCommunityId) {
-                          navigate({
-                            kind: 'workspace',
-                            communityId: explorer.selectedCommunityId,
-                            categoryId: GENERAL_CATEGORY_ID,
-                            subjectScope: null,
-                            proposalId: null,
-                            newSubject: false,
-                          });
-                        }
-                      }}
-                      onCreateCommunity={explorer.createCommunity}
-                      onJoinWithInvite={explorer.joinWithInvite}
-                      onUpdateRelays={explorer.updateRelays}
-                      onProposeConfigVersion={explorer.proposeConfigVersion}
-                      onSupportConfigVersion={explorer.supportConfigVersion}
-                      onGenerateInvite={() => explorer.generateInvite()}
-                      onEndorseInvite={explorer.endorseInvite}
-                      onLeaveCommunity={explorer.leaveCommunity}
-                      onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
-                    />
-                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
             {activeView === 'profile' && (
               <div className="subview-frame">
@@ -862,7 +889,6 @@ export function App() {
             )}
 
             {(activeView === 'feed' ||
-              activeView === 'subjects' ||
               activeView === 'graph' ||
               activeView === 'workspace' ||
               activeView === 'templates' ||
@@ -915,51 +941,24 @@ export function App() {
                 </div>
               )}
 
-            {activeView === 'subjects' && explorer.selectedCommunity && !routeCommunityMissing && (
-              <SubjectsView
+            {activeView === 'feed' && explorer.selectedCommunity && !routeCommunityMissing && (
+              <CommunityHomeView
                 myPubHex={myPubHex}
-                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
                 communities={explorer.communities}
                 selectedCommunityId={explorer.selectedCommunityId}
-                projection={projection}
-                hiddenDocIds={explorer.hiddenDocIds}
-                sidebarCollapsed={sidebarCollapsed}
-                busy={explorer.busy}
-                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                onSelectCommunity={(communityId) => navigate({ kind: 'subjects', communityId })}
-                onAddCommunity={() => navigate({ kind: 'add-community' })}
-                onOpenGraph={() => {
-                  if (explorer.selectedCommunityId) {
-                    navigate({
-                      kind: 'graph',
-                      communityId: explorer.selectedCommunityId,
-                      categoryId: null,
-                      subjectScope: null,
-                    });
-                  }
-                }}
-                onOpenSubject={handleSelectSubjectFromTree}
-                onOpenProposal={handleOpenProposalFromFeed}
-                onRequestNewSubject={handleRequestNewSubject}
-                onRequestNewCategory={() => setShowNewCategoryForm(true)}
-              />
-            )}
-
-            {activeView === 'feed' && explorer.selectedCommunity && !routeCommunityMissing && (
-              <CommunityFeedView
-                myPubHex={myPubHex}
                 communityTitle={communityTitle ?? explorer.selectedCommunity.title}
                 projection={projection}
                 hiddenDocIds={explorer.hiddenDocIds}
                 sidebarCollapsed={sidebarCollapsed}
                 busy={explorer.busy}
                 onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                onSelectCommunity={(communityId) => {
+                  navigate({ kind: 'feed', communityId });
+                }}
+                onNavigate={navigateAndClose}
                 onOpenSubject={handleSelectSubjectFromTree}
-                onOpenProposal={handleOpenProposalFromFeed}
                 onRequestNewSubject={handleRequestNewSubject}
-                onPickProposal={explorer.pickProposal}
-                onShareProposal={handleShareProposal}
-                onSupportConfigVersion={explorer.supportConfigVersion}
+                onRequestNewCategory={() => setShowNewCategoryForm(true)}
                 onOpenCommunitySettings={() => {
                   if (explorer.selectedCommunityId) {
                     navigateAndClose({
@@ -987,7 +986,7 @@ export function App() {
                 onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
                 onOpenSubjects={() => {
                   if (explorer.selectedCommunityId) {
-                    navigate({ kind: 'subjects', communityId: explorer.selectedCommunityId });
+                    navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
                   }
                 }}
                 onOpenCategoryInWorkspace={handleSelectCategory}
@@ -1035,7 +1034,7 @@ export function App() {
                   onCreateProposalTemplate={explorer.createProposalTemplate}
                   onPickTemplate={explorer.pickProposalTemplate}
                   onUseTemplateInSubject={(
-                    template: ProposalTemplateSummaryView,
+                    _template: ProposalTemplateSummaryView,
                     subjectScope: string,
                   ) => {
                     if (!explorer.selectedCommunityId) {
@@ -1046,11 +1045,6 @@ export function App() {
                       subj?.categoryHashHex && knownCategoryIds.has(subj.categoryHashHex)
                         ? subj.categoryHashHex
                         : GENERAL_CATEGORY_ID;
-                    setPendingTemplateLaunch({
-                      subjectScope,
-                      fields: template.fields,
-                      titleHint: template.title,
-                    });
                     navigateAndClose({
                       kind: 'workspace',
                       communityId: explorer.selectedCommunityId,
@@ -1102,92 +1096,58 @@ export function App() {
                 />
               )}
 
-            {activeView === 'workspace' && explorer.selectedCommunity && !routeCommunityMissing && (
-              <WorkspaceColumns
-                myPubHex={myPubHex}
-                activeQuorumPct={projection?.activeConfig?.quorumPct ?? 51}
-                activeMembersCount={activeMembersCount}
-                members={members}
-                categoryId={selectedCategoryId}
-                categoryTitle={activeCategoryTitle}
-                subjects={filteredSubjects}
-                selectedSubject={selectedSubject}
-                proposals={allProposals}
-                selectedProposalId={selectedProposalId}
-                templateCategories={projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES}
-                templates={projection?.templates ?? []}
-                pendingTemplateLaunch={pendingTemplateLaunch}
-                drafts={explorer.drafts}
-                hiddenDocIds={explorer.hiddenDocIds}
-                workshop={
-                  selectedSubject
-                    ? (explorer.workshopsByScope[selectedSubject.scope] ?? null)
-                    : null
-                }
-                chatFileRecord={
-                  selectedSubject
-                    ? (explorer.chatFiles.find((f) => f.subjectScope === selectedSubject.scope) ??
-                      null)
-                    : null
-                }
-                sidebarCollapsed={sidebarCollapsed}
-                showNewSubjectForm={showNewSubjectForm}
-                busy={explorer.busy}
-                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                onClearPendingTemplateLaunch={() => setPendingTemplateLaunch(null)}
-                onOpenNewSubjectForm={() => {
-                  if (explorer.selectedCommunityId) {
-                    navigate({
-                      kind: 'workspace',
-                      communityId: explorer.selectedCommunityId,
-                      categoryId: selectedCategoryId,
-                      subjectScope: null,
-                      proposalId: null,
-                      newSubject: true,
-                    });
+            {activeView === 'workspace' &&
+              explorer.selectedCommunity &&
+              !routeCommunityMissing &&
+              selectedSubject && (
+                <SubjectStageView
+                  communityId={explorer.selectedCommunity.communityId}
+                  myPubHex={myPubHex}
+                  members={members}
+                  categoryId={selectedCategoryId}
+                  categoryTitle={activeCategoryTitle}
+                  subject={selectedSubject}
+                  proposals={allProposals}
+                  selectedProposalId={selectedProposalId}
+                  templateCategories={projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES}
+                  templates={projection?.templates ?? []}
+                  workshop={explorer.workshopsByScope[selectedSubject.scope] ?? null}
+                  chatFileRecord={
+                    explorer.chatFiles.find((f) => f.subjectScope === selectedSubject.scope) ?? null
                   }
-                }}
-                onCloseNewSubjectForm={() => {
-                  if (explorer.selectedCommunityId) {
-                    navigate({
-                      kind: 'workspace',
-                      communityId: explorer.selectedCommunityId,
-                      categoryId: selectedCategoryId,
-                      subjectScope: null,
-                      proposalId: null,
-                      newSubject: false,
-                    });
-                  }
-                }}
-                onSelectSubject={handleSelectSubjectFromStage}
-                onSelectProposal={(docIdHex) => {
-                  if (explorer.selectedCommunityId) {
-                    navigate({
-                      kind: 'workspace',
-                      communityId: explorer.selectedCommunityId,
-                      categoryId: selectedCategoryId,
-                      subjectScope: selectedSubjectScope,
-                      proposalId: docIdHex,
-                      newSubject: false,
-                    });
-                  }
-                }}
-                onCreateSubject={explorer.createSubject}
-                onCreateProposal={explorer.createProposal}
-                onCreateProposalTemplate={explorer.createProposalTemplate}
-                onSendChatMessage={explorer.sendChatMessage}
-                onPublishSharedDraft={explorer.publishSharedDraft}
-                onDeleteSharedDraft={explorer.deleteSharedDraft}
-                onPromoteSharedDraft={explorer.promoteSharedDraftToProposal}
-                onSaveDraft={explorer.saveDraft}
-                onDeleteDraft={explorer.deleteDraft}
-                onHideDocument={explorer.hideDocument}
-                onUnhideDocument={explorer.unhideDocument}
-                onPickProposal={explorer.pickProposal}
-                onShareProposal={handleShareProposal}
-                onOpenGraph={(focus) => handleOpenGraph(focus)}
-              />
-            )}
+                  sidebarCollapsed={sidebarCollapsed}
+                  busy={explorer.busy}
+                  hiddenDocIds={explorer.hiddenDocIds}
+                  pickHistory={projection?.pickHistory ?? []}
+                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+                  onBackToHome={() => {
+                    if (explorer.selectedCommunityId) {
+                      navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
+                    }
+                  }}
+                  onSelectProposal={(docIdHex) => {
+                    if (explorer.selectedCommunityId) {
+                      navigate({
+                        kind: 'workspace',
+                        communityId: explorer.selectedCommunityId,
+                        categoryId: selectedCategoryId,
+                        subjectScope: selectedSubjectScope,
+                        proposalId: docIdHex,
+                        newSubject: false,
+                      });
+                    }
+                  }}
+                  onCreateProposal={explorer.createProposal}
+                  onSendChatMessage={explorer.sendChatMessage}
+                  onPublishSharedDraft={explorer.publishSharedDraft}
+                  onDeleteSharedDraft={explorer.deleteSharedDraft}
+                  onPromoteSharedDraft={explorer.promoteSharedDraftToProposal}
+                  onPickProposal={explorer.pickProposal}
+                  onShareProposal={handleShareProposal}
+                  onOpenGraph={(focus) => handleOpenGraph(focus)}
+                  onHideSubject={(docIdHex) => explorer.hideDocument(docIdHex, 'SUBJECT')}
+                />
+              )}
           </main>
 
           <MobileBottomNav
@@ -1199,8 +1159,140 @@ export function App() {
             invtEnabled={invtEnabled}
             pendingInvestmentCount={pendingInvestmentCount}
             onNavigate={navigateAndClose}
+            onOpenSettings={() => {
+              setRelaysDraft(explorer.selectedCommunity?.relays.join('\n') ?? '');
+              setServerOverrideInput(getMediaServerOverride());
+              setShowSettingsModal(true);
+            }}
           />
         </div>
+
+        {/* Modal de Configurações (Relays + Servidor de Imagens) */}
+        {showSettingsModal && explorer.selectedCommunity && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="community-settings-modal-heading"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowSettingsModal(false);
+            }}
+          >
+            <div
+              className="modal-card stack"
+              style={{ maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto' }}
+            >
+              <div className="composer-card__header" style={{ marginBottom: 0 }}>
+                <h2 id="community-settings-modal-heading" className="md-title-large">
+                  Configurações
+                </h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setShowSettingsModal(false)}
+                  aria-label="Fechar modal"
+                >
+                  <MaterialIcon name="close" />
+                </button>
+              </div>
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="settings-relays">Relays Nostr (1 por linha)</label>
+                <textarea
+                  id="settings-relays"
+                  className="textarea mono"
+                  rows={3}
+                  value={relaysDraft}
+                  onChange={(e) => setRelaysDraft(e.target.value)}
+                  placeholder="wss://relay.damus.io"
+                />
+                <div className="btn-row" style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    disabled={explorer.busy}
+                    onClick={() => {
+                      const relays = relaysDraft
+                        .split(/[\n,]+/)
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      void explorer.updateRelays(relays);
+                    }}
+                  >
+                    <MaterialIcon name="save" />
+                    <span>Salvar relays</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--outlined btn--sm"
+                    onClick={() => setRelaysDraft(DEFAULT_PUBLIC_NOSTR_RELAYS.join('\n'))}
+                  >
+                    Restaurar padrão
+                  </button>
+                </div>
+              </div>
+
+              <hr
+                style={{
+                  border: 0,
+                  borderTop: '1px solid var(--gov-border-subtle)',
+                  margin: '4px 0',
+                }}
+              />
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label htmlFor="settings-media-server">
+                  Servidor de imagens e arquivos (neste dispositivo)
+                </label>
+                <input
+                  id="settings-media-server"
+                  className="input"
+                  type="url"
+                  value={serverOverrideInput}
+                  onChange={(e) => setServerOverrideInput(e.target.value)}
+                  placeholder="https://media.suacomunidade.org ou http://127.0.0.1:8787"
+                />
+                <span className="md-body-small" style={{ marginTop: 6, display: 'block' }}>
+                  {(() => {
+                    const activeMediaServerUrl = resolveMediaServerUrl(
+                      projection?.activeConfig?.mediaServerUrl ?? null,
+                    );
+                    return activeMediaServerUrl
+                      ? `Servidor ativo: ${activeMediaServerUrl}`
+                      : 'Nenhum servidor configurado no momento.';
+                  })()}{' '}
+                  Retenção de arquivos órfãos: {projection?.activeConfig?.mediaOrphanDays ?? 15}{' '}
+                  dias.
+                </span>
+                <div className="btn-row" style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    onClick={() => {
+                      setMediaServerOverride(serverOverrideInput);
+                      explorer.notifyStatus(
+                        serverOverrideInput.trim()
+                          ? `Servidor de arquivos salvo: ${serverOverrideInput.trim()}`
+                          : 'Configuração local do servidor removida.',
+                      );
+                      setShowSettingsModal(false);
+                    }}
+                  >
+                    <MaterialIcon name="save" />
+                    <span>Salvar servidor</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--outlined btn--sm"
+                    onClick={() => setShowSettingsModal(false)}
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Modal limpo para criação de nova categoria */}
         {showNewCategoryForm && explorer.selectedCommunity && (
@@ -1338,16 +1430,23 @@ export function App() {
                   <MaterialIcon name="close" />
                 </button>
               </div>
-              <p className="md-body-small" style={{ marginBottom: 12 }}>
-                Categoria:{' '}
-                <strong>
-                  {newSubjectModalCategoryId === GENERAL_CATEGORY_ID
-                    ? 'Geral'
-                    : (projection?.categories.find(
-                        (cat) => cat.docIdHex === newSubjectModalCategoryId,
-                      )?.title ?? 'Geral')}
-                </strong>
-              </p>
+              <div className="field">
+                <label>Categoria</label>
+                <SelectMenu
+                  value={newSubjectModalCategoryId}
+                  options={[
+                    { value: GENERAL_CATEGORY_ID, label: 'Geral' },
+                    ...(projection?.categories.map((cat) => ({
+                      value: cat.docIdHex,
+                      label: cat.title,
+                    })) ?? []),
+                  ]}
+                  onChange={(catId) => setNewSubjectModalCategoryId(catId)}
+                  icon="category"
+                  variant="pill"
+                  ariaLabel="Selecionar categoria do assunto"
+                />
+              </div>
               {newSubjectError && (
                 <p className="md-body-small" style={{ color: 'var(--md-sys-color-error)' }}>
                   {newSubjectError}

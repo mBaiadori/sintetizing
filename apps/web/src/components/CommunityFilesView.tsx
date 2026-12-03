@@ -10,9 +10,7 @@ import { formatDateMs } from '../utils/format.js';
 import {
   fetchVerifiedMediaBytes,
   getExtensionForMime,
-  getMediaServerOverride,
   resolveMediaServerUrl,
-  setMediaServerOverride,
 } from '../utils/media-client.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
@@ -197,28 +195,12 @@ export function CommunityFilesView({
   const [filter, setFilter] = useState<FilesFilterKind>('all');
   const [includeDrafts, setIncludeDrafts] = useState(true);
   const [query, setQuery] = useState('');
-  const [serverOverrideInput, setServerOverrideInput] = useState(() => getMediaServerOverride());
-  const [showServerConfig, setShowServerConfig] = useState(false);
   const [expandedPreviewSha, setExpandedPreviewSha] = useState<string | null>(null);
   const [downloadingSha, setDownloadingSha] = useState<string | null>(null);
   const [downloadErrors, setDownloadErrors] = useState<Readonly<Record<string, string>>>({});
 
   const configuredMediaServerUrl = projection?.activeConfig?.mediaServerUrl ?? null;
-  const orphanRetentionDays = projection?.activeConfig?.mediaOrphanDays ?? 15;
   const activeMediaServerUrl = resolveMediaServerUrl(configuredMediaServerUrl);
-
-  useEffect(() => {
-    if (!showServerConfig) {
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowServerConfig(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showServerConfig]);
 
   const filesIndex = useMemo(
     () =>
@@ -398,17 +380,6 @@ export function CommunityFilesView({
               Arquivos
             </h1>
           </div>
-        </div>
-
-        <div className="channel-topbar__actions">
-          <button
-            type="button"
-            className="btn btn--outlined btn--sm"
-            onClick={() => setShowServerConfig(true)}
-          >
-            <MaterialIcon name="tune" />
-            <span>Servidor</span>
-          </button>
         </div>
       </header>
 
@@ -687,91 +658,6 @@ export function CommunityFilesView({
           )}
         </div>
       </div>
-
-      {showServerConfig && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="media-server-modal-heading"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowServerConfig(false);
-            }
-          }}
-        >
-          <div className="modal-card stack">
-            <div className="composer-card__header" style={{ marginBottom: 0 }}>
-              <h2 id="media-server-modal-heading" className="md-title-large">
-                Servidor de arquivos
-              </h2>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setShowServerConfig(false)}
-                aria-label="Fechar modal"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            </div>
-
-            <div className="stack-xs">
-              <span className="md-body-small" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                {activeMediaServerUrl
-                  ? `Servidor ativo: ${activeMediaServerUrl}`
-                  : 'Nenhum servidor de arquivos configurado no momento.'}
-              </span>
-              <span className="md-body-small">
-                Arquivos sem uso em propostas publicadas são mantidos por {orphanRetentionDays}{' '}
-                dias.
-              </span>
-            </div>
-
-            <div className="field" style={{ marginBottom: 0 }}>
-              <label htmlFor="local-media-override">
-                Endereço do servidor neste dispositivo (opcional)
-              </label>
-              <input
-                id="local-media-override"
-                className="input"
-                type="url"
-                value={serverOverrideInput}
-                onChange={(e) => setServerOverrideInput(e.target.value)}
-                placeholder="https://media.suacomunidade.org ou http://127.0.0.1:8787"
-              />
-              <span className="md-body-small" style={{ marginTop: 6, display: 'block' }}>
-                Se a comunidade definir um servidor oficial nas regras aprovadas, ele terá
-                prioridade sobre esta configuração local.
-              </span>
-            </div>
-
-            <div className="btn-row">
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => {
-                  setMediaServerOverride(serverOverrideInput);
-                  onNotifyStatus(
-                    serverOverrideInput.trim()
-                      ? `Servidor de arquivos salvo: ${serverOverrideInput.trim()}`
-                      : 'Configuração local do servidor removida.',
-                  );
-                  setShowServerConfig(false);
-                }}
-              >
-                Salvar
-              </button>
-              <button
-                type="button"
-                className="btn btn--outlined"
-                onClick={() => setShowServerConfig(false)}
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

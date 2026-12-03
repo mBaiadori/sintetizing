@@ -4,7 +4,7 @@
 **Status:** Canonical / Living Document  
 **Tipo:** System Design Document (UI/UX & Delivery Spec)  
 **Autor:** Projeto Sintetize Core Team  
-**Última Atualização:** 2026-11-20
+**Última Atualização:** 2026-12-03
 
 ---
 
@@ -12,15 +12,23 @@
 
 O módulo **Interface** é a ponte entre a arquitetura distribuída de alta segurança e a vida cotidiana do cidadão comum.
 
-O maior fracasso da tecnologia de governança até hoje foi a **hostilidade cognitiva**: forçar pessoas normais (moradores de prédio, agricultores, aposentados) a lidar com termos impenetráveis como _gas_, _hashes_, _sharding_ e _contratos inteligentes_.
+O maior fracasso da tecnologia de governança até hoje foi a **hostilidade cognitiva**: forçar pessoas normais (moradores de prédio, agricultores, aposentados) a lidar com termos impenetráveis ou interfaces que exigem explicação prévia.
 
-### O Princípio da Transparência Invisível:
+### 1.1. O Princípio da Transparência Invisível e "Pegar na Mão"
 
 - Toda a segurança criptográfica de ponta roda nos bastidores;
-- Na tela, o cidadão encontra apenas uma interface limpa, rápida, acolhedora e acessível:
-  - Em vez de _"Sign with private key"_, a tela diz: _"Apoiar com sua digital"_;
-  - Em vez de _"Commit hash tree"_, a tela mostra: _"Ver o que mudou (Diff)"_;
-  - Em vez de _"Escrow contract execution"_, a tela mostra: _"Conferir a foto do portão instalado"_.
+- A interface elimina qualquer dialeto técnico do protocolo (`Pick`, `Picked`, `Sem pick`, `Diff`, `Fork`, `Superseded`, `Hash`) na camada humana:
+  - Em vez de _"Dar pick / Sem pick"_, a tela diz: **`Apoiar` / `Apoiada` / `Falta seu apoio`**;
+  - Em vez de _"Diff universal"_, a tela diz: **`Comparar`** / **`Ver diferenças`**;
+  - Em vez de _"Fork de proposta"_, a tela diz: **`Propor melhoria`**;
+  - Em vez de _"75% de quórum (17/20)"_, a tela destaca a ação coletiva: **`Faltam 3 apoios para aprovar`**.
+
+### 1.2. Velocidade de Sessão (_Session Velocity_ — Referência Slack / WhatsApp)
+
+No celular, o cidadão abre o aplicativo em janelas curtas querendo responder sem esforço a uma única pergunta: **_"O que mudou e o que depende de mim agora?"_**
+
+- **Zero cliques de confirmação desnecessários ("Abriu, viu, está visto"):** Se um assunto que o cidadão já apoiou recebe uma nova proposta, ele acende como novidade. Ao abrir o assunto e visualizar/comparar, a leitura é registrada automaticamente (`lastSeenMs` local): se preferir a nova proposta, basta tocar em **Apoiar**; se preferir manter a atual, basta sair da tela sem precisar tocar em nenhum botão extra.
+- **Seletor de Comunidade sem Desperdício de Tela:** Como o cidadão raramente alterna de comunidade, é proibido reservar colunas laterais permanentes de ícones estilo Discord (`server-rail`). A comunidade ativa fica ancorada de forma compacta no cabeçalho superior (`Nome da Comunidade ⌄`), abrindo a troca apenas sob demanda.
 
 ```mermaid
 flowchart TD
@@ -29,93 +37,113 @@ flowchart TD
     subgraph InterfaceModel ["Interface Architecture"]
         direction TB
         subgraph CoreExperience ["Camada de Experiência"]
-            UX["Ux (Ergonomia Cognitiva & Simplicidade)"]
-            UI["Ui (Design System .gov-* & Acessibilidade WCAG AA)"]
+            UX["UX (Zero Carga Cognitiva, Session Velocity & Vocabulário Cidadão)"]
+            UI["UI (Superfícies Lisas, Negrito Semântico & Documento Elevado)"]
             DELIVERY["Delivery (PWA Soberano Instalável & Offline)"]
         end
 
-        subgraph VisualMetrics ["Painel Analítico da Comunidade"]
-            DASH["Metrics & Classifica (Placar ao Vivo, Quórum & Ranking)"]
+        subgraph DecisionFlow ["Linha Principal Consultiva"]
+            HOME["Início Unificado (Para Avaliar, Em Aberto por Categorias, Aprovados)"]
+            STAGE["Palco do Assunto (Aba Propostas Oficial vs. Aba Conversa Fluida)"]
         end
 
-        CoreExperience --> DASH
+        CoreExperience --> HOME --> STAGE
     end
-    class InterfaceModel,CoreExperience,VisualMetrics,UX,UI,DELIVERY,DASH ui;
+    class InterfaceModel,CoreExperience,DecisionFlow,UX,UI,DELIVERY,HOME,STAGE ui;
 ```
 
 ---
 
 ## 2. Especificação Técnica dos Componentes de Interface
 
-### 2.1. Ergonomia Cognitiva (Ux) & Componentes M3
+### 2.1. Hierarquia Visual, Superfícies e Ergonomia Cognitiva
 
-- **Área de Toque Inegociável (Padrão Material Design 3):** Todo botão, card de proposta ou elemento clicável respeita a dimensão mínima de **$48 \times 48\text{ dp}$** (classe semântica `.gov-touch-target`, superando o piso mínimo WCAG de $44 \times 44\text{ px}$), prevenindo toques acidentais e facilitando o uso em telas pequenas por idosos;
-- **Carga Mental Reduzida:** Um assunto apresenta apenas as informações vitais de decisão: _O que será feito, quanto custa, quem executa, prazos e garantias_;
-- **Componentes Oficiais M3:** A interface utiliza exclusivamente componentes estruturados do Material Design 3: `Top App Bar`, `Navigation Bar` (mobile) / `Navigation Rail` (desktop), tonal `Cards`, botões em formato pill (`Filled` para ação principal, `Filled Tonal` para secundárias, `Outlined` para alternativas), `Filter Chips` para seleção no comparador Diff $N \times N$, `Linear Progress Indicator` no termômetro de quórum, `Dialogs`/`Bottom Sheets` e `State Layers` nativas de interação.
+1. **Negrito como Estado Semântico (Nunca como Decoração Estática):**
+   - Títulos de assuntos e propostas usam **negrito (`font-weight: 600`) e cor primária (`--md-sys-color-on-surface`) exclusivamente quando exigem avaliação do membro** (assunto aberto ainda sem apoio do membro, ou com nova proposta criada após o último voto e após a última visita `lastSeenMs`).
+   - Itens já avaliados e sem novidades usam **peso regular (`font-weight: 400`)** e contraste calmo, permitindo que o olho encontre pendências instantaneamente.
 
-### 2.2. Sistema de Design Semântico (Google Material Design 3)
+2. **Assimetria Intencional de Superfície (Fim das "Caixinhas"):**
+   - **Navegação, Categorias, Listas de Assuntos e Chat Contínuo:** Operam em superfície contínua (`--md-sys-color-surface-container-lowest`), **sem bordas ao redor de listas ou linhas individuais**. O agrupamento é feito por espaçamento vertical, indentação limpa e divisores horizontais finos (`1px`) apenas entre grandes seções.
+   - **Propostas Estruturadas (`.stze`):** São os **únicos** elementos de conteúdo que recebem container de **"Documento Oficial"** (borda sutil `--md-sys-color-outline-variant` / superfície tonal), deixando evidente a diferença entre conversa informal e proposta vinculante.
 
-A interface segue estritamente as diretrizes do **Google Material Design 3 (M3)**, com cores tonais suaves escolhidas para transmitir calma e confiança institucional e acessibilidade **WCAG 2.1 AA**:
+3. **Visibilidade Direta de Controles (Sem Pílulas Flutuantes Ocultas em Listas):**
+   - Ações essenciais de listagem e deliberação nunca ficam escondidas atrás de pílulas flutuantes de ícones sem rótulo (`FloatingPill` fica restrito a controles de zoom/canvas em visualizações gráficas 2D):
+     - **Filtros da tela inicial:** Pílulas rotuladas visíveis no topo (`Para avaliar`, `Em aberto`, `Aprovados`);
+     - **Separação dentro do assunto:** Abas rotuladas fixas no cabeçalho do assunto (`Propostas` | `Conversa`);
+     - **Comparação:** Botão textual `Comparar` direto na linha da proposta;
+     - **Criação:** Botão primário explícito (`+`) no canto inferior direito (mobile) ou cabeçalho (desktop);
+     - **Navegação inferior mobile:** Máximo de 3 a 4 itens, **sempre com rótulo de texto visível** abaixo do ícone.
 
-- **Tipografia Oficial M3:** Família `Roboto` seguindo a _Type Scale_ do M3 (`Headline`, `Title`, `Body`, `Label`), com `font-variant-numeric: tabular-nums` em placares, percentuais, datas e valores em reais;
-- **Ícones Oficiais M3 (Zero ícones de texto ou emojis):** Biblioteca `Material Symbols Rounded` empacotada localmente para funcionamento 100% offline no PWA (ex.: `how_to_vote`, `fork_right`, `compare_arrows`, `verified_user`, `lock`, `schedule`, `sync`, `groups`). É proibido o uso de emojis ou símbolos de texto improvisados na interface;
-- **Superfícies Calmas (Tonal Surfaces):**
-  - `--md-sys-color-surface: #F7F9FC` (fundo claro levemente frio para evitar fadiga visual);
-  - `--md-sys-color-surface-container: #EEF2F6` (agrupamento sutil);
-  - `--md-sys-color-surface-container-lowest: #FFFFFF` com borda `--md-sys-color-outline-variant: #CFD8E3` (cards elevados);
-- **Paleta Semântica Tonal Suave (`.gov-*` + M3 Color Roles):**
-  - **Azul Ardósia Institucional (`--gov-primary`):** `--md-sys-color-primary: #365B77`, `--md-sys-color-primary-container: #D1E4F5`, `--md-sys-color-on-primary-container: #0E334D` — ações diretas, identidade e foco;
-  - **Verde Sálvia Consenso (`--gov-consensus`):** `#265D40` sobre container `#E3F2E9` — propostas com forte adesão, metas atingidas e adições no comparador Diff;
-  - **Terracota Suave Exclusão (`--gov-removal`):** `#8F362C` sobre container `#FBEAE7` — gastos cortados, propostas expiradas ou texto removido no comparador Diff;
-  - **Âmbar Areia Atenção (`--gov-warning`):** `#785300` sobre container `#FEF3DC` — contagem regressiva de prazos finais e avisos de ciclo.
+4. **Área de Toque Inegociável:** Todo botão, linha acionável ou aba respeita dimensão mínima de **$48 \times 48\text{ dp}$** (`.gov-touch-target`, superando o piso WCAG de $44 \times 44\text{ px}$).
+
+### 2.2. Sistema de Design Semântico (Google Material Design 3 Enxuto)
+
+A interface preserva os tokens cromáticos, tipográficos e de acessibilidade **WCAG 2.1 AA** do Material Design 3, descartando o excesso de molduras (_card-itis_):
+
+- **Tipografia Oficial:** Família `Roboto` seguindo escala clara de pesos (`400` para itens em dia e corpo de leitura; `500` para rótulos e controles; `600` exclusivo para pendências/novidades e cabeçalhos ativos), com `font-variant-numeric: tabular-nums` em contadores, datas e valores monetários;
+- **Ícones Oficiais (Zero ícones de texto ou emojis):** Biblioteca `Material Symbols Rounded` empacotada localmente para funcionamento 100% offline no PWA. É proibido o uso de emojis ou símbolos de texto improvisados na interface;
+- **Superfícies Calmas:**
+  - `--md-sys-color-surface: #F7F9FC` (fundo estrutural);
+  - `--md-sys-color-surface-container: #EEF2F6` (agrupamento sutil e destaque tonal neutro);
+  - `--md-sys-color-surface-container-lowest: #FFFFFF` (superfície principal contínua de listas e leitura);
+- **Paleta Semântica Tonal Suave (`.gov-*`):**
+  - **Azul Ardósia Institucional (`--gov-primary: #365B77` / container `#D1E4F5`):** Ações diretas, foco, selo de `Nova proposta` e identidade;
+  - **Verde Sálvia Consenso (`--gov-consensus: #265D40` / container `#E3F2E9`):** Proposta líder consolidada, metas atingidas, decisões aprovadas e adições na comparação;
+  - **Terracota Suave Exclusão (`--gov-removal: #8F362C` / container `#FBEAE7`):** Prazos expirados sem aprovação ou trechos removidos na comparação;
+  - **Âmbar Areia Atenção (`--gov-warning: #785300` / container `#FEF3DC`):** Contagem regressiva de prazos próximos do encerramento.
 
 ### 2.3. Delivery Soberano (PWA sem App Stores)
 
-- **Independência de Apple e Google:**
-  - O aplicativo é entregue via Progressive Web App moderno (`manifest.webmanifest`);
-  - O cidadão instala direto pelo navegador ao ler o QR Code no mural do prédio;
-  - Sem cobrança de taxas de loja, sem risco de banimento de desenvolvedor e com atualizações instantâneas;
-- **Cache Offline Persistente:** O Service Worker faz cache dos assets estáticos. O app abre em menos de 1 segundo mesmo se o morador estiver na garagem subterrânea sem sinal de celular.
+- **Independência de Apple e Google:** Entregue via Progressive Web App moderno (`manifest.webmanifest`), instalável via QR Code, sem taxas de loja e com atualizações diretas;
+- **Cache Offline Persistente:** Assets estáticos e fontes/ícones locais em cache via Service Worker para abertura imediata mesmo sem sinal.
 
-### 2.4. Painel Comunitário: `Metrics & Classifica`
+### 2.4. Regimes de Assunto e Estrutura Consultiva
 
-O motor de interface calcula de forma reativa a cada novo pacote de rede:
+Os três regimes suportados pelo domínio são traduzidos em **gatilhos humanos de aprovação** na linha do assunto, sem exigir que o cidadão filtre por regras técnicas:
 
-- **Termômetro de Quórum:** Exibe a meta percentual da comunidade (ex: 75%) com o percentual de apoios atual subindo ou descendo ao vivo conforme os cidadãos transferem seus `Picks`;
-- **Ranking de Propostas:** Ordena visualmente as propostas ativas da mais apoiada para a menos apoiada, facilitando que o grupo enxergue onde está a convergência;
-- **Painel de Prazos:** Relógio vivo indicando os dias e horas restantes para o fechamento do ciclo.
+| Regime do Assunto                                  | Exibição Humana na Lista e no Topo do Assunto                                | Prioridade em `Para avaliar`                    |
+| :------------------------------------------------- | :--------------------------------------------------------------------------- | :---------------------------------------------- |
+| **Com data fixa** (`deadlineUnixSeconds !== null`) | `Encerra amanhã · 14/20 apoios` (destaque âmbar na reta final)               | **1ª prioridade** (urgência temporal)           |
+| **Com quórum sem data** (`QUORUM`, sem prazo)      | `Faltam 3 apoios para aprovar` (`17/20`)                                     | **2ª prioridade** (proximidade de bater a meta) |
+| **Aberto / Contínuo** (`OPEN`, sem prazo)          | `Líder com 18 apoios` (acende em negrito apenas quando recebe proposta nova) | **3ª prioridade** (novas propostas recentes)    |
+
+Dentro de cada assunto (`Categorias → Assuntos → Síntese Comparativa de Propostas`):
+
+- **Aba `Propostas` (Padrão Consultivo):** Destaca no topo o **Documento da Proposta Mais Apoiada** (com campos essenciais, progresso e CTA direto `Apoiar proposta` / `Apoiada por você`), seguido pelas demais propostas ordenadas por apoios com botão `Comparar` lado a lado;
+- **Aba `Conversa` (Oficina de Bastidor):** Reúne o chat contínuo sem bordas (`.chat`) e os rascunhos compartilhados em construção (`SharedDrafts`), evitando que debates informais poluam a mesa de votação.
 
 ---
 
-## 3. Contratos de Estado da Interface
+## 3. Contratos de Estado da Interface (ViewModels)
 
 ```typescript
-export interface ProposalCardViewModel {
-  proposalId: string;
-  title: string;
-  authorDisplayName: string;
-  summaryProblem: string;
-  totalBudgetCents: number;
-  deliveryDays: number;
-  pickCount: number;
-  quorumPercentage: number;
-  isLeading: boolean;
-  isAiGeneratedSynthesis: boolean;
-  isFrozen: boolean;
-  hasExecutionProofs: boolean;
+export type SubjectAttentionKind =
+  | 'NEEDS_FIRST_SUPPORT' // Tem propostas abertas e o membro ainda não apoiou nenhuma
+  | 'HAS_NEW_PROPOSAL' // Membro já apoiou, mas surgiu proposta após seu voto e após lastSeenMs
+  | 'NO_PROPOSALS_YET' // Assunto aberto ainda aguardando a 1ª proposta oficial
+  | 'UP_TO_DATE' // Membro já avaliou/apoiou e não há propostas novas não vistas
+  | 'DECIDED' // Aprovado por quórum ou encerrado com proposta vencedora
+  | 'EXPIRED_NO_WINNER'; // Encerrado sem atingir meta
+
+export type HomeFilterTab = 'needs-review' | 'open' | 'approved';
+
+export interface UrgencyCueViewModel {
+  readonly tone: 'warning' | 'consensus' | 'primary' | 'neutral';
+  readonly label: string; // Ex.: "Encerra em 6h", "Faltam 2 apoios para aprovar", "Líder com 12 apoios"
 }
 
-export interface CommunityDashboardViewModel {
-  communityName: string;
-  activeSubjectCount: number;
-  activeMemberCount: number;
-  currentSubject: {
-    subjectId: string;
-    title: string;
-    remainingHours: number;
-    quorumTargetPct: number;
-    highestProposalPct: number;
-    proposalsRanked: ProposalCardViewModel[];
-  };
+export interface HomeSubjectRowViewModel {
+  readonly subjectScope: string;
+  readonly categoryId: string;
+  readonly categoryTitle: string;
+  readonly title: string;
+  readonly attention: SubjectAttentionKind;
+  readonly isUnreadBold: boolean; // true apenas em NEEDS_FIRST_SUPPORT ou HAS_NEW_PROPOSAL
+  readonly newProposalsSinceSeenCount: number;
+  readonly leadingProposalTitle: string | null;
+  readonly leadingPickCount: number;
+  readonly requiredVotes: number;
+  readonly isSupportedByMe: boolean;
+  readonly urgency: UrgencyCueViewModel;
 }
 ```
