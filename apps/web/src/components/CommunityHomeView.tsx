@@ -37,12 +37,42 @@ interface CategoryGroup {
   readonly items: readonly EvaluatedSubjectItem[];
 }
 
-const FILTER_TABS: ReadonlyArray<{ readonly id: HomeFilterTab; readonly label: string }> = [
-  { id: 'needs-review', label: 'Avaliar' },
-  { id: 'new-proposals', label: 'Novas' },
-  { id: 'open', label: 'Aberto' },
-  { id: 'approved', label: 'Aprovados' },
-  { id: 'all', label: 'Todos' },
+const FILTER_TABS: ReadonlyArray<{
+  readonly id: HomeFilterTab;
+  readonly label: string;
+  readonly icon: MaterialIconName;
+  readonly description: string;
+}> = [
+  {
+    id: 'needs-review',
+    label: 'Avaliar',
+    icon: 'how_to_vote',
+    description: 'Assuntos aguardando sua análise ou voto',
+  },
+  {
+    id: 'new-proposals',
+    label: 'Novas',
+    icon: 'dynamic_feed',
+    description: 'Propostas recém-publicadas na comunidade',
+  },
+  {
+    id: 'open',
+    label: 'Aberto',
+    icon: 'forum',
+    description: 'Deliberações em andamento',
+  },
+  {
+    id: 'approved',
+    label: 'Aprovados',
+    icon: 'check_circle',
+    description: 'Decisões já aprovadas pela comunidade',
+  },
+  {
+    id: 'all',
+    label: 'Todos',
+    icon: 'dataset',
+    description: 'Todos os assuntos desta comunidade',
+  },
 ];
 
 function getEmptyCopy(
@@ -397,24 +427,53 @@ export function CommunityHomeView({
         )}
 
         <div className="home-filter-pills" role="tablist" aria-label="Filtros de assuntos">
-          {FILTER_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={
-                activeTab === tab.id
-                  ? 'home-filter-pill home-filter-pill--active'
-                  : 'home-filter-pill'
-              }
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <span className="home-filter-pill__count">{tabCounts[tab.id]}</span>
-              <span className="home-filter-pill__label">{tab.label}</span>
-            </button>
-          ))}
+          {FILTER_TABS.map((tab) => {
+            const count = tabCounts[tab.id];
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                aria-label={`${tab.label} (${count})`}
+                title={tab.label}
+                className={
+                  activeTab === tab.id
+                    ? 'home-filter-pill home-filter-pill--active'
+                    : 'home-filter-pill'
+                }
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span className="home-filter-pill__icon">
+                  <MaterialIcon name={tab.icon} />
+                </span>
+                <span
+                  className={
+                    count === 0
+                      ? 'home-filter-pill__badge home-filter-pill__badge--zero'
+                      : 'home-filter-pill__badge'
+                  }
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
+
+        {(() => {
+          const currentTab = FILTER_TABS.find((t) => t.id === activeTab) ?? FILTER_TABS[0];
+          if (!currentTab) return null;
+          return (
+            <div className="home-filter-caption" aria-live="polite">
+              <strong className="home-filter-caption__name">{currentTab.label}</strong>
+              <span className="home-filter-caption__sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="home-filter-caption__desc">{currentTab.description}</span>
+            </div>
+          );
+        })()}
 
         {!projection ? (
           <div className="empty-state">

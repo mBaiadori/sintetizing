@@ -5,6 +5,7 @@ import { InvitePolicy, InvitePolicyValue } from '@sintetizing/wire';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { ProposeConfigVersionInput } from '../hooks/useExplorer.js';
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { EpochSnapshotsDrawerContent } from './EpochSnapshotsDrawerContent.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { PickButton } from './PickButton.js';
 import { ExpandableDescription } from './subject/SubjectStageHeader.js';
@@ -24,9 +25,10 @@ export interface GovernanceStageViewProps {
   readonly onGenerateInvite: () => Promise<void>;
   readonly onEndorseInvite: (inviteCode: string) => Promise<void>;
   readonly onLeaveCommunity: () => Promise<void>;
+  readonly onCreateSnapshot: () => Promise<void>;
 }
 
-type GovernanceDrawerMode = 'closed' | 'members' | 'propose';
+type GovernanceDrawerMode = 'closed' | 'members' | 'propose' | 'snapshots';
 
 function getVersionStatusLabel(ver: CommunityConfigVersion): string | null {
   if (ver.status === 'ACTIVE') return 'Vigente';
@@ -71,6 +73,7 @@ export function GovernanceStageView({
   onGenerateInvite,
   onEndorseInvite,
   onLeaveCommunity,
+  onCreateSnapshot,
 }: GovernanceStageViewProps) {
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [showCompare, setShowCompare] = useState(false);
@@ -146,6 +149,11 @@ export function GovernanceStageView({
   const activeConfig = projection?.activeConfig ?? null;
   const activeMembersCount = projection?.activeMemberCount ?? 0;
   const membersCount = projection?.members.length ?? 0;
+  const snapshotsCount = projection?.snapshots.length ?? 0;
+  const pendingSnapshotsCount = useMemo(
+    () => (projection?.snapshots ?? []).filter((s) => s.status === 'PENDING').length,
+    [projection?.snapshots],
+  );
   const pendingCount = useMemo(
     () => versionsSorted.filter((v) => v.status === 'PENDING').length,
     [versionsSorted],
@@ -387,6 +395,20 @@ export function GovernanceStageView({
               </button>
             </div>
             <div className="channel-topbar__actions">
+              {projection?.epochCuration && (
+                <button
+                  type="button"
+                  className="chip chip--button"
+                  onClick={() => setDrawerMode('snapshots')}
+                  title="Abrir painel de Épocas e Snapshots (.snap)"
+                >
+                  <MaterialIcon name="history" />
+                  <span>
+                    Época #{projection.epochCuration.currentEpochIndex} · Poda:{' '}
+                    {projection.epochCuration.prunedCount}
+                  </span>
+                </button>
+              )}
               <span className="chip">Governança</span>
             </div>
           </header>
@@ -570,7 +592,19 @@ export function GovernanceStageView({
           />
         </div>
       ) : (
-        <div className="workshop-corner-docks" aria-label="Membros e convites">
+        <div className="workshop-corner-docks" aria-label="Membros, épocas e snapshots">
+          <button
+            type="button"
+            className="workshop-corner-btn"
+            aria-label={`Épocas e snapshots (${snapshotsCount})`}
+            title="Épocas e snapshots (.snap)"
+            onClick={() => setDrawerMode('snapshots')}
+          >
+            <MaterialIcon name="history" />
+            {pendingSnapshotsCount > 0 && (
+              <span className="workshop-corner-btn__badge">{pendingSnapshotsCount}</span>
+            )}
+          </button>
           <button
             type="button"
             className="workshop-corner-btn"
@@ -596,13 +630,31 @@ export function GovernanceStageView({
             className="detail-drawer workshop-sheet"
             role="dialog"
             aria-modal="true"
-            aria-label={drawerMode === 'members' ? 'Membros e convites' : 'Propor nova versão'}
+            aria-label={
+              drawerMode === 'members'
+                ? 'Membros e convites'
+                : drawerMode === 'snapshots'
+                  ? 'Épocas e snapshots'
+                  : 'Propor nova versão'
+            }
           >
             <header className="detail-drawer__header">
               <div className="detail-drawer__context">
-                <MaterialIcon name={drawerMode === 'members' ? 'groups' : 'gavel'} />
+                <MaterialIcon
+                  name={
+                    drawerMode === 'members'
+                      ? 'groups'
+                      : drawerMode === 'snapshots'
+                        ? 'history'
+                        : 'gavel'
+                  }
+                />
                 <span className="detail-drawer__subject">
-                  {drawerMode === 'members' ? `Membros (${membersCount})` : 'Propor nova versão'}
+                  {drawerMode === 'members'
+                    ? `Membros (${membersCount})`
+                    : drawerMode === 'snapshots'
+                      ? `Épocas & Snapshots (${snapshotsCount})`
+                      : 'Propor nova versão'}
                 </span>
               </div>
               <button
@@ -791,6 +843,16 @@ export function GovernanceStageView({
                     </>
                   )}
                 </div>
+              )}
+
+              {drawerMode === 'snapshots' && (
+                <EpochSnapshotsDrawerContent
+                  myPubHex={myPubHex}
+                  projection={projection}
+                  busy={busy}
+                  onCreateSnapshot={onCreateSnapshot}
+                  onSupportSnapshot={onSupportConfigVersion}
+                />
               )}
 
               {drawerMode === 'propose' && (

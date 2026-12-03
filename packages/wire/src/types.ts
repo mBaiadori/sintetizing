@@ -123,6 +123,8 @@ export const Tag = {
   MEDIA_SERVER_URL: 44,
   MEDIA_ORPHAN_DAYS: 45,
   ADVANCED_PARAM: 46,
+  KEPT_MERKLE_ROOT: 48,
+  PRUNED_MERKLE_ROOT: 49,
 } as const;
 
 export const MEDIA_MIME_MAX_BYTES = {

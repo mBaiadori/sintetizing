@@ -201,14 +201,82 @@ export interface ProposalSummaryView {
   readonly supporterPubs: readonly string[];
 }
 
+export type SnapshotStatus = 'APPROVED' | 'PENDING';
+
 export interface SnapshotSummaryView {
   readonly docIdHex: string;
   readonly authorPubHex: string;
   readonly timestampMs: number;
+  readonly epochIndex: number;
   readonly cutoffHashHex: string;
   readonly activeCmntHashHex: string;
+  readonly keptMerkleRootHex: string | null;
+  readonly prunedMerkleRootHex: string | null;
   readonly memberCount: number;
   readonly cosignatureCount: number;
+  readonly supportCount: number;
+  readonly supporterPubs: readonly string[];
+  readonly requiredSupports: number;
+  readonly status: SnapshotStatus;
+  readonly matchesLocalRoots: boolean | null;
+}
+
+export type SnapshotDocDisposition = 'KEPT' | 'PRUNED';
+
+export type SnapshotCurationReason =
+  | 'RULE_CONFIG'
+  | 'MEMBERSHIP_LOG'
+  | 'SNAPSHOT_CHAIN'
+  | 'OPEN_ITEM'
+  | 'APPROVED_OR_CONSENSUS'
+  | 'HAS_SUPPORT'
+  | 'DAG_ANCESTOR'
+  | 'FINAL_PICK'
+  | 'TEMPLATE_OR_CATEGORY'
+  | 'EXPIRED_NO_SUPPORT'
+  | 'SUPERSEDED_PICK'
+  | 'EMPTY_EXPIRED_SUBJECT'
+  | 'EXPIRED_INVT_NO_SUPPORT';
+
+export interface SnapshotCurationItemView {
+  readonly docIdHex: string;
+  readonly docTypeName: string;
+  readonly universe: string;
+  readonly title: string;
+  readonly epochIndex: number;
+  readonly timestampMs: number;
+  readonly disposition: SnapshotDocDisposition;
+  readonly reason: SnapshotCurationReason;
+  readonly reasonLabel: string;
+}
+
+export interface EpochCurationView {
+  readonly genesisTimestampMs: number;
+  readonly epochDays: number;
+  readonly graceDays: number;
+  readonly currentEpochIndex: number;
+  readonly currentEpochStartMs: number;
+  readonly currentEpochEndMs: number;
+  readonly graceEndMs: number;
+  readonly lastSealedEpochIndex: number | null;
+  readonly nextSealableEpochIndex: number;
+  readonly isNextEpochReadyToSeal: boolean;
+  readonly targetCutoffHashHex: string | null;
+  readonly targetCutoffTimestampMs: number | null;
+  readonly candidateKeptRootHex: string;
+  readonly candidatePrunedRootHex: string;
+  readonly keptCount: number;
+  readonly prunedCount: number;
+  readonly keptItems: readonly SnapshotCurationItemView[];
+  readonly prunedItems: readonly SnapshotCurationItemView[];
+  readonly currentEpochQuotaUsed: {
+    readonly subjects: number;
+    readonly maxSubjects: number;
+    readonly proposals: number;
+    readonly maxProposals: number;
+    readonly invt: number;
+    readonly maxInvt: number;
+  };
 }
 
 export type InvestmentStatus =
@@ -321,6 +389,7 @@ export interface CommunityProjection {
   readonly templateCategories: readonly TemplateCategorySummaryView[];
   readonly templates: readonly ProposalTemplateSummaryView[];
   readonly snapshots: readonly SnapshotSummaryView[];
+  readonly epochCuration: EpochCurationView | null;
   readonly investmentLedger: InvestmentLedgerView;
   readonly pickHistory: readonly PickHistoryEntry[];
   readonly documents: readonly InspectedDocument[];

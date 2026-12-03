@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   calculateDocId,
+  calculateMerkleRoot,
   compactChatPackets,
   ConfigKind,
   createActiveCmntHashBlock,
@@ -33,11 +34,13 @@ import {
   createInvtPickActionBlock,
   createInvtQuorumPctBlock,
   createInvtUnitsBlock,
+  createKeptMerkleRootBlock,
   createLawArticleBlock,
   createMediaOrphanDaysBlock,
   createMediaServerUrlBlock,
   createParentHashBlock,
   createPickTargetBlock,
+  createPrunedMerkleRootBlock,
   createQuorumPctBlock,
   createScopeBlock,
   createSignedInvite,
@@ -74,8 +77,10 @@ import {
   readInvtPickActionBlock,
   readInvtQuorumPctBlock,
   readInvtUnitsBlock,
+  readKeptMerkleRootBlock,
   readMediaOrphanDaysBlock,
   readMediaServerUrlBlock,
+  readPrunedMerkleRootBlock,
   readTimestampBlock,
   Tag,
   unpackAndVerifyDocument,
@@ -351,7 +356,9 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
     );
     expect(getDocumentUniverse(await unpackAndVerifyDocument(leaveBytes))).toBe('memb');
 
-    // 4. .snap (SNAPSHOT)
+    // 4. .snap (SNAPSHOT) com KEPT_MERKLE_ROOT (48) e PRUNED_MERKLE_ROOT (49)
+    const keptRoot = calculateMerkleRoot([cmntV2Id, calculateDocId(pickBytes)]);
+    const prunedRoot = calculateMerkleRoot([calculateDocId(leaveBytes)]);
     const snapBytes = await packDocument(
       {
         docType: DocType.SNAPSHOT,
@@ -363,6 +370,8 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
           createActiveCmntHashBlock(cmntV2Id),
           createActiveMembersTableBlock([{ pubKey: founder.pub, lastActivityMs: nowMs + 4000 }]),
           createCosignaturesBlock([{ pubKey: founder.pub, signature: new Uint8Array(64).fill(7) }]),
+          createKeptMerkleRootBlock(keptRoot),
+          createPrunedMerkleRootBlock(prunedRoot),
           createTimestampBlock(nowMs + 8000),
         ],
       },
@@ -374,6 +383,14 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
       snapDoc.blocks.find((b) => b.tag === Tag.ACTIVE_MEMBERS_TABLE)!,
     );
     expect(rows[0]?.lastActivityMs).toBe(nowMs + 4000);
+    expect(
+      readKeptMerkleRootBlock(snapDoc.blocks.find((b) => b.tag === Tag.KEPT_MERKLE_ROOT)!),
+    ).toEqual(keptRoot);
+    expect(
+      readPrunedMerkleRootBlock(snapDoc.blocks.find((b) => b.tag === Tag.PRUNED_MERKLE_ROOT)!),
+    ).toEqual(prunedRoot);
+    expect(() => createKeptMerkleRootBlock(new Uint8Array(16))).toThrow(/32 bytes/);
+    expect(() => createPrunedMerkleRootBlock(new Uint8Array(16))).toThrow(/32 bytes/);
   });
 
   it('rejeita assinatura adulterada e convite adulterado', async () => {

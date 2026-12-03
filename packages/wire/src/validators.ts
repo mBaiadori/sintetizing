@@ -408,7 +408,7 @@ export function validateDocumentStructure(
       assertHasTag(blocks, Tag.SCOPE, 'Documento MEMB_LEAVE (6) requer a tag SCOPE (1).');
       break;
 
-    case DocType.SNAPSHOT:
+    case DocType.SNAPSHOT: {
       assertPositiveSeq(docType, seq);
       assertHasTag(blocks, Tag.SCOPE, 'Documento SNAPSHOT (7) requer a tag SCOPE (1).');
       assertHasTag(
@@ -426,7 +426,20 @@ export function validateDocumentStructure(
         Tag.ACTIVE_MEMBERS_TABLE,
         'Documento SNAPSHOT (7) requer a tag ACTIVE_MEMBERS_TABLE (32).',
       );
+      const keptRoots = blocks.filter((b) => b.tag === Tag.KEPT_MERKLE_ROOT);
+      if (keptRoots.length > 1 || (keptRoots[0] && keptRoots[0].value.length !== 32)) {
+        throw new Error(
+          'Documento SNAPSHOT (7) aceita no máximo 1 tag KEPT_MERKLE_ROOT (48) de 32 bytes.',
+        );
+      }
+      const prunedRoots = blocks.filter((b) => b.tag === Tag.PRUNED_MERKLE_ROOT);
+      if (prunedRoots.length > 1 || (prunedRoots[0] && prunedRoots[0].value.length !== 32)) {
+        throw new Error(
+          'Documento SNAPSHOT (7) aceita no máximo 1 tag PRUNED_MERKLE_ROOT (49) de 32 bytes.',
+        );
+      }
       break;
+    }
 
     case DocType.CHAT_MESSAGE:
       assertPositiveSeq(docType, seq);
@@ -736,6 +749,30 @@ export function createActiveCmntHashBlock(hash: Uint8Array): TLVBlock {
     throw new Error(`ACTIVE_CMNT_HASH deve ter 32 bytes. Recebido: ${hash.length}.`);
   }
   return { tag: Tag.ACTIVE_CMNT_HASH, value: new Uint8Array(hash) };
+}
+
+export function createKeptMerkleRootBlock(hash: Uint8Array): TLVBlock {
+  if (hash.length !== 32) {
+    throw new Error(`KEPT_MERKLE_ROOT (48) deve ter 32 bytes. Recebido: ${hash.length}.`);
+  }
+  return { tag: Tag.KEPT_MERKLE_ROOT, value: new Uint8Array(hash) };
+}
+
+export function readKeptMerkleRootBlock(block: TLVBlock): Uint8Array {
+  assertExactBytes(block.value, 32, 'KEPT_MERKLE_ROOT (48)');
+  return block.value.slice();
+}
+
+export function createPrunedMerkleRootBlock(hash: Uint8Array): TLVBlock {
+  if (hash.length !== 32) {
+    throw new Error(`PRUNED_MERKLE_ROOT (49) deve ter 32 bytes. Recebido: ${hash.length}.`);
+  }
+  return { tag: Tag.PRUNED_MERKLE_ROOT, value: new Uint8Array(hash) };
+}
+
+export function readPrunedMerkleRootBlock(block: TLVBlock): Uint8Array {
+  assertExactBytes(block.value, 32, 'PRUNED_MERKLE_ROOT (49)');
+  return block.value.slice();
 }
 
 export function createActiveMembersTableBlock(rows: readonly ActiveMemberSnapshotRow[]): TLVBlock {

@@ -36,6 +36,7 @@ import {
   verifyInviteProof,
 } from '@sintetizing/wire';
 import { buildInspectedDocument } from './inspector.js';
+import { buildEpochCurationView, computeDeterministicCuration } from './epoch-curation.js';
 import {
   collectInvestmentPickRecords,
   type InvestmentPickRecord,
@@ -53,6 +54,7 @@ import {
   MAX_CLOCK_SKEW_MS,
   type MutableMemberState,
   type ParsedCmntDraft,
+  type PickEventRecord,
   type VerifiedEnvelope,
 } from './projection-helpers.js';
 import {
@@ -163,15 +165,6 @@ function computeCooldownInviters(
     }
   }
   return cooldown;
-}
-
-interface PickEventRecord {
-  readonly docIdHex: string;
-  readonly scope: string;
-  readonly authorPubHex: string;
-  readonly seq: number;
-  readonly timestampMs: number;
-  readonly targetHex: string;
 }
 
 function readQuorumPctUnsafe(blockValue: Uint8Array): number {
@@ -591,14 +584,24 @@ function buildContentViews(
     const activeCmntBlock = env.doc.blocks.find((b) => b.tag === Tag.ACTIVE_CMNT_HASH);
     const tableBlock = env.doc.blocks.find((b) => b.tag === Tag.ACTIVE_MEMBERS_TABLE);
     const cosigBlock = env.doc.blocks.find((b) => b.tag === Tag.COSIGNATURES);
+    const keptRootBlock = env.doc.blocks.find((b) => b.tag === Tag.KEPT_MERKLE_ROOT);
+    const prunedRootBlock = env.doc.blocks.find((b) => b.tag === Tag.PRUNED_MERKLE_ROOT);
     snapshots.push({
       docIdHex: env.docIdHex,
       authorPubHex: env.authorPubHex,
       timestampMs: env.timestampMs,
+      epochIndex: 0,
       cutoffHashHex: cutoffBlock ? bytesToHex(cutoffBlock.value) : '',
       activeCmntHashHex: activeCmntBlock ? bytesToHex(activeCmntBlock.value) : '',
+      keptMerkleRootHex: keptRootBlock ? bytesToHex(keptRootBlock.value) : null,
+      prunedMerkleRootHex: prunedRootBlock ? bytesToHex(prunedRootBlock.value) : null,
       memberCount: tableBlock ? readActiveMembersTableBlock(tableBlock).length : 0,
       cosignatureCount: cosigBlock ? readCosignaturesBlock(cosigBlock).length : 0,
+      supportCount: 0,
+      supporterPubs: [],
+      requiredSupports: 0,
+      status: 'PENDING',
+      matchesLocalRoots: null,
     });
   }
 
@@ -745,6 +748,7 @@ function buildPickHistory(
   proposals: readonly ProposalSummaryView[],
   templates: readonly ProposalTemplateSummaryView[],
   configVersions: readonly CommunityConfigVersion[],
+  snapshots: readonly SnapshotSummaryView[],
   investmentTitlesById: ReadonlyMap<string, string>,
 ): PickHistoryEntry[] {
   const proposalTitles = new Map<string, string>();
@@ -758,6 +762,10 @@ function buildPickHistory(
   const configTitles = new Map<string, string>();
   for (const cfg of configVersions) {
     configTitles.set(cfg.docIdHex, `${cfg.title} (v${cfg.versionIndex})`);
+  }
+  const snapshotTitles = new Map<string, string>();
+  for (const snap of snapshots) {
+    snapshotTitles.set(snap.docIdHex, `Snapshot (Época #${snap.epochIndex})`);
   }
 
   const entries: PickHistoryEntry[] = [
@@ -783,7 +791,7 @@ function buildPickHistory(
       scope: p.scope,
       authorPubHex: p.authorPubHex,
       targetHashHex: p.targetHex,
-      targetTitle: configTitles.get(p.targetHex) ?? null,
+      targetTitle: configTitles.get(p.targetHex) ?? snapshotTitles.get(p.targetHex) ?? null,
       seq: p.seq,
       timestampMs: p.timestampMs,
     })),
@@ -854,6 +862,7 @@ export async function projectCommunityState(
   packets: readonly Uint8Array[],
   communityId: string,
   nowMs: number,
+  options?: { readonly myPubHex?: string | undefined },
 ): Promise<CommunityProjection> {
   const seenIds = new Set<string>();
   const verified: VerifiedEnvelope[] = [];
@@ -937,6 +946,7 @@ export async function projectCommunityState(
       templateCategories: contentWithoutGenesis.templateCategories,
       templates: contentWithoutGenesis.templates,
       snapshots: contentWithoutGenesis.snapshots,
+      epochCuration: null,
       investmentLedger: {
         enabled: false,
         effectiveQuorumPct: 51,
@@ -1535,6 +1545,71 @@ export async function projectCommunityState(
       sealedEpochBoundary,
     },
   );
+
+  const enrichedSnapshots: SnapshotSummaryView[] = content.snapshots.map((snap) => {
+    const supporterPubs: string[] = [];
+    for (const authorHex of activeMembersFinalSet) {
+      if (latestCommunityPickMap.get(authorHex)?.targetHex === snap.docIdHex) {
+        supporterPubs.push(authorHex);
+      }
+    }
+    const supportCount = supporterPubs.length;
+    const isApproved =
+      requiredForNext > 0 &&
+      (supportCount >= requiredForNext || snap.cosignatureCount >= requiredForNext);
+    const cutoffTs = snap.cutoffHashHex ? docTimestampById.get(snap.cutoffHashHex) : undefined;
+    let matchesLocalRoots: boolean | null = null;
+    if (snap.keptMerkleRootHex && snap.prunedMerkleRootHex && cutoffTs !== undefined) {
+      const localAtCutoff = computeDeterministicCuration({
+        envelopes: sortedVerified,
+        genesisTimestampMs: genesis.timestampMs,
+        epochDays: effectiveAdvancedParams.epochDays,
+        subjects: content.subjects,
+        proposals: content.proposals,
+        investments: investmentResult.ledger.investments,
+        subjectPicksRaw,
+        communityPicksRaw,
+        validInvestmentPickIds: investmentResult.validInvestmentPickIds,
+        cutoffTimestampMs: cutoffTs,
+      });
+      matchesLocalRoots =
+        localAtCutoff.keptMerkleRootHex === snap.keptMerkleRootHex &&
+        localAtCutoff.prunedMerkleRootHex === snap.prunedMerkleRootHex;
+    }
+    return {
+      ...snap,
+      epochIndex: computeEpochIndex(
+        snap.timestampMs,
+        genesis.timestampMs,
+        effectiveAdvancedParams.epochDays,
+      ),
+      supportCount,
+      supporterPubs,
+      requiredSupports: requiredForNext,
+      status: isApproved ? 'APPROVED' : 'PENDING',
+      matchesLocalRoots,
+    };
+  });
+
+  const epochCuration = buildEpochCurationView({
+    envelopes: sortedVerified,
+    genesisTimestampMs: genesis.timestampMs,
+    epochDays: effectiveAdvancedParams.epochDays,
+    graceDays: effectiveAdvancedParams.snapshotGraceDays,
+    maxSubjectsPerEpoch: effectiveAdvancedParams.maxSubjectsPerEpoch,
+    maxProposalsPerEpoch: effectiveAdvancedParams.maxProposalsPerEpoch,
+    maxInvtPerEpoch: effectiveAdvancedParams.maxInvtPerEpoch,
+    myPubHex: options?.myPubHex,
+    lastSealedEpochIndex: sealedEpochBoundary ? sealedEpochBoundary.sealedBeforeEpoch : null,
+    nowMs,
+    subjects: content.subjects,
+    proposals: content.proposals,
+    investments: investmentResult.ledger.investments,
+    subjectPicksRaw,
+    communityPicksRaw,
+    validInvestmentPickIds: investmentResult.validInvestmentPickIds,
+  });
+
   const pickHistory = buildPickHistory(
     communityId,
     subjectPicksRaw,
@@ -1544,6 +1619,7 @@ export async function projectCommunityState(
     content.proposals,
     content.templates,
     configVersions,
+    enrichedSnapshots,
     investmentResult.investmentTitlesById,
   );
 
@@ -1560,7 +1636,8 @@ export async function projectCommunityState(
     proposals: content.proposals,
     templateCategories: content.templateCategories,
     templates: content.templates,
-    snapshots: content.snapshots,
+    snapshots: enrichedSnapshots,
+    epochCuration,
     investmentLedger: investmentResult.ledger,
     pickHistory,
     documents,

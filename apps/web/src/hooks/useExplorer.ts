@@ -56,11 +56,13 @@ import {
   createInvtPickActionBlock,
   createInvtQuorumPctBlock,
   createInvtUnitsBlock,
+  createKeptMerkleRootBlock,
   createLawArticleBlock,
   createMediaOrphanDaysBlock,
   createMediaServerUrlBlock,
   createParentHashBlock,
   createPickTargetBlock,
+  createPrunedMerkleRootBlock,
   createQuorumPctBlock,
   createScopeBlock,
   createSignedInvite,
@@ -413,6 +415,9 @@ export function useExplorer() {
     [],
   );
 
+  const identityRef = useRef<LocalIdentity | null>(null);
+  identityRef.current = identity;
+
   const refreshProjection = useCallback(
     async (communityId: string): Promise<CommunityProjection> => {
       const store = storeRef.current!;
@@ -421,6 +426,7 @@ export function useExplorer() {
         records.map((r) => r.rawBytes),
         communityId,
         Date.now(),
+        { myPubHex: identityRef.current?.publicKeyHex },
       );
       setProjection(next);
       return next;
@@ -500,6 +506,7 @@ export function useExplorer() {
           stored.map((r) => r.rawBytes),
           selectedCommunity.communityId,
           Date.now(),
+          { myPubHex: identity.publicKeyHex },
         );
         if (!cancelled) {
           setProjection(initialProj);
@@ -1717,28 +1724,42 @@ export function useExplorer() {
         if (activeMembers.length === 0) {
           throw new Error('É necessário ao menos 1 membro ativo para gerar um .snap.');
         }
-        const cutoffHex = projection.documents[0]?.docIdHex ?? projection.activeConfig.docIdHex;
+        const cutoffHex =
+          projection.epochCuration?.targetCutoffHashHex ??
+          projection.documents[0]?.docIdHex ??
+          projection.activeConfig.docIdHex;
         const seq = await storeRef.current!.getNextSeq(
           selectedCommunity.communityId,
           identity.publicKeyHex,
         );
+        const blocks = [
+          createScopeBlock(selectedCommunity.communityId),
+          createCutoffHashBlock(hexToBytes(cutoffHex)),
+          createActiveCmntHashBlock(hexToBytes(projection.activeConfig.docIdHex)),
+          createActiveMembersTableBlock(
+            activeMembers.map((m) => ({
+              pubKey: hexToBytes(m.pubHex),
+              lastActivityMs: m.lastActivityMs,
+            })),
+          ),
+          ...(projection.epochCuration
+            ? [
+                createKeptMerkleRootBlock(
+                  hexToBytes(projection.epochCuration.candidateKeptRootHex),
+                ),
+                createPrunedMerkleRootBlock(
+                  hexToBytes(projection.epochCuration.candidatePrunedRootHex),
+                ),
+              ]
+            : []),
+          createTimestampBlock(Date.now()),
+        ];
         const rawBytes = await packDocument(
           {
             docType: DocType.SNAPSHOT,
             authorPub: identity.publicKey,
             seq,
-            blocks: [
-              createScopeBlock(selectedCommunity.communityId),
-              createCutoffHashBlock(hexToBytes(cutoffHex)),
-              createActiveCmntHashBlock(hexToBytes(projection.activeConfig.docIdHex)),
-              createActiveMembersTableBlock(
-                activeMembers.map((m) => ({
-                  pubKey: hexToBytes(m.pubHex),
-                  lastActivityMs: m.lastActivityMs,
-                })),
-              ),
-              createTimestampBlock(Date.now()),
-            ],
+            blocks,
           },
           identity.privateKey,
         );

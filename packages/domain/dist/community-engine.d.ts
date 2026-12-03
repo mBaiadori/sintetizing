@@ -12,7 +12,9 @@ export { computeQuorumRequired };
  * Projeta de forma pura e determinística o estado completo de uma comunidade
  * a partir de todos os pacotes TLV binários verificados (.cmnt, .memb, .stze, .snap).
  */
-export declare function projectCommunityState(packets: readonly Uint8Array[], communityId: string, nowMs: number): Promise<CommunityProjection>;
+export declare function projectCommunityState(packets: readonly Uint8Array[], communityId: string, nowMs: number, options?: {
+    readonly myPubHex?: string | undefined;
+}): Promise<CommunityProjection>;
 /**
  * Projeta de forma pura e determinística a Oficina de um Assunto (.chat):
  * histórico cronológico de mensagens + rascunhos ativos (1 revisão mais recente por autor/draftId)

@@ -10,6 +10,14 @@ export interface VerifiedEnvelope {
     readonly timestampMs: number;
     readonly authorPubHex: string;
 }
+export interface PickEventRecord {
+    readonly docIdHex: string;
+    readonly scope: string;
+    readonly authorPubHex: string;
+    readonly seq: number;
+    readonly timestampMs: number;
+    readonly targetHex: string;
+}
 export interface ParsedCmntDraft {
     readonly docIdHex: string;
     readonly parentHashHex: string | null;

@@ -90,6 +90,8 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.MEDIA_SERVER_URL]: 'MEDIA_SERVER_URL',
   [Tag.MEDIA_ORPHAN_DAYS]: 'MEDIA_ORPHAN_DAYS',
   [Tag.ADVANCED_PARAM]: 'ADVANCED_PARAM',
+  [Tag.KEPT_MERKLE_ROOT]: 'KEPT_MERKLE_ROOT',
+  [Tag.PRUNED_MERKLE_ROOT]: 'PRUNED_MERKLE_ROOT',
 };
 
 function shortHex(hex: string): string {
@@ -113,6 +115,8 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.CATEGORY_HASH:
     case Tag.CUTOFF_HASH:
     case Tag.ACTIVE_CMNT_HASH:
+    case Tag.KEPT_MERKLE_ROOT:
+    case Tag.PRUNED_MERKLE_ROOT:
       displayValue = shortHex(bytesToHex(block.value));
       break;
 

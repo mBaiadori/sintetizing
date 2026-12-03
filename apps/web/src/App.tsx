@@ -756,6 +756,7 @@ export function App() {
                   onGenerateInvite={() => explorer.generateInvite()}
                   onEndorseInvite={explorer.endorseInvite}
                   onLeaveCommunity={explorer.leaveCommunity}
+                  onCreateSnapshot={explorer.createSnapshot}
                 />
               )}
 
