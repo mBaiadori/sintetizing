@@ -1,5 +1,5 @@
 import type { ProposalSummaryView, SubjectSummaryView } from '@sintetizing/domain';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GraphFocus } from '../../utils/sankey-graph.js';
 import { MaterialIcon } from '../MaterialIcon.js';
 import { OverflowMenu } from '../OverflowMenu.js';
@@ -57,6 +57,52 @@ function buildConsultiveRuleCue(
   return { text: 'Líder:', pickCountText: `${top}` };
 }
 
+/** Descrição clicável de 2 linhas com fade gradual apenas quando há conteúdo oculto. */
+export function ExpandableDescription({ text }: { readonly text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [text]);
+
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el || expanded) return;
+    const measure = () => {
+      setIsOverflowing(el.scrollHeight > el.clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded, text]);
+
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  const className = expanded
+    ? 'subject-stage-header__desc subject-stage-header__desc--expanded'
+    : isOverflowing
+      ? 'subject-stage-header__desc subject-stage-header__desc--faded'
+      : 'subject-stage-header__desc';
+
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-expanded={expanded}
+      onClick={() => setExpanded((prev) => !prev)}
+    >
+      <span ref={textRef} className="subject-stage-header__desc-text">
+        {trimmed}
+      </span>
+    </button>
+  );
+}
+
 /** Cabeçalho limpo do assunto: retorno, título completo, regra com ícone de pick e descrição expansível. */
 export function SubjectStageHeader({
   subject,
@@ -71,8 +117,6 @@ export function SubjectStageHeader({
   onOpenGraph,
   onHideSubject,
 }: SubjectStageHeaderProps) {
-  const [descExpanded, setDescExpanded] = useState(false);
-  const hasDescription = subject.body.trim().length > 0;
   const ruleCue = buildConsultiveRuleCue(subject, proposals);
 
   return (
@@ -153,20 +197,7 @@ export function SubjectStageHeader({
             <MaterialIcon name="add" />
           </button>
         </div>
-        {hasDescription && (
-          <button
-            type="button"
-            className={
-              descExpanded
-                ? 'subject-stage-header__desc subject-stage-header__desc--expanded'
-                : 'subject-stage-header__desc'
-            }
-            aria-expanded={descExpanded}
-            onClick={() => setDescExpanded((prev) => !prev)}
-          >
-            <span className="subject-stage-header__desc-text">{subject.body.trim()}</span>
-          </button>
-        )}
+        <ExpandableDescription text={subject.body} />
       </div>
     </>
   );

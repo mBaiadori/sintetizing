@@ -7,6 +7,7 @@ import type { ProposeConfigVersionInput } from '../hooks/useExplorer.js';
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { PickButton } from './PickButton.js';
+import { ExpandableDescription } from './subject/SubjectStageHeader.js';
 
 export interface GovernanceStageViewProps {
   readonly myPubHex: string;
@@ -73,7 +74,6 @@ export function GovernanceStageView({
 }: GovernanceStageViewProps) {
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [showCompare, setShowCompare] = useState(false);
-  const [descExpanded, setDescExpanded] = useState(false);
   const [drawerMode, setDrawerMode] = useState<GovernanceDrawerMode>(() =>
     initialTab === 'members' ? 'members' : 'closed',
   );
@@ -95,7 +95,6 @@ export function GovernanceStageView({
   useEffect(() => {
     setSelectedVersionId(null);
     setShowCompare(false);
-    setDescExpanded(false);
     setMemberSearchQuery('');
   }, [selectedCommunity]);
 
@@ -428,20 +427,7 @@ export function GovernanceStageView({
                 </button>
               )}
             </div>
-            {activeConfig?.body.trim() && (
-              <button
-                type="button"
-                className={
-                  descExpanded
-                    ? 'subject-stage-header__desc subject-stage-header__desc--expanded'
-                    : 'subject-stage-header__desc'
-                }
-                aria-expanded={descExpanded}
-                onClick={() => setDescExpanded((prev) => !prev)}
-              >
-                <span className="subject-stage-header__desc-text">{activeConfig.body.trim()}</span>
-              </button>
-            )}
+            {activeConfig?.body.trim() && <ExpandableDescription text={activeConfig.body} />}
           </div>
         </>
       )}

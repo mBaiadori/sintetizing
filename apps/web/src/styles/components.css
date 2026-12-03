@@ -1454,7 +1454,7 @@
   color: var(--md-sys-color-on-surface-variant);
 }
 
-.empty-state .material-symbols-rounded {
+.empty-state > .material-symbols-rounded {
   font-size: 36px;
   color: var(--gov-primary);
   opacity: 0.75;

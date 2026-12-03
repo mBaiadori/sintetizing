@@ -92,6 +92,7 @@ function getEmptyCopy(
 }
 
 const EXPANDED_CATS_KEY_PREFIX = 'sintetize:home-expanded:';
+const LAST_CATEGORY_KEY_PREFIX = 'sintetize:home-last-category:';
 
 function loadExpandedCats(communityId: string): Readonly<Record<string, boolean>> {
   if (!communityId) return {};
@@ -117,6 +118,51 @@ function saveExpandedCats(communityId: string, map: Readonly<Record<string, bool
   } catch {
     // ignore storage quota errors
   }
+}
+
+function loadLastCategoryId(communityId: string): string | null {
+  if (!communityId) return null;
+  try {
+    return window.localStorage.getItem(`${LAST_CATEGORY_KEY_PREFIX}${communityId}`);
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastCategoryId(communityId: string, categoryId: string): void {
+  if (!communityId || !categoryId) return;
+  try {
+    window.localStorage.setItem(`${LAST_CATEGORY_KEY_PREFIX}${communityId}`, categoryId);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function expandHomeCategory(communityId: string, categoryId: string): void {
+  if (!communityId || !categoryId) return;
+  const current = loadExpandedCats(communityId);
+  if (current[categoryId]) return;
+  saveExpandedCats(communityId, { ...current, [categoryId]: true });
+}
+
+function resolveDefaultCategoryId(
+  communityId: string,
+  groups: readonly CategoryGroup[],
+  expandedCats: Readonly<Record<string, boolean>>,
+): string {
+  const validIds = new Set(groups.map((g) => g.categoryId));
+  const lastId = loadLastCategoryId(communityId);
+  if (lastId && validIds.has(lastId) && expandedCats[lastId]) {
+    return lastId;
+  }
+  const openGroup = groups.find((g) => expandedCats[g.categoryId]);
+  if (openGroup) {
+    return openGroup.categoryId;
+  }
+  if (lastId && validIds.has(lastId)) {
+    return lastId;
+  }
+  return GENERAL_CATEGORY_ID;
 }
 
 function SubjectRow({
@@ -364,8 +410,8 @@ export function CommunityHomeView({
               }
               onClick={() => setActiveTab(tab.id)}
             >
-              <span>{tab.label}</span>
-              <span className="home-filter-pill__count">({tabCounts[tab.id]})</span>
+              <span className="home-filter-pill__count">{tabCounts[tab.id]}</span>
+              <span className="home-filter-pill__label">{tab.label}</span>
             </button>
           ))}
         </div>
@@ -384,7 +430,11 @@ export function CommunityHomeView({
               type="button"
               className="btn btn--primary"
               disabled={busy}
-              onClick={() => onRequestNewSubject(GENERAL_CATEGORY_ID)}
+              onClick={() =>
+                onRequestNewSubject(
+                  resolveDefaultCategoryId(communityId, categoryGroups, expandedCats),
+                )
+              }
             >
               <MaterialIcon name="add" />
               <span>Criar primeiro assunto</span>
@@ -418,7 +468,8 @@ export function CommunityHomeView({
                     type="button"
                     className="slack-category-header"
                     aria-expanded={!isCollapsed}
-                    onClick={() =>
+                    onClick={() => {
+                      saveLastCategoryId(communityId, group.categoryId);
                       setExpandedCats((prev) => {
                         const next = {
                           ...prev,
@@ -426,8 +477,8 @@ export function CommunityHomeView({
                         };
                         saveExpandedCats(communityId, next);
                         return next;
-                      })
-                    }
+                      });
+                    }}
                   >
                     <MaterialIcon name={isCollapsed ? 'chevron_right' : 'expand_more'} />
                     <span className="slack-category-header__title">{group.categoryTitle}</span>
@@ -438,7 +489,10 @@ export function CommunityHomeView({
                       key={item.subject.docIdHex}
                       item={item}
                       showNewBadge={activeTab !== 'new-proposals'}
-                      onOpenSubject={onOpenSubject}
+                      onOpenSubject={(catId, scope) => {
+                        saveLastCategoryId(communityId, catId);
+                        onOpenSubject(catId, scope);
+                      }}
                     />
                   ))}
                   {!isCollapsed && (activeTab === 'open' || activeTab === 'all') && (
@@ -446,7 +500,10 @@ export function CommunityHomeView({
                       type="button"
                       className="slack-category-add-btn"
                       disabled={busy}
-                      onClick={() => onRequestNewSubject(group.categoryId)}
+                      onClick={() => {
+                        saveLastCategoryId(communityId, group.categoryId);
+                        onRequestNewSubject(group.categoryId);
+                      }}
                     >
                       <MaterialIcon name="add" />
                       <span>Novo assunto</span>
@@ -463,7 +520,9 @@ export function CommunityHomeView({
         type="button"
         className="slack-fab"
         disabled={busy || !projection}
-        onClick={() => onRequestNewSubject(GENERAL_CATEGORY_ID)}
+        onClick={() =>
+          onRequestNewSubject(resolveDefaultCategoryId(communityId, categoryGroups, expandedCats))
+        }
         title="Novo assunto"
         aria-label="Novo assunto"
       >

@@ -127,6 +127,11 @@
   overflow: hidden;
 }
 
+.subject-stage-header__desc--faded .subject-stage-header__desc-text {
+  -webkit-mask-image: linear-gradient(to bottom, #000 38%, rgba(0, 0, 0, 0.14) 100%);
+  mask-image: linear-gradient(to bottom, #000 38%, rgba(0, 0, 0, 0.14) 100%);
+}
+
 .subject-stage-header__desc--expanded .subject-stage-header__desc-text {
   display: block;
   -webkit-line-clamp: unset;

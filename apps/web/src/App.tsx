@@ -8,7 +8,11 @@ import { DEFAULT_PUBLIC_NOSTR_RELAYS } from '@sintetizing/network';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppLink } from './components/AppLink.js';
 import { CommunitiesTab, CommunitiesView } from './components/CommunitiesView.js';
-import { CommunityHomeView } from './components/CommunityHomeView.js';
+import {
+  CommunityHomeView,
+  expandHomeCategory,
+  saveLastCategoryId,
+} from './components/CommunityHomeView.js';
 import { CommunityFilesView } from './components/CommunityFilesView.js';
 import { CommunityGraphView } from './components/CommunityGraphView.js';
 import { CommunityTemplatesView } from './components/CommunityTemplatesView.js';
@@ -113,7 +117,22 @@ export function App() {
       deliberationMode: 'QUORUM',
     });
     if (createdScope) {
+      const resolvedCatId = catId ?? GENERAL_CATEGORY_ID;
+      if (activeCommunityId) {
+        saveLastCategoryId(activeCommunityId, resolvedCatId);
+        expandHomeCategory(activeCommunityId, resolvedCatId);
+      }
       closeNewSubjectModal();
+      if (activeCommunityId) {
+        navigate({
+          kind: 'workspace',
+          communityId: activeCommunityId,
+          categoryId: resolvedCatId,
+          subjectScope: createdScope,
+          proposalId: null,
+          newSubject: false,
+        });
+      }
     }
   };
 
@@ -572,6 +591,9 @@ export function App() {
       body: newCatBody.trim(),
     });
     if (createdId) {
+      if (activeCommunityId) {
+        saveLastCategoryId(activeCommunityId, createdId);
+      }
       setNewCatTitle('');
       setNewCatBody('');
       setConfirmNewCategory(false);
@@ -1424,7 +1446,12 @@ export function App() {
                       label: cat.title,
                     })) ?? []),
                   ]}
-                  onChange={(catId) => setNewSubjectModalCategoryId(catId)}
+                  onChange={(catId) => {
+                    setNewSubjectModalCategoryId(catId);
+                    if (activeCommunityId) {
+                      saveLastCategoryId(activeCommunityId, catId);
+                    }
+                  }}
                   icon="category"
                   variant="pill"
                   ariaLabel="Selecionar categoria do assunto"
