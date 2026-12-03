@@ -13,6 +13,7 @@ const HOURS_24_IN_MS = 24 * 60 * 60 * 1000;
 export type SubjectAttentionKind =
   | 'NEEDS_FIRST_SUPPORT'
   | 'HAS_NEW_PROPOSAL'
+  | 'NEW_SUBJECT'
   | 'NO_PROPOSALS_YET'
   | 'UP_TO_DATE'
   | 'DECIDED'
@@ -194,6 +195,14 @@ function computeUrgencyCue(params: {
     };
   }
 
+  if (proposalsRanked.length === 0) {
+    return {
+      tone: 'neutral',
+      label: 'Sem propostas ainda',
+      sortPriority: 3,
+    };
+  }
+
   if (subject.quorumPct !== null && subject.requiredVotes > 0) {
     const missing = Math.max(0, subject.requiredVotes - topPicks);
     if (missing === 0) {
@@ -208,14 +217,6 @@ function computeUrgencyCue(params: {
       tone: 'primary',
       label: missing === 1 ? 'Falta 1 pick para aprovar' : `Faltam ${missing} picks para aprovar`,
       sortPriority: 2 + closenessOffset,
-    };
-  }
-
-  if (proposalsRanked.length === 0) {
-    return {
-      tone: 'neutral',
-      label: 'Sem propostas ainda',
-      sortPriority: 3,
     };
   }
 
@@ -295,11 +296,16 @@ export function evaluateCommunitySubjects(params: {
       (proposal) => proposal.status === 'CONSENSUS' || proposal.status === 'APPROVED',
     );
 
+    const isUnseenNewSubject =
+      proposalsRanked.length === 0 &&
+      subject.timestampMs > lastSeenMs &&
+      (!myPubHex || subject.authorPubHex !== myPubHex);
+
     let attention: SubjectAttentionKind;
     if (subject.isExpired || hasDecidedProposal) {
       attention = hasDecidedProposal ? 'DECIDED' : 'EXPIRED_NO_WINNER';
     } else if (proposalsRanked.length === 0) {
-      attention = 'NO_PROPOSALS_YET';
+      attention = isUnseenNewSubject ? 'NEW_SUBJECT' : 'NO_PROPOSALS_YET';
     } else if (mySupportedProposal === null) {
       attention = 'NEEDS_FIRST_SUPPORT';
     } else if (newProposalIdsSinceSeen.size > 0) {
@@ -308,7 +314,10 @@ export function evaluateCommunitySubjects(params: {
       attention = 'UP_TO_DATE';
     }
 
-    const isUnreadBold = attention === 'NEEDS_FIRST_SUPPORT' || attention === 'HAS_NEW_PROPOSAL';
+    const isUnreadBold =
+      attention === 'NEEDS_FIRST_SUPPORT' ||
+      attention === 'HAS_NEW_PROPOSAL' ||
+      attention === 'NEW_SUBJECT';
 
     const urgency = computeUrgencyCue({
       subject,
@@ -360,7 +369,7 @@ export function filterAndSortHomeSubjects(
         return false;
       }
     } else if (tab === 'new-proposals') {
-      if (item.attention !== 'HAS_NEW_PROPOSAL') {
+      if (item.attention !== 'HAS_NEW_PROPOSAL' && item.attention !== 'NEW_SUBJECT') {
         return false;
       }
     } else if (tab === 'open') {

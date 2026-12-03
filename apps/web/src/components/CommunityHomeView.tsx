@@ -51,9 +51,9 @@ const FILTER_TABS: ReadonlyArray<{
   },
   {
     id: 'new-proposals',
-    label: 'Novas',
+    label: 'Novidades',
     icon: 'dynamic_feed',
-    description: 'Propostas recém-publicadas na comunidade',
+    description: 'Assuntos novos e propostas recém-publicadas',
   },
   {
     id: 'open',
@@ -97,7 +97,7 @@ function getEmptyCopy(
     return {
       icon: 'check_circle',
       title: 'Sem novidades',
-      body: 'Nenhuma proposta nova nos assuntos que você já deu pick.',
+      body: 'Nenhum assunto novo ou proposta nova desde a sua última visita.',
     };
   }
   if (tab === 'open') {
@@ -197,15 +197,18 @@ function resolveDefaultCategoryId(
 
 function SubjectRow({
   item,
-  showNewBadge,
   onOpenSubject,
 }: {
   readonly item: EvaluatedSubjectItem;
-  readonly showNewBadge: boolean;
   readonly onOpenSubject: (categoryId: string, scope: string) => void;
 }) {
   const hasPicked = item.mySupportedProposal !== null;
-  const badgeLabel = showNewBadge && item.attention === 'HAS_NEW_PROPOSAL' ? 'Nova proposta' : null;
+  const badgeLabel =
+    item.attention === 'HAS_NEW_PROPOSAL'
+      ? 'Nova proposta'
+      : item.attention === 'NEW_SUBJECT'
+        ? 'Novo assunto'
+        : null;
   return (
     <button
       type="button"
@@ -267,7 +270,9 @@ export function CommunityHomeView({
     let approved = 0;
     for (const item of evaluatedItems) {
       if (item.attention === 'NEEDS_FIRST_SUPPORT') needsReview += 1;
-      if (item.attention === 'HAS_NEW_PROPOSAL') newProposals += 1;
+      if (item.attention === 'HAS_NEW_PROPOSAL' || item.attention === 'NEW_SUBJECT') {
+        newProposals += 1;
+      }
       if (item.attention === 'DECIDED') approved += 1;
       else if (item.attention !== 'EXPIRED_NO_WINNER') open += 1;
     }
@@ -547,7 +552,6 @@ export function CommunityHomeView({
                     <SubjectRow
                       key={item.subject.docIdHex}
                       item={item}
-                      showNewBadge={activeTab !== 'new-proposals'}
                       onOpenSubject={(catId, scope) => {
                         saveLastCategoryId(communityId, catId);
                         onOpenSubject(catId, scope);
