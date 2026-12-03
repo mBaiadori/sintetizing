@@ -40,7 +40,10 @@ export function ProfileView({
   return (
     <div className="stack">
       {/* Cartão unificado de perfil */}
-      <section className="card profile-hero-card">
+      <section
+        className="profile-hero-card"
+        style={{ paddingBottom: 14, borderBottom: '1px solid var(--gov-border-subtle)' }}
+      >
         <div className="profile-hero-top">
           <div className="profile-hero-identity">
             <span className="profile-avatar-lg">{getInitials(identity.displayName, 'EU')}</span>
@@ -113,76 +116,82 @@ export function ProfileView({
       </section>
 
       {!projection ? (
-        <section className="card empty-box">
+        <div className="empty-box">
           <p className="md-body-medium">
-            Selecione uma comunidade na barra lateral para ver seu histórico de picks.
+            Selecione uma comunidade para ver seu histórico de picks.
           </p>
-        </section>
+        </div>
       ) : (
-        <section className="card">
-          <div className="card__header">
-            <div className="btn-row">
-              <MaterialIcon name="history" />
-              <h2 className="md-title-medium">Histórico de Picks ({myPicks.length})</h2>
-            </div>
+        <section className="stack-sm">
+          <div className="btn-row">
+            <MaterialIcon name="history" />
+            <h2 className="md-title-medium">Histórico de Picks ({myPicks.length})</h2>
           </div>
 
           {myPicks.length === 0 ? (
             <div className="empty-box">
               <p className="md-body-medium">
-                Você ainda não picku nenhuma proposta nesta comunidade.
+                Você ainda não deu pick em nenhuma proposta nesta comunidade.
               </p>
             </div>
           ) : (
-            <div className="member-list">
-              {myPicks.map((pick) => (
-                <article key={pick.docIdHex} className="member-row">
-                  <div className="member-row__left">
-                    <span
-                      className={
-                        pick.kind === 'PROPOSAL'
-                          ? 'chip chip--stze'
-                          : pick.kind === 'TEMPLATE'
-                            ? 'chip chip--memb'
-                            : pick.kind === 'INVESTMENT'
-                              ? 'chip chip--memb'
-                              : 'chip chip--cmnt'
-                      }
-                    >
-                      {pick.kind === 'PROPOSAL'
-                        ? 'Proposta'
-                        : pick.kind === 'TEMPLATE'
-                          ? 'Modelo'
-                          : pick.kind === 'INVESTMENT'
-                            ? pick.action === 'WITHDRAW'
-                              ? 'Retirada de investimento'
-                              : 'Investimento'
-                            : 'Regras'}
-                    </span>
-                    <div className="member-row__text">
-                      <strong className="md-title-medium">
-                        {pick.targetTitle ??
-                          (pick.kind === 'TEMPLATE'
-                            ? 'Modelo de proposta'
-                            : pick.kind === 'INVESTMENT'
-                              ? 'Registro de investimento'
-                              : 'Alteração de regras')}
-                      </strong>
-                      <span className="md-label-medium">{formatDateMs(pick.timestampMs)}</span>
+            <div className="entity-list">
+              {myPicks.map((pick) => {
+                const kindLabel =
+                  pick.kind === 'PROPOSAL'
+                    ? 'Proposta'
+                    : pick.kind === 'TEMPLATE'
+                      ? 'Modelo'
+                      : pick.kind === 'INVESTMENT'
+                        ? pick.action === 'WITHDRAW'
+                          ? 'Retirada'
+                          : 'Investimento'
+                        : 'Regras';
+                const titleText =
+                  pick.targetTitle ??
+                  (pick.kind === 'TEMPLATE'
+                    ? 'Modelo de proposta'
+                    : pick.kind === 'INVESTMENT'
+                      ? 'Registro de investimento'
+                      : 'Alteração de regras');
+                return (
+                  <article key={pick.docIdHex} className="entity-row">
+                    <div className="proposal-flat-row" style={{ borderBottom: 'none', padding: 0 }}>
+                      <div className="proposal-flat-row__main">
+                        <div className="proposal-flat-row__badges">
+                          <span
+                            className={
+                              pick.kind === 'PROPOSAL'
+                                ? 'chip chip--stze'
+                                : pick.kind === 'TEMPLATE' || pick.kind === 'INVESTMENT'
+                                  ? 'chip chip--memb'
+                                  : 'chip chip--cmnt'
+                            }
+                          >
+                            {kindLabel}
+                          </span>
+                        </div>
+                        <h3 className="proposal-flat-row__title">
+                          {pick.kind === 'PROPOSAL' ? (
+                            <button
+                              type="button"
+                              className="official-proposal-doc__open-btn"
+                              onClick={() => onOpenProposal(pick.scope, pick.targetHashHex)}
+                            >
+                              {titleText}
+                            </button>
+                          ) : (
+                            titleText
+                          )}
+                        </h3>
+                        <div className="proposal-flat-row__meta">
+                          {new Date(pick.timestampMs).toLocaleDateString('pt-BR')}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-
-                  {pick.kind === 'PROPOSAL' && (
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--tonal"
-                      onClick={() => onOpenProposal(pick.scope, pick.targetHashHex)}
-                    >
-                      <span>Abrir proposta</span>
-                    </button>
-                  )}
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>

@@ -358,15 +358,7 @@ export function CommunityTemplatesView({
             </div>
 
             {activeCategory?.body && (
-              <p
-                className="md-body-small"
-                title={activeCategory.body}
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
+              <p className="md-body-small" style={{ margin: 0 }}>
                 {activeCategory.body}
               </p>
             )}

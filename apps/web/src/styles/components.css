@@ -6133,16 +6133,22 @@ a.sidebar-user {
   }
 
   .mobile-bottom-nav__sheet-item {
+    width: 100%;
     min-height: 44px;
     padding: 8px 12px;
+    border: none;
     border-radius: var(--md-sys-shape-corner-small);
+    background: transparent;
     color: var(--md-sys-color-on-surface);
+    font-family: inherit;
     font-size: 0.9375rem;
     font-weight: 500;
+    text-align: left;
     text-decoration: none;
     display: flex;
     align-items: center;
     gap: 12px;
+    cursor: pointer;
     transition: background-color 120ms ease;
   }
 

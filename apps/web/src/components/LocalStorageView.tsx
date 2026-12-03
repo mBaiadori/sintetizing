@@ -171,8 +171,18 @@ export function LocalStorageView({
 
   return (
     <div className="stack">
-      <section className="card">
-        <div className="card__header">
+      <section
+        className="stack-sm"
+        style={{ paddingBottom: 12, borderBottom: '1px solid var(--gov-border-subtle)' }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
           <div className="btn-row">
             <MaterialIcon name="dataset" />
             <h2 className="md-title-medium">Resumo do Armazenamento Local</h2>
@@ -180,6 +190,7 @@ export function LocalStorageView({
           <button
             type="button"
             className="btn btn--sm btn--outlined"
+            style={{ flexShrink: 0 }}
             onClick={() => void refresh()}
             disabled={loading}
           >
@@ -252,7 +263,12 @@ export function LocalStorageView({
           role="tab"
           aria-selected={activeTab === 'packets'}
           className={activeTab === 'packets' ? 'discord-tab discord-tab--active' : 'discord-tab'}
-          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+          style={{
+            flexShrink: 0,
+            whiteSpace: 'nowrap',
+            fontSize: '0.8125rem',
+            padding: '8px 10px',
+          }}
           onClick={() => setActiveTab('packets')}
         >
           <MaterialIcon name="inventory_2" />
@@ -264,7 +280,12 @@ export function LocalStorageView({
           role="tab"
           aria-selected={activeTab === 'chats'}
           className={activeTab === 'chats' ? 'discord-tab discord-tab--active' : 'discord-tab'}
-          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+          style={{
+            flexShrink: 0,
+            whiteSpace: 'nowrap',
+            fontSize: '0.8125rem',
+            padding: '8px 10px',
+          }}
           onClick={() => setActiveTab('chats')}
         >
           <MaterialIcon name="chat" />
@@ -278,7 +299,12 @@ export function LocalStorageView({
           className={
             activeTab === 'communities' ? 'discord-tab discord-tab--active' : 'discord-tab'
           }
-          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+          style={{
+            flexShrink: 0,
+            whiteSpace: 'nowrap',
+            fontSize: '0.8125rem',
+            padding: '8px 10px',
+          }}
           onClick={() => setActiveTab('communities')}
         >
           <MaterialIcon name="groups" />
@@ -287,7 +313,7 @@ export function LocalStorageView({
       </div>
 
       {activeTab === 'packets' && (
-        <section className="card">
+        <section className="stack-sm">
           <div className="card__header">
             <div className="btn-row">
               <MaterialIcon name="inventory_2" />
@@ -356,7 +382,7 @@ export function LocalStorageView({
             </div>
           ) : (
             <>
-              <div className="member-list">
+              <div className="entity-list">
                 {visiblePackets.map((pkt) => {
                   const isExpanded = expandedDocId === pkt.docIdHex;
                   const decoded = decodedByDocId[pkt.docIdHex];
@@ -366,31 +392,34 @@ export function LocalStorageView({
                   return (
                     <article
                       key={pkt.docIdHex}
-                      className="member-row"
-                      style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+                      className="entity-row"
+                      style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
                     >
                       <div
                         style={{
                           display: 'flex',
                           justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 12,
+                          alignItems: 'flex-start',
+                          gap: 8,
                           flexWrap: 'wrap',
                         }}
                       >
-                        <div className="member-row__left">
-                          <span className={universeChipClass(pkt.universe)}>{pkt.universe}</span>
-                          <div className="member-row__text">
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div className="btn-row" style={{ gap: 6, marginBottom: 2 }}>
+                            <span className={universeChipClass(pkt.universe)}>{pkt.universe}</span>
                             <strong className="md-title-medium">
                               {getDocTypeName(pkt.docType)} · seq #{pkt.seq}
                             </strong>
-                            <span className="md-label-medium mono">
-                              docId: {shortHex(pkt.docIdHex)} · autor: {shortHex(pkt.authorPubHex)}{' '}
-                              · {pkt.rawBytes.length} B
-                            </span>
-                            <span className="md-label-medium">
-                              {commTitle} · salvo em {formatDateMs(pkt.storedAtMs)}
-                            </span>
+                          </div>
+                          <div
+                            className="md-label-medium mono"
+                            style={{ overflowWrap: 'anywhere', wordBreak: 'normal' }}
+                          >
+                            docId: {shortHex(pkt.docIdHex)} · autor: {shortHex(pkt.authorPubHex)} ·{' '}
+                            {pkt.rawBytes.length} B
+                          </div>
+                          <div className="md-label-medium">
+                            {commTitle} · salvo em {formatDateMs(pkt.storedAtMs)}
                           </div>
                         </div>
 
@@ -507,7 +536,7 @@ export function LocalStorageView({
       )}
 
       {activeTab === 'chats' && (
-        <section className="card">
+        <section className="stack-sm">
           <div className="card__header">
             <div className="btn-row">
               <MaterialIcon name="chat" />
@@ -613,7 +642,7 @@ export function LocalStorageView({
       )}
 
       {activeTab === 'communities' && (
-        <section className="card">
+        <section className="stack-sm">
           <div className="card__header">
             <div className="btn-row">
               <MaterialIcon name="groups" />

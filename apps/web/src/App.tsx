@@ -823,16 +823,6 @@ export function App() {
                       <h1 className="channel-title">Meu Perfil e Picks</h1>
                     </div>
                   </div>
-                  <div className="channel-topbar__actions">
-                    <AppLink
-                      to={{ kind: 'storage' }}
-                      onNavigate={navigateAndClose}
-                      className="btn btn--sm btn--outlined"
-                    >
-                      <MaterialIcon name="dataset" />
-                      <span>Dados locais</span>
-                    </AppLink>
-                  </div>
                 </header>
                 <div className="subview-scroll">
                   <div className="subview-container">
@@ -1250,7 +1240,7 @@ export function App() {
                   type="url"
                   value={serverOverrideInput}
                   onChange={(e) => setServerOverrideInput(e.target.value)}
-                  placeholder="https://media.suacomunidade.org ou http://127.0.0.1:8787"
+                  placeholder="https://media.suacomunidade.org"
                 />
                 <span className="md-body-small" style={{ marginTop: 6, display: 'block' }}>
                   {(() => {
@@ -1280,13 +1270,6 @@ export function App() {
                   >
                     <MaterialIcon name="save" />
                     <span>Salvar servidor</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--outlined btn--sm"
-                    onClick={() => setShowSettingsModal(false)}
-                  >
-                    Fechar
                   </button>
                 </div>
               </div>

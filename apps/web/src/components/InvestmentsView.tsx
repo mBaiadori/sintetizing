@@ -7,6 +7,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import type { CreateInvestmentInput } from '../hooks/useExplorer.js';
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
+import { PickButton } from './PickButton.js';
 
 export interface InvestmentsViewProps {
   readonly myPubHex: string;
@@ -20,6 +21,9 @@ export interface InvestmentsViewProps {
   readonly onSupportInvestment: (docIdHex: string) => Promise<void>;
   readonly onWithdrawInvestmentSupport: (docIdHex: string) => Promise<void>;
 }
+
+type InvestmentsTab = 'pending' | 'approved';
+type InvestmentsDrawerMode = 'closed' | 'portfolio' | 'timeline' | 'create';
 
 const EMPTY_LEDGER: InvestmentLedgerView = {
   enabled: false,
@@ -35,6 +39,14 @@ const EMPTY_LEDGER: InvestmentLedgerView = {
   timeline: [],
 };
 
+function formatDateOnly(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
 function formatSharePct(sharePct: number, shareBps: number): string {
   if (shareBps > 0 && shareBps % 100 === 0 && Math.abs(sharePct - shareBps / 100) < 0.001) {
     return `${(shareBps / 100).toFixed(0)}%`;
@@ -42,21 +54,18 @@ function formatSharePct(sharePct: number, shareBps: number): string {
   return `${sharePct.toFixed(2)}%`;
 }
 
-function statusChip(status: InvestmentView['status']): {
-  readonly className: string;
-  readonly label: string;
-} {
+function statusLabel(status: InvestmentView['status']): string {
   switch (status) {
     case 'APPROVED':
-      return { className: 'chip chip--memb', label: 'Oficializado' };
+      return 'Concretizado';
     case 'PENDING':
-      return { className: 'chip chip--stze', label: 'Em pick' };
+      return 'Em análise';
     case 'EXPIRED':
-      return { className: 'chip chip--left', label: 'Expirado' };
+      return 'Expirado';
     case 'INVALID_REDEMPTION':
-      return { className: 'chip chip--left', label: 'Resgate inválido' };
+      return 'Resgate inválido';
     case 'SUPERSEDED':
-      return { className: 'chip', label: 'Substituído' };
+      return 'Substituído';
   }
 }
 
@@ -74,32 +83,6 @@ export function InvestmentsView({
 }: InvestmentsViewProps) {
   const ledger = projection?.investmentLedger ?? EMPTY_LEDGER;
   const members = projection?.members ?? [];
-
-  const [showCreateForm, setShowCreateForm] = useState(false);
-  const [operation, setOperation] = useState<'CONTRIBUTION' | 'REDEMPTION'>('CONTRIBUTION');
-  const [title, setTitle] = useState('');
-  const [unitsInput, setUnitsInput] = useState('10');
-  const [investorPubHex, setInvestorPubHex] = useState(myPubHex);
-  const [deadlineDaysInput, setDeadlineDaysInput] = useState('');
-  const [body, setBody] = useState('');
-  const [revisingTarget, setRevisingTarget] = useState<InvestmentView | null>(null);
-
-  const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
-  const [showInactiveHistory, setShowInactiveHistory] = useState(false);
-  const [showTimeline, setShowTimeline] = useState(false);
-
-  const memberNameByPub = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of members) {
-      if (m.displayName) {
-        map.set(m.pubHex, m.displayName);
-      }
-    }
-    return map;
-  }, [members]);
-
-  const resolveName = (pubHex: string, fallback?: string | null): string =>
-    memberNameByPub.get(pubHex) ?? fallback ?? shortHex(pubHex);
 
   const pendingInvestments = useMemo(
     () => ledger.investments.filter((item) => item.status === 'PENDING'),
@@ -129,6 +112,39 @@ export function InvestmentsView({
     [ledger.investments],
   );
 
+  const [activeTab, setActiveTab] = useState<InvestmentsTab>(() =>
+    pendingInvestments.length > 0 ? 'pending' : 'approved',
+  );
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [drawerMode, setDrawerMode] = useState<InvestmentsDrawerMode>('closed');
+  const [showArchived, setShowArchived] = useState(false);
+
+  const [operation, setOperation] = useState<'CONTRIBUTION' | 'REDEMPTION'>('CONTRIBUTION');
+  const [title, setTitle] = useState('');
+  const [unitsInput, setUnitsInput] = useState('10');
+  const [investorPubHex, setInvestorPubHex] = useState(myPubHex);
+  const [deadlineDaysInput, setDeadlineDaysInput] = useState('');
+  const [body, setBody] = useState('');
+  const [revisingTarget, setRevisingTarget] = useState<InvestmentView | null>(null);
+
+  const memberNameByPub = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of members) {
+      if (m.displayName) {
+        map.set(m.pubHex, m.displayName);
+      }
+    }
+    return map;
+  }, [members]);
+
+  const resolveName = (pubHex: string, fallback?: string | null): string =>
+    memberNameByPub.get(pubHex) ?? fallback ?? shortHex(pubHex);
+
+  const selectedItem = useMemo(
+    () => ledger.investments.find((i) => i.docIdHex === selectedItemId) ?? null,
+    [ledger.investments, selectedItemId],
+  );
+
   const openNewForm = () => {
     setRevisingTarget(null);
     setOperation('CONTRIBUTION');
@@ -137,7 +153,7 @@ export function InvestmentsView({
     setInvestorPubHex(myPubHex);
     setDeadlineDaysInput('');
     setBody('');
-    setShowCreateForm(true);
+    setDrawerMode('create');
   };
 
   const openRevisionForm = (item: InvestmentView) => {
@@ -148,7 +164,7 @@ export function InvestmentsView({
     setInvestorPubHex(item.investorPubHex);
     setDeadlineDaysInput('');
     setBody(item.body);
-    setShowCreateForm(true);
+    setDrawerMode('create');
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -175,718 +191,621 @@ export function InvestmentsView({
     });
 
     if (createdId) {
-      setShowCreateForm(false);
+      setDrawerMode('closed');
       setRevisingTarget(null);
       setTitle('');
       setBody('');
       setDeadlineDaysInput('');
+      setActiveTab('pending');
     }
   };
 
   const myShare = ledger.shares.find((s) => s.investorPubHex === myPubHex) ?? null;
 
-  return (
-    <div className="subview-frame">
-      <header className="channel-topbar">
-        <div className="channel-topbar__left">
-          <button
-            type="button"
-            className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
-            onClick={onToggleSidebar}
-            title="Mostrar barra lateral"
-            aria-label="Mostrar barra lateral"
-          >
-            <MaterialIcon name="menu" />
-          </button>
-          <div className="channel-title-wrap">
-            <MaterialIcon name="account_balance_wallet" />
-            <h1 className="channel-title">Investimentos</h1>
-          </div>
-          <span className="channel-topbar__divider" aria-hidden="true" />
-          <p className="channel-topbar__topic">{communityTitle}</p>
-        </div>
+  const renderFlatRow = (item: InvestmentView) => {
+    const isSupporting = item.supporterPubs.includes(myPubHex);
+    const investorName = resolveName(item.investorPubHex);
+    const opBadge = item.operation === 'CONTRIBUTION' ? `+${item.units} un.` : `-${item.units} un.`;
 
-        <div className="channel-topbar__actions">
-          {ledger.enabled && (
+    return (
+      <article key={item.docIdHex} className="proposal-flat-row">
+        <div className="proposal-flat-row__main">
+          <div className="proposal-flat-row__badges">
+            <span
+              className={item.operation === 'CONTRIBUTION' ? 'chip chip--memb' : 'chip chip--left'}
+            >
+              {opBadge}
+            </span>
+          </div>
+
+          <h3 className="proposal-flat-row__title">
             <button
               type="button"
-              className="btn btn--sm btn--primary"
-              disabled={busy}
-              onClick={() => (showCreateForm ? setShowCreateForm(false) : openNewForm())}
+              className="official-proposal-doc__open-btn"
+              onClick={() => setSelectedItemId(item.docIdHex)}
             >
-              <MaterialIcon name={showCreateForm ? 'close' : 'add'} />
-              <span>{showCreateForm ? 'Fechar' : 'Novo registro'}</span>
+              {item.title}
             </button>
+          </h3>
+
+          <div className="proposal-flat-row__meta">
+            {investorName} · {formatDateOnly(item.approvedAtMs ?? item.timestampMs)}
+          </div>
+        </div>
+
+        <PickButton
+          count={item.pickCount}
+          picked={isSupporting}
+          disabled={busy || item.status !== 'PENDING'}
+          size="md"
+          onClick={() =>
+            void (isSupporting
+              ? onWithdrawInvestmentSupport(item.docIdHex)
+              : onSupportInvestment(item.docIdHex))
+          }
+          ariaLabel={isSupporting ? 'Pick registrado' : 'Dar pick neste investimento'}
+          title={
+            item.status === 'PENDING'
+              ? isSupporting
+                ? 'Você já deu pick'
+                : 'Dar pick neste investimento'
+              : `${item.pickCount} picks`
+          }
+        />
+      </article>
+    );
+  };
+
+  const renderDetailPage = (item: InvestmentView) => {
+    const investorName = resolveName(item.investorPubHex);
+    const authorName = resolveName(item.authorPubHex, item.authorName);
+    const opLabel = item.operation === 'CONTRIBUTION' ? `+${item.units} un.` : `-${item.units} un.`;
+
+    return (
+      <article
+        className="official-proposal-doc official-proposal-doc--seamless"
+        aria-label={item.title}
+      >
+        <header className="proposal-detail-header">
+          <div className="proposal-flat-row__badges" style={{ marginBottom: 4 }}>
+            <span
+              className={item.operation === 'CONTRIBUTION' ? 'chip chip--memb' : 'chip chip--left'}
+            >
+              {opLabel}
+            </span>
+            <span className="chip">{statusLabel(item.status)}</span>
+          </div>
+          <h1 className="proposal-detail-header__title">{item.title}</h1>
+          <div className="proposal-detail-header__meta">
+            Titular: {investorName} · {formatDateOnly(item.timestampMs)}
+            {item.status === 'PENDING' && ` · ${item.pickCount}/${item.requiredVotes} picks`}
+          </div>
+        </header>
+
+        {item.body.trim().length > 0 && (
+          <div className="official-proposal-doc__fields" style={{ whiteSpace: 'pre-wrap' }}>
+            {item.body.trim()}
+          </div>
+        )}
+
+        <div className="kv-strip" style={{ alignItems: 'flex-start' }}>
+          <div className="kv-box">
+            <span className="md-label-medium">Submetido por</span>
+            <strong className="md-title-medium">{authorName}</strong>
+          </div>
+          {item.deadlineUnixSeconds !== null && (
+            <div className="kv-box">
+              <span className="md-label-medium">Prazo</span>
+              <strong className="md-title-medium">
+                {formatDateOnly(item.deadlineUnixSeconds * 1000)}
+              </strong>
+            </div>
+          )}
+          {item.approvedAtMs !== null && (
+            <div className="kv-box">
+              <span className="md-label-medium">Concretizado em</span>
+              <strong className="md-title-medium">{formatDateMs(item.approvedAtMs)}</strong>
+            </div>
           )}
         </div>
-      </header>
 
-      <div className="subview-scroll">
-        <div className="subview-container stack">
+        {item.supporterPubs.length > 0 && (
+          <div className="stack-xs">
+            <span className="md-label-medium">Aprovado / apoiado por:</span>
+            <p className="md-body-small" style={{ margin: 0 }}>
+              {item.supporterPubs.map((pub) => resolveName(pub)).join(', ')}
+            </p>
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  return (
+    <div className="subject-stage">
+      {!selectedItem && (
+        <>
+          <header className="channel-topbar">
+            <div className="channel-topbar__left">
+              <button
+                type="button"
+                className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
+                onClick={onToggleSidebar}
+                title="Mostrar barra lateral"
+                aria-label="Mostrar barra lateral"
+              >
+                <MaterialIcon name="menu" />
+              </button>
+              <div className="channel-title-wrap">
+                <MaterialIcon name="account_balance_wallet" />
+                <h1 className="channel-title">Investimentos</h1>
+              </div>
+            </div>
+            <div className="channel-topbar__actions">
+              <span className="chip">{communityTitle}</span>
+            </div>
+          </header>
+
+          <div className="subject-stage-header">
+            <div className="subject-stage-header__title-row">
+              <div className="subject-stage-header__heading-col">
+                <h2 className="subject-stage-header__title">
+                  {ledger.totalNetUnits} un. em portfólio
+                </h2>
+                <p className="subject-stage-header__rule">
+                  <span>
+                    Sua parte: {myShare ? formatSharePct(myShare.sharePct, myShare.shareBps) : '0%'}{' '}
+                    · {ledger.investorCount} {ledger.investorCount === 1 ? 'sócio' : 'sócios'} ·
+                    Quórum {ledger.effectiveQuorumPct}%
+                  </span>
+                  {pendingInvestments.length > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="subject-stage-header__rule-picks gov-tabular">
+                        <span>{pendingInvestments.length}</span>
+                        <MaterialIcon name="pick" filled />
+                      </span>
+                    </>
+                  )}
+                </p>
+              </div>
+              {ledger.enabled && (
+                <button
+                  type="button"
+                  className="icon-btn subject-stage-header__add-btn"
+                  disabled={busy}
+                  onClick={openNewForm}
+                  title="Novo registro de investimento"
+                  aria-label="Novo registro de investimento"
+                >
+                  <MaterialIcon name="add" />
+                </button>
+              )}
+            </div>
+          </div>
+
           {!ledger.enabled && (
-            <div className="banner banner--info" role="status">
+            <div className="banner banner--info" role="status" style={{ margin: '8px 16px 0' }}>
               <MaterialIcon name="info" />
               <span>
-                O módulo de investimentos está desabilitado na versão atual do estatuto da
-                comunidade.{' '}
+                Módulo desabilitado no estatuto.{' '}
                 <button
                   type="button"
                   className="inline-expand-btn"
                   onClick={onOpenCommunitySettings}
                 >
-                  Abrir configurações da comunidade
+                  Configurar em Governança
                 </button>
               </span>
             </div>
           )}
 
-          {/* Resumo Geral e Princípio de Governança */}
-          <section className="card">
-            <div className="card__header">
+          <div className="home-filter-pills" role="tablist" aria-label="Filtro de investimentos">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'pending'}
+              className={
+                activeTab === 'pending'
+                  ? 'home-filter-pill home-filter-pill--active'
+                  : 'home-filter-pill'
+              }
+              onClick={() => setActiveTab('pending')}
+            >
+              <span>Em análise</span>
+              <span className="home-filter-pill__count">({pendingInvestments.length})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'approved'}
+              className={
+                activeTab === 'approved'
+                  ? 'home-filter-pill home-filter-pill--active'
+                  : 'home-filter-pill'
+              }
+              onClick={() => setActiveTab('approved')}
+            >
+              <span>Concretizados</span>
+              <span className="home-filter-pill__count">({approvedInvestments.length})</span>
+            </button>
+          </div>
+        </>
+      )}
+
+      <div className="subject-stage-body">
+        {selectedItem ? (
+          renderDetailPage(selectedItem)
+        ) : activeTab === 'pending' ? (
+          pendingInvestments.length === 0 ? (
+            <section className="empty-state">
+              <MaterialIcon name="how_to_vote" />
+              <h2 className="md-title-medium">Nenhuma solicitação em análise</h2>
+              <p className="md-body-medium">
+                Novos aportes ou resgates aguardando quórum aparecerão aqui.
+              </p>
+            </section>
+          ) : (
+            <section className="proposal-ranked-list" aria-label="Solicitações em análise">
+              {pendingInvestments.map((item) => renderFlatRow(item))}
+            </section>
+          )
+        ) : approvedInvestments.length === 0 && archivedInvestments.length === 0 ? (
+          <section className="empty-state">
+            <MaterialIcon name="account_balance_wallet" />
+            <h2 className="md-title-medium">Nenhum investimento concretizado</h2>
+            <p className="md-body-medium">
+              Registros que atingirem o quórum aparecerão aqui permanentemente.
+            </p>
+          </section>
+        ) : (
+          <div className="stack">
+            <section className="proposal-ranked-list" aria-label="Investimentos concretizados">
+              {approvedInvestments.map((item) => renderFlatRow(item))}
+            </section>
+
+            {archivedInvestments.length > 0 && (
               <div>
-                <h2 className="md-title-large">Participações da Comunidade</h2>
-                <p className="md-body-medium">
-                  Participações calculadas sobre registros de investimento oficializados por quórum.
-                  Governança permanece 1 membro ativo = 1 pick (sem proprietário).
-                </p>
-              </div>
-              {ledger.timeline.length > 0 && (
                 <button
                   type="button"
-                  className="btn btn--sm btn--outlined"
-                  onClick={() => setShowTimeline((prev) => !prev)}
+                  className="btn btn--text btn--sm"
+                  onClick={() => setShowArchived((prev) => !prev)}
                 >
-                  <MaterialIcon name="history" />
-                  <span>{showTimeline ? 'Ocultar evolução' : 'Ver evolução'}</span>
+                  <span>
+                    {showArchived
+                      ? 'Ocultar expirados/substituídos'
+                      : `Ver expirados e substituídos (${archivedInvestments.length})`}
+                  </span>
                 </button>
-              )}
-            </div>
-
-            <div className="kv-strip">
-              <div className="kv-box">
-                <span className="md-label-medium">Total acumulado líquido</span>
-                <strong className="md-title-medium gov-tabular">
-                  {ledger.totalNetUnits.toLocaleString('pt-BR')} unidades
-                </strong>
-                <span className="md-label-medium gov-tabular">
-                  +{ledger.totalContributedUnits.toLocaleString('pt-BR')} aportes · -
-                  {ledger.totalRedeemedUnits.toLocaleString('pt-BR')} resgates
-                </span>
-              </div>
-              <div className="kv-box">
-                <span className="md-label-medium">Investidores com saldo</span>
-                <strong className="md-title-medium gov-tabular">{ledger.investorCount}</strong>
-              </div>
-              <div className="kv-box">
-                <span className="md-label-medium">Registros oficiais / em pick</span>
-                <strong className="md-title-medium gov-tabular">
-                  {ledger.approvedCount} oficiais · {ledger.pendingCount} em pick
-                </strong>
-              </div>
-              <div className="kv-box">
-                <span className="md-label-medium">Sua participação atual</span>
-                <strong className="md-title-medium gov-tabular">
-                  {myShare
-                    ? `${myShare.netUnits.toLocaleString('pt-BR')} un. (${formatSharePct(
-                        myShare.sharePct,
-                        myShare.shareBps,
-                      )})`
-                    : '0 unidades (0%)'}
-                </strong>
-              </div>
-            </div>
-
-            {ledger.shares.length === 0 ? (
-              <div className="empty-box">
-                <p className="md-body-medium">
-                  Ainda não há investimentos oficializados nesta comunidade.
-                </p>
-              </div>
-            ) : (
-              <div className="doc-list">
-                {ledger.shares.map((share) => {
-                  const isMe = share.investorPubHex === myPubHex;
-                  const pctDisplay = formatSharePct(share.sharePct, share.shareBps);
-                  const barWidth = Math.max(0, Math.min(100, share.sharePct));
-                  const name = resolveName(share.investorPubHex, share.displayName);
-
-                  return (
-                    <article
-                      key={share.investorPubHex}
-                      className={isMe ? 'proposal-row proposal-row--picked' : 'proposal-row'}
-                    >
-                      <div className="proposal-row__top">
-                        <div className="btn-row">
-                          <span className="author-avatar" aria-hidden="true">
-                            {getInitials(name)}
-                          </span>
-                          <div>
-                            <div className="btn-row">
-                              <strong className="md-title-medium">{name}</strong>
-                              {isMe && <span className="chip chip--cmnt">Você</span>}
-                              {share.memberStatus !== 'ACTIVE' && (
-                                <span className="chip">
-                                  {share.memberStatus === 'LEFT'
-                                    ? 'Saiu da comunidade'
-                                    : share.memberStatus === 'INACTIVE'
-                                      ? 'Inativo na governança'
-                                      : 'Externo'}
-                                </span>
-                              )}
-                            </div>
-                            <span className="md-label-medium">
-                              {share.approvedCount}{' '}
-                              {share.approvedCount === 1
-                                ? 'registro oficializado'
-                                : 'registros oficializados'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div>
-                          <strong className="md-title-medium gov-tabular">{pctDisplay}</strong>
-                          <div className="md-label-medium gov-tabular">
-                            {share.netUnits.toLocaleString('pt-BR')} unidades
-                            {share.redeemedUnits > 0
-                              ? ` (+${share.contributedUnits} / -${share.redeemedUnits})`
-                              : ''}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="progress-track" style={{ marginTop: 8 }}>
-                        <div className="progress-fill" style={{ width: `${barWidth}%` }} />
-                      </div>
-                    </article>
-                  );
-                })}
+                {showArchived && (
+                  <div className="proposal-ranked-list">
+                    {archivedInvestments.map((item) => renderFlatRow(item))}
+                  </div>
+                )}
               </div>
             )}
+          </div>
+        )}
+      </div>
 
-            {showTimeline && ledger.timeline.length > 0 && (
-              <div className="doc-list" style={{ marginTop: 16 }}>
-                <h3 className="md-title-medium">Linha do Tempo de Acúmulo e Diluição</h3>
-                {ledger.timeline.map((pt, idx) => (
-                  <div key={pt.docIdHex} className="member-row">
-                    <div className="member-row__left">
-                      <span
-                        className={
-                          pt.operation === 'CONTRIBUTION' ? 'chip chip--memb' : 'chip chip--left'
-                        }
-                      >
-                        #{idx + 1} · {pt.operation === 'CONTRIBUTION' ? '+' : '-'}
-                        {pt.units} un.
-                      </span>
-                      <div className="member-row__text">
-                        <strong className="md-body-medium">{pt.title}</strong>
-                        <span className="md-label-medium">
-                          {resolveName(pt.investorPubHex)} · {formatDateMs(pt.approvedAtMs)}
+      {selectedItem ? (
+        <div className="workshop-corner-docks" aria-label="Ações do investimento">
+          <button
+            type="button"
+            className="workshop-corner-btn"
+            aria-label="Voltar para investimentos"
+            title="Voltar para investimentos"
+            onClick={() => setSelectedItemId(null)}
+          >
+            <MaterialIcon name="arrow_back" />
+          </button>
+
+          {selectedItem.status === 'PENDING' && selectedItem.authorPubHex === myPubHex && (
+            <button
+              type="button"
+              className="workshop-corner-btn"
+              aria-label="Propor revisão"
+              title="Propor revisão"
+              disabled={busy}
+              onClick={() => openRevisionForm(selectedItem)}
+            >
+              <MaterialIcon name="published_with_changes" />
+            </button>
+          )}
+
+          {selectedItem.status === 'PENDING' && selectedItem.supporterPubs.includes(myPubHex) && (
+            <button
+              type="button"
+              className="workshop-corner-btn"
+              aria-label="Retirar pick"
+              title="Retirar pick"
+              disabled={busy}
+              onClick={() => void onWithdrawInvestmentSupport(selectedItem.docIdHex)}
+            >
+              <MaterialIcon name="remove_circle" />
+            </button>
+          )}
+
+          <PickButton
+            count={selectedItem.pickCount}
+            picked={selectedItem.supporterPubs.includes(myPubHex)}
+            disabled={busy || selectedItem.status !== 'PENDING'}
+            size="lg"
+            onClick={() => void onSupportInvestment(selectedItem.docIdHex)}
+            ariaLabel={
+              selectedItem.supporterPubs.includes(myPubHex)
+                ? 'Pick registrado'
+                : 'Dar pick neste investimento'
+            }
+            title={
+              selectedItem.status === 'PENDING'
+                ? 'Dar pick neste investimento'
+                : `${selectedItem.pickCount} picks`
+            }
+          />
+        </div>
+      ) : (
+        <div className="workshop-corner-docks" aria-label="Portfólio e evolução">
+          <button
+            type="button"
+            className="workshop-corner-btn"
+            aria-label={`Sócios (${ledger.shares.length})`}
+            title="Portfólio por sócio"
+            onClick={() => setDrawerMode('portfolio')}
+          >
+            <MaterialIcon name="groups" />
+            {ledger.shares.length > 0 && (
+              <span className="workshop-corner-btn__badge">{ledger.shares.length}</span>
+            )}
+          </button>
+
+          {ledger.timeline.length > 0 && (
+            <button
+              type="button"
+              className="workshop-corner-btn"
+              aria-label="Evolução do portfólio"
+              title="Evolução do portfólio"
+              onClick={() => setDrawerMode('timeline')}
+            >
+              <MaterialIcon name="history" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {drawerMode !== 'closed' && (
+        <div
+          className="detail-drawer-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDrawerMode('closed');
+          }}
+        >
+          <aside
+            className="detail-drawer workshop-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              drawerMode === 'portfolio'
+                ? 'Portfólio por sócio'
+                : drawerMode === 'timeline'
+                  ? 'Evolução do portfólio'
+                  : 'Novo registro de investimento'
+            }
+          >
+            <header className="detail-drawer__header">
+              <div className="detail-drawer__context">
+                <MaterialIcon
+                  name={
+                    drawerMode === 'portfolio'
+                      ? 'groups'
+                      : drawerMode === 'timeline'
+                        ? 'history'
+                        : 'account_balance_wallet'
+                  }
+                />
+                <span className="detail-drawer__subject">
+                  {drawerMode === 'portfolio'
+                    ? 'Portfólio consolidado'
+                    : drawerMode === 'timeline'
+                      ? 'Evolução'
+                      : revisingTarget
+                        ? 'Propor revisão'
+                        : 'Novo registro'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setDrawerMode('closed')}
+                aria-label="Fechar"
+              >
+                <MaterialIcon name="close" />
+              </button>
+            </header>
+
+            <div className="workshop-sheet__body" style={{ overflowY: 'auto' }}>
+              {drawerMode === 'portfolio' && (
+                <div className="stack">
+                  <div className="kv-strip">
+                    <div className="kv-box">
+                      <span className="md-label-medium">Total aportado</span>
+                      <strong className="md-title-medium gov-tabular">
+                        {ledger.totalContributedUnits} un.
+                      </strong>
+                    </div>
+                    <div className="kv-box">
+                      <span className="md-label-medium">Total resgatado</span>
+                      <strong className="md-title-medium gov-tabular">
+                        {ledger.totalRedeemedUnits} un.
+                      </strong>
+                    </div>
+                    <div className="kv-box">
+                      <span className="md-label-medium">Saldo líquido</span>
+                      <strong className="md-title-medium gov-tabular">
+                        {ledger.totalNetUnits} un.
+                      </strong>
+                    </div>
+                  </div>
+
+                  {ledger.shares.length === 0 ? (
+                    <p className="md-body-medium">Nenhuma participação concretizada ainda.</p>
+                  ) : (
+                    <div className="entity-list">
+                      {ledger.shares.map((share) => {
+                        const name = resolveName(share.investorPubHex);
+                        const isMe = share.investorPubHex === myPubHex;
+                        return (
+                          <div key={share.investorPubHex} className="entity-row">
+                            <div
+                              className="entity-row__main"
+                              style={{ justifyContent: 'space-between', paddingRight: 4 }}
+                            >
+                              <div className="entity-row__main">
+                                <div className="member-avatar" aria-hidden="true">
+                                  {getInitials(name)}
+                                </div>
+                                <div>
+                                  <strong>
+                                    {name}
+                                    {isMe ? ' (você)' : ''}
+                                  </strong>
+                                  <div className="md-label-medium gov-tabular">
+                                    {share.netUnits} un. ({share.contributedUnits} aportadas ·{' '}
+                                    {share.redeemedUnits} resgatadas)
+                                  </div>
+                                </div>
+                              </div>
+                              <strong className="md-title-medium gov-tabular">
+                                {formatSharePct(share.sharePct, share.shareBps)}
+                              </strong>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {drawerMode === 'timeline' && (
+                <div className="entity-list">
+                  {ledger.timeline.map((pt) => (
+                    <div key={pt.docIdHex} className="entity-row">
+                      <div className="entity-row__main" style={{ justifyContent: 'space-between' }}>
+                        <div>
+                          <strong>{pt.title}</strong>
+                          <div className="md-label-medium">
+                            {resolveName(pt.investorPubHex)} · {formatDateOnly(pt.approvedAtMs)}
+                          </div>
+                        </div>
+                        <span className="gov-tabular">
+                          {pt.operation === 'CONTRIBUTION' ? `+${pt.units}` : `-${pt.units}`} un.
                         </span>
                       </div>
                     </div>
-                    <strong className="md-body-medium gov-tabular">
-                      Total: {pt.totalNetUnitsAfter.toLocaleString('pt-BR')} un.
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Formulário de Novo Registro / Revisão */}
-          {showCreateForm && ledger.enabled && (
-            <section className="card">
-              <div className="card__header">
-                <div>
-                  <h2 className="md-title-large">
-                    {revisingTarget
-                      ? `Propor revisão para "${revisingTarget.title}"`
-                      : 'Registrar Investimento ou Resgate'}
-                  </h2>
-                  <p className="md-body-medium">
-                    O documento será distribuído para análise e entra no cálculo após atingir o
-                    quórum de {ledger.effectiveQuorumPct}% dos membros ativos.
-                  </p>
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="Fechar formulário"
-                  onClick={() => {
-                    setShowCreateForm(false);
-                    setRevisingTarget(null);
-                  }}
-                >
-                  <MaterialIcon name="close" />
-                </button>
-              </div>
+              )}
 
-              <form onSubmit={(e) => void handleSubmit(e)}>
-                <div className="row-2">
-                  <div className="field">
-                    <label htmlFor="invt-operation">Operação</label>
-                    <select
-                      id="invt-operation"
-                      className="select"
-                      value={operation}
-                      onChange={(e) =>
-                        setOperation(e.target.value as 'CONTRIBUTION' | 'REDEMPTION')
-                      }
-                    >
-                      <option value="CONTRIBUTION">Aporte (+ adicionar unidades)</option>
-                      <option value="REDEMPTION">Resgate / Baixa (- retirar unidades)</option>
-                    </select>
+              {drawerMode === 'create' && (
+                <form className="stack" onSubmit={(e) => void handleSubmit(e)}>
+                  <div className="row-2">
+                    <div className="field">
+                      <label htmlFor="invt-op">Operação</label>
+                      <select
+                        id="invt-op"
+                        className="select"
+                        value={operation}
+                        onChange={(e) =>
+                          setOperation(e.target.value as 'CONTRIBUTION' | 'REDEMPTION')
+                        }
+                      >
+                        <option value="CONTRIBUTION">Aporte (+)</option>
+                        <option value="REDEMPTION">Resgate (-)</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="invt-units">Unidades</label>
+                      <input
+                        id="invt-units"
+                        className="input"
+                        type="number"
+                        min={1}
+                        required
+                        value={unitsInput}
+                        onChange={(e) => setUnitsInput(e.target.value)}
+                      />
+                    </div>
                   </div>
 
                   <div className="field">
-                    <label htmlFor="invt-units">Quantidade (unidades inteiras)</label>
+                    <label htmlFor="invt-title">Título (mín. 5 caracteres)</label>
                     <input
-                      id="invt-units"
+                      id="invt-title"
                       className="input"
-                      type="number"
-                      min={1}
-                      step={1}
+                      minLength={5}
                       required
-                      value={unitsInput}
-                      onChange={(e) => setUnitsInput(e.target.value)}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="Ex.: Aporte inicial de infraestrutura"
                     />
                   </div>
-                </div>
 
-                {operation === 'REDEMPTION' && (
-                  <div className="banner banner--info" style={{ marginBottom: 12 }}>
-                    <MaterialIcon name="info" />
-                    <span>
-                      Informe a quantidade exata de <strong>unidades a retirar</strong> da
-                      participação do titular (se o acordo financeiro de saída tiver outro valor em
-                      dinheiro, explique na descrição abaixo).
-                    </span>
-                  </div>
-                )}
-
-                <div className="field">
-                  <label htmlFor="invt-title">Título do registro (mín. 5 caracteres)</label>
-                  <input
-                    id="invt-title"
-                    className="input"
-                    minLength={5}
-                    maxLength={160}
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Ex.: Máquina CNC X / Aporte em caixa / Resgate de saída"
-                  />
-                </div>
-
-                <div className="row-2">
-                  <div className="field">
-                    <label htmlFor="invt-investor">Titular das unidades</label>
-                    <select
-                      id="invt-investor"
-                      className="select"
-                      value={investorPubHex}
-                      onChange={(e) => setInvestorPubHex(e.target.value)}
-                    >
-                      {members.map((m) => (
-                        <option key={m.pubHex} value={m.pubHex}>
-                          {m.displayName ?? shortHex(m.pubHex)}
-                          {m.pubHex === myPubHex ? ' (Você)' : ''}
-                          {m.status === 'LEFT'
-                            ? ' (Saiu)'
-                            : m.status === 'INACTIVE'
-                              ? ' (Inativo)'
-                              : ''}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="row-2">
+                    <div className="field">
+                      <label htmlFor="invt-investor">Titular</label>
+                      <select
+                        id="invt-investor"
+                        className="select"
+                        value={investorPubHex}
+                        onChange={(e) => setInvestorPubHex(e.target.value)}
+                      >
+                        {members.map((m) => (
+                          <option key={m.pubHex} value={m.pubHex}>
+                            {m.displayName ?? shortHex(m.pubHex)}
+                            {m.pubHex === myPubHex ? ' (você)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="invt-deadline">Prazo em dias (opcional)</label>
+                      <input
+                        id="invt-deadline"
+                        className="input"
+                        type="number"
+                        min={1}
+                        max={365}
+                        value={deadlineDaysInput}
+                        onChange={(e) => setDeadlineDaysInput(e.target.value)}
+                        placeholder="Sem prazo"
+                      />
+                    </div>
                   </div>
 
                   <div className="field">
-                    <label htmlFor="invt-deadline">Prazo limite para picks (dias, opcional)</label>
-                    <input
-                      id="invt-deadline"
-                      className="input"
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={deadlineDaysInput}
-                      onChange={(e) => setDeadlineDaysInput(e.target.value)}
-                      placeholder="Sem prazo limite"
+                    <label htmlFor="invt-body">Descrição / Comprovação</label>
+                    <textarea
+                      id="invt-body"
+                      className="textarea"
+                      rows={3}
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      placeholder="Detalhes do aporte ou resgate..."
                     />
                   </div>
-                </div>
 
-                <div className="field">
-                  <label htmlFor="invt-body">
-                    Descrição, conversão e comprovantes (texto livre)
-                  </label>
-                  <textarea
-                    id="invt-body"
-                    className="textarea textarea--tall"
-                    maxLength={4000}
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                    placeholder="Descreva o bem ou valor investido, a conversão aplicada conforme o estatuto, links de comprovantes ou referência a assunto."
-                  />
-                </div>
-
-                <div className="btn-row">
                   <button type="submit" className="btn btn--primary" disabled={busy}>
                     <MaterialIcon name="send" />
-                    <span>{revisingTarget ? 'Publicar revisão' : 'Submeter para pick'}</span>
+                    <span>{revisingTarget ? 'Publicar revisão' : 'Registrar proposta'}</span>
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn--outlined"
-                    onClick={() => {
-                      setShowCreateForm(false);
-                      setRevisingTarget(null);
-                    }}
-                  >
-                    <span>Cancelar</span>
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          {/* Registros em Fase de Pick (PENDING) */}
-          <section className="card">
-            <div className="card__header">
-              <div>
-                <h2 className="md-title-large">Em Fase de Pick ({pendingInvestments.length})</h2>
-                <p className="md-body-medium">
-                  Leia a descrição e apoie apenas se concordar com os valores e comprovações. Ao
-                  atingir o quórum, o registro torna-se oficial e imutável.
-                </p>
-              </div>
-            </div>
-
-            {pendingInvestments.length === 0 ? (
-              <div className="empty-box">
-                <p className="md-body-medium">
-                  Nenhum registro de investimento aguardando aprovação no momento.
-                </p>
-              </div>
-            ) : (
-              <div className="doc-list">
-                {pendingInvestments.map((item) => {
-                  const isSupporting = item.supporterPubs.includes(myPubHex);
-                  const willSealOnSupport =
-                    !isSupporting &&
-                    item.requiredVotes > 0 &&
-                    item.pickCount + 1 >= item.requiredVotes;
-                  const pct =
-                    item.requiredVotes > 0
-                      ? Math.min(100, Math.round((item.pickCount / item.requiredVotes) * 100))
-                      : 0;
-                  const investorName = resolveName(item.investorPubHex);
-                  const authorName = resolveName(item.authorPubHex, item.authorName);
-
-                  return (
-                    <article
-                      key={item.docIdHex}
-                      className={
-                        isSupporting ? 'proposal-row proposal-row--picked' : 'proposal-row'
-                      }
-                    >
-                      <div className="proposal-row__top">
-                        <div>
-                          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                            <span
-                              className={
-                                item.operation === 'CONTRIBUTION'
-                                  ? 'chip chip--memb'
-                                  : 'chip chip--left'
-                              }
-                            >
-                              {item.operation === 'CONTRIBUTION'
-                                ? `+${item.units} un.`
-                                : `-${item.units} un.`}
-                            </span>
-                            <span className="chip chip--stze">Em pick</span>
-                          </div>
-                          <h3 className="md-title-medium" style={{ marginTop: 6 }}>
-                            {item.title}
-                          </h3>
-                          <p className="md-label-medium">
-                            {item.parentHashHex ? 'Revisão · ' : ''}
-                            Titular: <strong>{investorName}</strong>
-                            {item.authorPubHex !== item.investorPubHex
-                              ? ` · Submetido por ${authorName}`
-                              : ''}
-                            {' · '}
-                            {formatDateMs(item.timestampMs)}
-                            {item.deadlineUnixSeconds
-                              ? ` · Prazo: ${formatDateMs(item.deadlineUnixSeconds * 1000)}`
-                              : ''}
-                          </p>
-                        </div>
-
-                        <div className="btn-row" style={{ flexWrap: 'wrap' }}>
-                          {item.authorPubHex === myPubHex && (
-                            <button
-                              type="button"
-                              className="btn btn--sm btn--outlined"
-                              disabled={busy}
-                              onClick={() => openRevisionForm(item)}
-                            >
-                              <MaterialIcon name="edit" />
-                              <span>Propor revisão</span>
-                            </button>
-                          )}
-
-                          {isSupporting ? (
-                            <button
-                              type="button"
-                              className="btn btn--sm btn--outlined"
-                              disabled={busy}
-                              onClick={() => void onWithdrawInvestmentSupport(item.docIdHex)}
-                            >
-                              <MaterialIcon name="remove_circle" />
-                              <span>Retirar pick</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className={
-                                willSealOnSupport
-                                  ? 'btn btn--sm btn--consensus'
-                                  : 'btn btn--sm btn--primary'
-                              }
-                              disabled={busy}
-                              title={
-                                willSealOnSupport
-                                  ? 'Este pick completa o quórum e oficializa o registro permanentemente'
-                                  : 'Pick este registro'
-                              }
-                              onClick={() => void onSupportInvestment(item.docIdHex)}
-                            >
-                              <MaterialIcon name="pick" />
-                              <span>{willSealOnSupport ? 'Pick e oficializar' : 'Pick'}</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {item.body && (
-                        <p className="detail-body" style={{ marginTop: 8 }}>
-                          {item.body}
-                        </p>
-                      )}
-
-                      <div style={{ marginTop: 10 }}>
-                        <div className="btn-row" style={{ justifyContent: 'space-between' }}>
-                          <span className="md-label-medium gov-tabular">
-                            Picks: {item.pickCount} de {item.requiredVotes} necessários (
-                            {item.quorumPct}%)
-                          </span>
-                        </div>
-                        <div className="progress-track">
-                          <div className="progress-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Livro Oficial Imutável & Auditoria */}
-          <section className="card">
-            <div className="card__header">
-              <div>
-                <h2 className="md-title-large">
-                  Histórico Oficial e Auditoria ({approvedInvestments.length})
-                </h2>
-                <p className="md-body-medium">
-                  Registros imutáveis aprovados por quórum comunitário, com rastreabilidade de quem
-                  submeteu, quem aprovou e qual estatuto estava vigente na data.
-                </p>
-              </div>
-              {archivedInvestments.length > 0 && (
-                <button
-                  type="button"
-                  className="btn btn--sm btn--outlined"
-                  onClick={() => setShowInactiveHistory((prev) => !prev)}
-                >
-                  <span>
-                    {showInactiveHistory
-                      ? 'Ocultar não aprovados'
-                      : `Ver não aprovados (${archivedInvestments.length})`}
-                  </span>
-                </button>
+                </form>
               )}
             </div>
-
-            {approvedInvestments.length === 0 ? (
-              <div className="empty-box">
-                <p className="md-body-medium">Nenhum registro oficializado ainda.</p>
-              </div>
-            ) : (
-              <div className="doc-list">
-                {approvedInvestments.map((item) => {
-                  const isExpanded = expandedAuditId === item.docIdHex;
-                  return (
-                    <article key={item.docIdHex} className="proposal-row">
-                      <div className="proposal-row__top">
-                        <div>
-                          <div className="btn-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                            <span
-                              className={
-                                item.operation === 'CONTRIBUTION'
-                                  ? 'chip chip--memb'
-                                  : 'chip chip--left'
-                              }
-                            >
-                              {item.operation === 'CONTRIBUTION'
-                                ? `+${item.units} un.`
-                                : `-${item.units} un.`}
-                            </span>
-                            <span className="chip chip--memb">Aprovado</span>
-                          </div>
-                          <h3 className="md-title-medium" style={{ marginTop: 6 }}>
-                            {item.title}
-                          </h3>
-                          <p className="md-label-medium">
-                            Titular: <strong>{resolveName(item.investorPubHex)}</strong> ·
-                            Oficializado em {formatDateMs(item.approvedAtMs)} · {item.pickCount}{' '}
-                            {item.pickCount === 1 ? 'pick' : 'picks'}
-                            {item.policyAtApprovalVersionIndex !== null
-                              ? ` · Estatuto v${item.policyAtApprovalVersionIndex}`
-                              : ''}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="btn btn--sm btn--outlined"
-                          onClick={() => setExpandedAuditId(isExpanded ? null : item.docIdHex)}
-                        >
-                          <MaterialIcon name={isExpanded ? 'expand_less' : 'verified_user'} />
-                          <span>{isExpanded ? 'Ocultar auditoria' : 'Ver auditoria'}</span>
-                        </button>
-                      </div>
-
-                      {item.body && (
-                        <p className="detail-body" style={{ marginTop: 8 }}>
-                          {item.body}
-                        </p>
-                      )}
-
-                      {isExpanded && (
-                        <div
-                          style={{
-                            marginTop: 8,
-                            padding: '12px 14px',
-                            borderTop: '1px solid var(--gov-border-subtle)',
-                            borderRadius: 'var(--md-sys-shape-corner-small)',
-                            background: 'var(--surface-subtle)',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 10,
-                          }}
-                        >
-                          <div className="md-label-medium">
-                            Submetido por:{' '}
-                            <strong>{resolveName(item.authorPubHex, item.authorName)}</strong> em{' '}
-                            {formatDateMs(item.timestampMs)}
-                          </div>
-                          <div className="md-label-medium">
-                            Quórum na aprovação: {item.pickCount} pick(s) (exigido{' '}
-                            {item.approvalRequiredVotes ?? item.requiredVotes} de{' '}
-                            {item.approvalActiveMembersCount ?? '?'} membros ativos)
-                          </div>
-
-                          <div className="doc-list" style={{ marginTop: 2 }}>
-                            <strong className="md-label-medium">
-                              Trilha de picks registrados:
-                            </strong>
-                            {item.approverEvents.map((ev) => (
-                              <div key={ev.pickDocIdHex} className="md-label-medium">
-                                • {ev.action === 'SUPPORT' ? 'Picked' : 'Retirado'} por{' '}
-                                {resolveName(ev.authorPubHex, ev.authorName)} ·{' '}
-                                {formatDateMs(ev.timestampMs)}
-                              </div>
-                            ))}
-                          </div>
-
-                          <details
-                            className="progressive-details surface-flat"
-                            style={{ background: 'var(--surface-paper)' }}
-                          >
-                            <summary>
-                              <span>Detalhes técnicos</span>
-                              <MaterialIcon name="expand_more" />
-                            </summary>
-                            <div className="progressive-details__body">
-                              <div className="md-label-medium mono">docId: {item.docIdHex}</div>
-                              {item.policyAtApprovalVersionIndex !== null && (
-                                <div className="md-label-medium mono">
-                                  Estatuto vigente na aprovação: v
-                                  {item.policyAtApprovalVersionIndex}
-                                  {item.policyAtApprovalDocIdHex
-                                    ? ` (${shortHex(item.policyAtApprovalDocIdHex)})`
-                                    : ''}
-                                </div>
-                              )}
-                              {item.approverEvents.map((ev) => (
-                                <div key={ev.pickDocIdHex} className="md-label-medium mono">
-                                  • {ev.action === 'SUPPORT' ? 'APOIADO' : 'RETIRADO'} · seq #
-                                  {ev.seq} · {shortHex(ev.pickDocIdHex)}
-                                </div>
-                              ))}
-                            </div>
-                          </details>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-
-            {showInactiveHistory && archivedInvestments.length > 0 && (
-              <div className="doc-list" style={{ marginTop: 16 }}>
-                <h3 className="md-title-medium">Registros Não Aprovados / Substituídos</h3>
-                {archivedInvestments.map((item) => {
-                  const chip = statusChip(item.status);
-                  return (
-                    <article key={item.docIdHex} className="proposal-row">
-                      <div className="proposal-row__top">
-                        <div>
-                          <div className="btn-row" style={{ gap: 6 }}>
-                            <span className={chip.className}>{chip.label}</span>
-                            <span className="chip">
-                              {item.operation === 'CONTRIBUTION' ? '+' : '-'}
-                              {item.units} un.
-                            </span>
-                          </div>
-                          <strong
-                            className="md-title-medium"
-                            style={{ display: 'block', marginTop: 4 }}
-                          >
-                            {item.title}
-                          </strong>
-                          <span className="md-label-medium">
-                            {resolveName(item.investorPubHex)} · {formatDateMs(item.timestampMs)}
-                          </span>
-                          {item.invalidReason && (
-                            <p className="md-body-medium" style={{ marginTop: 4 }}>
-                              Motivo: {item.invalidReason}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          </aside>
         </div>
-      </div>
+      )}
     </div>
   );
 }
