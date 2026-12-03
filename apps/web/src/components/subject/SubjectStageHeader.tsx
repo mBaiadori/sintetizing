@@ -57,7 +57,7 @@ function buildConsultiveRuleCue(
   return { text: 'Líder:', pickCountText: `${top}` };
 }
 
-/** Descrição clicável de 2 linhas com fade gradual apenas quando há conteúdo oculto. */
+/** Descrição clicável de 3 linhas com fade gradual apenas quando há conteúdo oculto. */
 export function ExpandableDescription({ text }: { readonly text: string }) {
   const [expanded, setExpanded] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
