@@ -1,3 +1,4 @@
+import '../styles/graph.css';
 import type { CommunityProjection, MemberView, ProposalSummaryView } from '@sintetizing/domain';
 import {
   PointerEvent as ReactPointerEvent,
