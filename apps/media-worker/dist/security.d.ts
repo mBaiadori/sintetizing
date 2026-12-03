@@ -1,4 +1,4 @@
-import { type MediaMimeType } from "@sintetizing/wire";
+import { type MediaMimeType } from '@sintetizing/wire';
 export declare const BLOSSOM_AUTH_KIND = 24242;
 export interface VerifiedUploadAuth {
     readonly pubkey: string;

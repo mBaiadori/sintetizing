@@ -1,0 +1,5 @@
+/* Estilos exclusivos do shell Desktop (barra lateral / NavigationRail) */
+
+.app-shell--desktop {
+  flex-direction: row;
+}

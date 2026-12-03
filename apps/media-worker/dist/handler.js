@@ -1,9 +1,9 @@
-import { COMMUNITY_ADVANCED_DEFAULTS, ConfigKind, DocType, extractAdvancedParamsPatch, MEDIA_MIME_MAX_BYTES, readConfigKindBlock, readFieldMediaBlock, readMediaOrphanDaysBlock, readUtf8Block, Tag, unpackAndVerifyDocument, WIRE_CONSTANTS, } from "@sintetizing/wire";
-import { computeSha256Hex, constantTimeEqual, getMaxAllowedUploadBytes, inspectMagicBytes, parseSha256PathParam, verifyBlossomUploadAuth, } from "./security.js";
+import { COMMUNITY_ADVANCED_DEFAULTS, ConfigKind, DocType, extractAdvancedParamsPatch, MEDIA_MIME_MAX_BYTES, readConfigKindBlock, readFieldMediaBlock, readMediaOrphanDaysBlock, readUtf8Block, Tag, unpackAndVerifyDocument, WIRE_CONSTANTS, } from '@sintetizing/wire';
+import { computeSha256Hex, constantTimeEqual, getMaxAllowedUploadBytes, inspectMagicBytes, parseSha256PathParam, verifyBlossomUploadAuth, } from './security.js';
 const DAY_MS = 86_400_000;
 const FALLBACK_DEFAULT_ORPHAN_DAYS = COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.defaultValue;
 const FALLBACK_SERVER_MAX_ORPHAN_DAYS = COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.max;
-const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 function blobKey(sha256) {
     return `blobs/${sha256}`;
 }
@@ -32,18 +32,18 @@ function parsePositiveIntEnv(raw, fallback) {
 }
 function getCorsHeaders(env) {
     return {
-        "Access-Control-Allow-Origin": env.ALLOWED_ORIGINS?.trim() || "*",
-        "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, DELETE, OPTIONS",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-        "Access-Control-Max-Age": "86400",
+        'Access-Control-Allow-Origin': env.ALLOWED_ORIGINS?.trim() || '*',
+        'Access-Control-Allow-Methods': 'GET, HEAD, PUT, POST, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '86400',
     };
 }
 function jsonResponse(env, status, body, extraHeaders) {
     return new Response(JSON.stringify(body), {
         status,
         headers: {
-            "Content-Type": "application/json; charset=utf-8",
-            "X-Content-Type-Options": "nosniff",
+            'Content-Type': 'application/json; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff',
             ...getCorsHeaders(env),
             ...extraHeaders,
         },
@@ -63,7 +63,7 @@ async function readJsonFromR2(bucket, key) {
 }
 async function writeJsonToR2(bucket, key, data) {
     await bucket.put(key, JSON.stringify(data), {
-        httpMetadata: { contentType: "application/json; charset=utf-8" },
+        httpMetadata: { contentType: 'application/json; charset=utf-8' },
     });
 }
 async function appendAudit(bucket, entry) {
@@ -74,51 +74,51 @@ async function handleReadBlob(request, env, sha256) {
     const blocked = await bucket.head(blocklistKey(sha256));
     if (blocked) {
         return jsonResponse(env, 410, {
-            error: "Mídia removida por moderação.",
+            error: 'Mídia removida por moderação.',
             sha256,
         });
     }
-    if (request.method === "HEAD") {
+    if (request.method === 'HEAD') {
         const head = await bucket.head(blobKey(sha256));
         if (!head) {
-            return jsonResponse(env, 404, { error: "Arquivo não encontrado.", sha256 });
+            return jsonResponse(env, 404, { error: 'Arquivo não encontrado.', sha256 });
         }
         return new Response(null, {
             status: 200,
             headers: {
-                "Content-Type": head.httpMetadata?.contentType || "application/octet-stream",
-                "Content-Length": String(head.size),
-                "Cache-Control": IMMUTABLE_CACHE_CONTROL,
+                'Content-Type': head.httpMetadata?.contentType || 'application/octet-stream',
+                'Content-Length': String(head.size),
+                'Cache-Control': IMMUTABLE_CACHE_CONTROL,
                 ETag: `"${sha256}"`,
-                "X-Content-Type-Options": "nosniff",
+                'X-Content-Type-Options': 'nosniff',
                 ...getCorsHeaders(env),
             },
         });
     }
     const obj = await bucket.get(blobKey(sha256));
     if (!obj) {
-        return jsonResponse(env, 404, { error: "Arquivo não encontrado.", sha256 });
+        return jsonResponse(env, 404, { error: 'Arquivo não encontrado.', sha256 });
     }
     const bytes = await obj.arrayBuffer();
-    const contentType = obj.httpMetadata?.contentType || "application/octet-stream";
-    const isInlineSafe = contentType === "image/webp" || contentType === "application/pdf";
+    const contentType = obj.httpMetadata?.contentType || 'application/octet-stream';
+    const isInlineSafe = contentType === 'image/webp' || contentType === 'application/pdf';
     return new Response(bytes, {
         status: 200,
         headers: {
-            "Content-Type": contentType,
-            "Content-Length": String(obj.size),
-            "Cache-Control": IMMUTABLE_CACHE_CONTROL,
+            'Content-Type': contentType,
+            'Content-Length': String(obj.size),
+            'Cache-Control': IMMUTABLE_CACHE_CONTROL,
             ETag: `"${sha256}"`,
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; sandbox",
-            ...(isInlineSafe ? {} : { "Content-Disposition": "attachment" }),
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+            ...(isInlineSafe ? {} : { 'Content-Disposition': 'attachment' }),
             ...getCorsHeaders(env),
         },
     });
 }
 async function handleUpload(request, env, nowMs) {
     const maxAnyBytes = getMaxAllowedUploadBytes();
-    const contentLengthHeader = request.headers.get("Content-Length");
+    const contentLengthHeader = request.headers.get('Content-Length');
     if (contentLengthHeader !== null) {
         const declared = Number(contentLengthHeader);
         if (!Number.isFinite(declared) || declared < 1 || declared > maxAnyBytes) {
@@ -134,10 +134,10 @@ async function handleUpload(request, env, nowMs) {
             error: `Arquivo com ${bytes.length} bytes fora do intervalo [1..${maxAnyBytes}].`,
         });
     }
-    const detectedMime = inspectMagicBytes(bytes, request.headers.get("Content-Type"));
+    const detectedMime = inspectMagicBytes(bytes, request.headers.get('Content-Type'));
     if (!detectedMime) {
         return jsonResponse(env, 415, {
-            error: "Formato não suportado pelos magic bytes. Permitido: WebP, PDF, MD, TXT, CSV, DOCX, XLSX, ODT e ODS.",
+            error: 'Formato não suportado pelos magic bytes. Permitido: WebP, PDF, MD, TXT, CSV, DOCX, XLSX, ODT e ODS.',
         });
     }
     const mimeLimit = MEDIA_MIME_MAX_BYTES[detectedMime];
@@ -149,18 +149,18 @@ async function handleUpload(request, env, nowMs) {
     const sha256 = computeSha256Hex(bytes);
     let auth;
     try {
-        auth = verifyBlossomUploadAuth(request.headers.get("Authorization"), sha256, nowMs);
+        auth = verifyBlossomUploadAuth(request.headers.get('Authorization'), sha256, nowMs);
     }
     catch (err) {
         return jsonResponse(env, 401, {
-            error: err instanceof Error ? err.message : "Falha na autorização.",
+            error: err instanceof Error ? err.message : 'Falha na autorização.',
         });
     }
     const bucket = env.MEDIA_BUCKET;
     const blocked = await bucket.head(blocklistKey(sha256));
     if (blocked) {
         return jsonResponse(env, 403, {
-            error: "Upload recusado: hash bloqueado por moderação.",
+            error: 'Upload recusado: hash bloqueado por moderação.',
             sha256,
         });
     }
@@ -201,7 +201,7 @@ async function handleUpload(request, env, nowMs) {
         await writeJsonToR2(bucket, pendingKey(sha256), pending);
     }
     await appendAudit(bucket, {
-        action: "UPLOAD",
+        action: 'UPLOAD',
         sha256,
         timestampMs: nowMs,
         communityId: auth.communityId,
@@ -230,26 +230,25 @@ async function handlePinPacket(request, env, nowMs) {
     }
     catch (err) {
         return jsonResponse(env, 400, {
-            error: err instanceof Error ? err.message : "Pacote TLV inválido.",
+            error: err instanceof Error ? err.message : 'Pacote TLV inválido.',
         });
     }
     const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
     if (!scopeBlock) {
-        return jsonResponse(env, 400, { error: "Pacote sem tag SCOPE." });
+        return jsonResponse(env, 400, { error: 'Pacote sem tag SCOPE.' });
     }
     const scope = readUtf8Block(scopeBlock);
-    const communityId = scope.split("/")[0] ?? scope;
+    const communityId = scope.split('/')[0] ?? scope;
     const docIdHex = computeSha256Hex(rawBytes);
     const bucket = env.MEDIA_BUCKET;
     let updatedPolicyDays = null;
-    if (doc.docType === DocType.CONFIG && !scope.includes("/")) {
+    if (doc.docType === DocType.CONFIG && !scope.includes('/')) {
         const kindBlock = doc.blocks.find((b) => b.tag === Tag.CONFIG_KIND);
         const kind = kindBlock ? readConfigKindBlock(kindBlock) : ConfigKind.COMMUNITY;
         if (kind === ConfigKind.COMMUNITY) {
             const advPatch = extractAdvancedParamsPatch(doc.blocks);
             const orphanBlock = doc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS);
-            const orphanDays = advPatch.mediaOrphanDays ??
-                (orphanBlock ? readMediaOrphanDaysBlock(orphanBlock) : null);
+            const orphanDays = advPatch.mediaOrphanDays ?? (orphanBlock ? readMediaOrphanDaysBlock(orphanBlock) : null);
             if (orphanDays !== null) {
                 const policy = {
                     communityId,
@@ -284,7 +283,7 @@ async function handlePinPacket(request, env, nowMs) {
                     sources,
                 });
                 await appendAudit(bucket, {
-                    action: "PIN",
+                    action: 'PIN',
                     sha256: field.sha256,
                     timestampMs: nowMs,
                     communityId,
@@ -305,17 +304,17 @@ async function handlePinPacket(request, env, nowMs) {
 async function handleAdminTakedown(request, env, sha256, nowMs) {
     const configuredToken = env.ADMIN_TOKEN?.trim();
     if (!configuredToken) {
-        return jsonResponse(env, 503, { error: "ADMIN_TOKEN não configurado neste nó." });
+        return jsonResponse(env, 503, { error: 'ADMIN_TOKEN não configurado neste nó.' });
     }
-    const authHeader = request.headers.get("Authorization") ?? "";
-    const supplied = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const authHeader = request.headers.get('Authorization') ?? '';
+    const supplied = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     if (!supplied || !constantTimeEqual(supplied, configuredToken)) {
-        return jsonResponse(env, 403, { error: "Credencial administrativa inválida." });
+        return jsonResponse(env, 403, { error: 'Credencial administrativa inválida.' });
     }
-    let reason = "MODERATION_TAKEDOWN";
+    let reason = 'MODERATION_TAKEDOWN';
     try {
         const parsed = (await request.json());
-        if (typeof parsed.reason === "string" && parsed.reason.trim()) {
+        if (typeof parsed.reason === 'string' && parsed.reason.trim()) {
             reason = parsed.reason.trim().slice(0, 120);
         }
     }
@@ -326,16 +325,16 @@ async function handleAdminTakedown(request, env, sha256, nowMs) {
     const blockRecord = {
         sha256,
         reason,
-        actor: "admin",
+        actor: 'admin',
         blockedAtMs: nowMs,
     };
     await writeJsonToR2(bucket, blocklistKey(sha256), blockRecord);
     await bucket.delete([blobKey(sha256), pendingKey(sha256), pinKey(sha256)]);
     await appendAudit(bucket, {
-        action: "DELETE",
+        action: 'DELETE',
         sha256,
         timestampMs: nowMs,
-        actor: "admin",
+        actor: 'admin',
         reason,
     });
     return jsonResponse(env, 200, { removed: true, sha256, reason });
@@ -355,7 +354,7 @@ export async function runOrphanGc(env, nowMs = Date.now()) {
     let cursor;
     do {
         const page = await bucket.list({
-            prefix: "pending/",
+            prefix: 'pending/',
             ...(cursor !== undefined ? { cursor } : {}),
         });
         for (const obj of page.objects) {
@@ -380,12 +379,12 @@ export async function runOrphanGc(env, nowMs = Date.now()) {
             if (nowMs >= pending.uploadedAtMs + effectiveDays * DAY_MS) {
                 await bucket.delete([blobKey(pending.sha256), obj.key]);
                 await appendAudit(bucket, {
-                    action: "DELETE",
+                    action: 'DELETE',
                     sha256: pending.sha256,
                     timestampMs: nowMs,
                     communityId: pending.communityId,
-                    actor: "GC_CRON",
-                    reason: "ORPHAN_EXPIRED",
+                    actor: 'GC_CRON',
+                    reason: 'ORPHAN_EXPIRED',
                 });
                 deletedExpired += 1;
             }
@@ -398,12 +397,12 @@ export async function runOrphanGc(env, nowMs = Date.now()) {
  * Roteador HTTP principal compatível com Cloudflare Workers e Blossom (`HEAD/GET /<sha256>`, `PUT /upload`).
  */
 export async function handleMediaRequest(request, env, nowMs = Date.now()) {
-    if (request.method === "OPTIONS") {
+    if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: getCorsHeaders(env) });
     }
     const url = new URL(request.url);
     const path = url.pathname;
-    if (request.method === "GET" && path === "/health") {
+    if (request.method === 'GET' && path === '/health') {
         return jsonResponse(env, 200, {
             ok: true,
             maxBytesByMime: MEDIA_MIME_MAX_BYTES,
@@ -411,32 +410,32 @@ export async function handleMediaRequest(request, env, nowMs = Date.now()) {
             serverMaxOrphanDays: parsePositiveIntEnv(env.SERVER_MAX_ORPHAN_DAYS, FALLBACK_SERVER_MAX_ORPHAN_DAYS),
         });
     }
-    if (request.method === "PUT" && path === "/upload") {
+    if (request.method === 'PUT' && path === '/upload') {
         return handleUpload(request, env, nowMs);
     }
-    if (request.method === "POST" && path === "/pin") {
+    if (request.method === 'POST' && path === '/pin') {
         return handlePinPacket(request, env, nowMs);
     }
-    if (request.method === "DELETE" && path.startsWith("/admin/takedown/")) {
-        const sha256 = parseSha256PathParam(path.slice("/admin/takedown/".length));
+    if (request.method === 'DELETE' && path.startsWith('/admin/takedown/')) {
+        const sha256 = parseSha256PathParam(path.slice('/admin/takedown/'.length));
         if (!sha256) {
-            return jsonResponse(env, 400, { error: "SHA-256 inválido." });
+            return jsonResponse(env, 400, { error: 'SHA-256 inválido.' });
         }
         return handleAdminTakedown(request, env, sha256, nowMs);
     }
-    if (path.startsWith("/") && path.slice(1).indexOf("/") === -1) {
+    if (path.startsWith('/') && path.slice(1).indexOf('/') === -1) {
         const sha256 = parseSha256PathParam(path.slice(1));
         if (sha256) {
-            if (request.method === "GET" || request.method === "HEAD") {
+            if (request.method === 'GET' || request.method === 'HEAD') {
                 return handleReadBlob(request, env, sha256);
             }
-            if (request.method === "DELETE") {
+            if (request.method === 'DELETE') {
                 return jsonResponse(env, 405, {
-                    error: "Exclusão direta pelo cliente não é permitida neste servidor CAS.",
+                    error: 'Exclusão direta pelo cliente não é permitida neste servidor CAS.',
                 });
             }
         }
     }
-    return jsonResponse(env, 404, { error: "Rota não encontrada." });
+    return jsonResponse(env, 404, { error: 'Rota não encontrada.' });
 }
 //# sourceMappingURL=handler.js.map

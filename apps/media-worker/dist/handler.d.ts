@@ -1,4 +1,4 @@
-import type { MediaWorkerEnv } from "./r2-types.js";
+import type { MediaWorkerEnv } from './r2-types.js';
 export interface GcRunSummary {
     readonly scannedPending: number;
     readonly reconciledPinned: number;

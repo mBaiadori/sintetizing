@@ -5,7 +5,16 @@ import {
   type ProposalTemplateSummaryView,
 } from '@sintetizing/domain';
 import { DEFAULT_PUBLIC_NOSTR_RELAYS } from '@sintetizing/network';
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FormEvent,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AppLink } from './components/AppLink.js';
 import { CommunitiesTab, CommunitiesView } from './components/CommunitiesView.js';
 import {
@@ -20,13 +29,13 @@ import { GovernanceStageView } from './components/GovernanceStageView.js';
 import { InvestmentsView } from './components/InvestmentsView.js';
 import { LocalStorageView } from './components/LocalStorageView.js';
 import { MaterialIcon } from './components/MaterialIcon.js';
-import { MobileBottomNav } from './components/MobileBottomNav.js';
-import { AppViewMode, NavigationRail } from './components/NavigationRail.js';
+import type { AppViewMode } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
 import { SubjectStageView } from './components/subject/SubjectStageView.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
 import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
+import { isCompactViewport, useViewportMode } from './hooks/useViewportMode.js';
 import { GENERAL_CATEGORY_ID } from './utils/format.js';
 import {
   getMediaServerOverride,
@@ -43,13 +52,13 @@ import {
   type SidebarPreferences,
 } from './utils/sidebar-preferences.js';
 
-function isCompactViewport(): boolean {
-  return typeof window !== 'undefined' && window.innerWidth <= 900;
-}
+const DesktopShell = lazy(() => import('./shells/desktop/DesktopShell.js'));
+const MobileShell = lazy(() => import('./shells/mobile/MobileShell.js'));
 
 export function App() {
   const explorer = useExplorer();
   const { route, navigate } = useAppRouter();
+  const viewportMode = useViewportMode();
 
   const [displayNameInput, setDisplayNameInput] = useState('');
   const [sidebarPrefs, setSidebarPrefs] = useState<SidebarPreferences>(() =>
@@ -655,530 +664,530 @@ export function App() {
   const visibleStatusMessage = !dismissedStatus ? explorer.statusMessage : null;
   const visibleErrorMessage = !dismissedError ? explorer.errorMessage : null;
 
-  return (
-    <MediaRuntimeProvider value={mediaRuntimeValue}>
-      <div className="explorer-shell">
-        <div className="app-shell">
-          <NavigationRail
-            activeView={activeView}
-            isAddingCommunity={activeView === 'communities' && communitiesTab === 'add'}
-            communities={explorer.communities}
-            selectedCommunityId={explorer.selectedCommunityId}
-            selectedCommunityTitle={communityTitle}
-            identityName={explorer.identity.displayName}
-            syncState={explorer.syncState}
-            categories={categories}
-            subjects={allSubjects}
-            chatSubjectScopes={chatSubjectScopes}
-            hiddenDocIds={explorer.hiddenDocIds}
-            selectedCategoryId={selectedCategoryId}
-            selectedSubjectScope={selectedSubjectScope}
-            pendingSupportCount={pendingSupportCount}
-            invtEnabled={invtEnabled}
-            pendingInvestmentCount={pendingInvestmentCount}
-            hasCommunity={explorer.selectedCommunity !== null}
-            collapsed={sidebarCollapsed}
-            width={sidebarWidth}
-            busy={explorer.busy}
-            onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-            onWidthChange={handleSidebarWidthChange}
-            onResync={explorer.resync}
-            onNavigate={navigateAndClose}
-            onRequestNewCategory={() => {
-              setShowNewCategoryForm(true);
-            }}
-            onSelectCommunity={(communityId) => {
-              navigate({ kind: 'feed', communityId });
-            }}
-            onRequestNewSubject={(categoryId) => {
-              setNewSubjectModalCategoryId(categoryId);
-            }}
-          />
+  const mainContent = (
+    <main className="app-content">
+      {(visibleStatusMessage || visibleErrorMessage) && (
+        <div className="app-banners">
+          {visibleStatusMessage && (
+            <div className="banner banner--info" role="status">
+              <MaterialIcon name="info" />
+              <span style={{ flex: 1 }}>{visibleStatusMessage}</span>
+              <button
+                type="button"
+                className="icon-btn icon-btn--xs"
+                onClick={() => setDismissedStatus(true)}
+                aria-label="Fechar aviso"
+                title="Fechar aviso"
+              >
+                <MaterialIcon name="close" />
+              </button>
+            </div>
+          )}
 
-          <main className="app-content">
-            {(visibleStatusMessage || visibleErrorMessage) && (
-              <div className="app-banners">
-                {visibleStatusMessage && (
-                  <div className="banner banner--info" role="status">
-                    <MaterialIcon name="info" />
-                    <span style={{ flex: 1 }}>{visibleStatusMessage}</span>
-                    <button
-                      type="button"
-                      className="icon-btn icon-btn--xs"
-                      onClick={() => setDismissedStatus(true)}
-                      aria-label="Fechar aviso"
-                      title="Fechar aviso"
-                    >
-                      <MaterialIcon name="close" />
-                    </button>
-                  </div>
-                )}
+          {visibleErrorMessage && (
+            <div className="banner banner--error" role="alert">
+              <span className="material-symbols-rounded" aria-hidden="true">
+                error
+              </span>
+              <span style={{ flex: 1 }}>{visibleErrorMessage}</span>
+              <button
+                type="button"
+                className="icon-btn icon-btn--xs"
+                onClick={() => setDismissedError(true)}
+                aria-label="Fechar aviso"
+                title="Fechar aviso"
+              >
+                <MaterialIcon name="close" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
-                {visibleErrorMessage && (
-                  <div className="banner banner--error" role="alert">
-                    <span className="material-symbols-rounded" aria-hidden="true">
-                      error
-                    </span>
-                    <span style={{ flex: 1 }}>{visibleErrorMessage}</span>
-                    <button
-                      type="button"
-                      className="icon-btn icon-btn--xs"
-                      onClick={() => setDismissedError(true)}
-                      aria-label="Fechar aviso"
-                      title="Fechar aviso"
-                    >
-                      <MaterialIcon name="close" />
-                    </button>
-                  </div>
-                )}
+      {activeView === 'communities' && communitiesTab !== 'add' && explorer.selectedCommunity && (
+        <GovernanceStageView
+          myPubHex={myPubHex}
+          selectedCommunity={explorer.selectedCommunity}
+          projection={projection}
+          generatedInviteCode={explorer.generatedInviteCode}
+          initialTab={communitiesTab}
+          sidebarCollapsed={sidebarCollapsed}
+          busy={explorer.busy}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onBackToHome={() => {
+            if (explorer.selectedCommunityId) {
+              navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
+            }
+          }}
+          onProposeConfigVersion={explorer.proposeConfigVersion}
+          onSupportConfigVersion={explorer.supportConfigVersion}
+          onGenerateInvite={() => explorer.generateInvite()}
+          onEndorseInvite={explorer.endorseInvite}
+          onLeaveCommunity={explorer.leaveCommunity}
+          onCreateSnapshot={explorer.createSnapshot}
+        />
+      )}
+
+      {activeView === 'communities' &&
+        (communitiesTab === 'add' || !explorer.selectedCommunity) && (
+          <div className="subview-frame">
+            <header className="channel-topbar">
+              <div className="channel-topbar__left">
+                <button
+                  type="button"
+                  className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
+                  onClick={() => setSidebarCollapsed((prev) => !prev)}
+                  title="Mostrar barra lateral"
+                  aria-label="Mostrar barra lateral"
+                >
+                  <MaterialIcon name="menu" />
+                </button>
+                <div className="channel-title-wrap">
+                  <MaterialIcon name="add" />
+                  <h1 className="channel-title">Adicionar Comunidade</h1>
+                </div>
               </div>
-            )}
-
-            {activeView === 'communities' &&
-              communitiesTab !== 'add' &&
-              explorer.selectedCommunity && (
-                <GovernanceStageView
+            </header>
+            <div className="subview-scroll">
+              <div className="subview-container">
+                <CommunitiesView
                   myPubHex={myPubHex}
                   selectedCommunity={explorer.selectedCommunity}
                   projection={projection}
                   generatedInviteCode={explorer.generatedInviteCode}
-                  initialTab={communitiesTab}
-                  sidebarCollapsed={sidebarCollapsed}
+                  activeTab={communitiesTab}
                   busy={explorer.busy}
-                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                  onBackToHome={() => {
-                    if (explorer.selectedCommunityId) {
-                      navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
+                  seedProgress={explorer.seedProgress}
+                  onChangeTab={(nextTab) => {
+                    if (nextTab === 'add') {
+                      navigate({ kind: 'add-community' });
+                    } else if (explorer.selectedCommunityId) {
+                      navigate({
+                        kind: 'community-settings',
+                        communityId: explorer.selectedCommunityId,
+                        tab: nextTab,
+                      });
                     }
                   }}
+                  onGoToWorkspace={() => {
+                    if (explorer.selectedCommunityId) {
+                      navigate({
+                        kind: 'feed',
+                        communityId: explorer.selectedCommunityId,
+                      });
+                    }
+                  }}
+                  onCreateCommunity={explorer.createCommunity}
+                  onJoinWithInvite={explorer.joinWithInvite}
+                  onUpdateRelays={explorer.updateRelays}
                   onProposeConfigVersion={explorer.proposeConfigVersion}
                   onSupportConfigVersion={explorer.supportConfigVersion}
                   onGenerateInvite={() => explorer.generateInvite()}
                   onEndorseInvite={explorer.endorseInvite}
                   onLeaveCommunity={explorer.leaveCommunity}
-                  onCreateSnapshot={explorer.createSnapshot}
+                  onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
                 />
-              )}
-
-            {activeView === 'communities' &&
-              (communitiesTab === 'add' || !explorer.selectedCommunity) && (
-                <div className="subview-frame">
-                  <header className="channel-topbar">
-                    <div className="channel-topbar__left">
-                      <button
-                        type="button"
-                        className={
-                          sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
-                        }
-                        onClick={() => setSidebarCollapsed((prev) => !prev)}
-                        title="Mostrar barra lateral"
-                        aria-label="Mostrar barra lateral"
-                      >
-                        <MaterialIcon name="menu" />
-                      </button>
-                      <div className="channel-title-wrap">
-                        <MaterialIcon name="add" />
-                        <h1 className="channel-title">Adicionar Comunidade</h1>
-                      </div>
-                    </div>
-                  </header>
-                  <div className="subview-scroll">
-                    <div className="subview-container">
-                      <CommunitiesView
-                        myPubHex={myPubHex}
-                        selectedCommunity={explorer.selectedCommunity}
-                        projection={projection}
-                        generatedInviteCode={explorer.generatedInviteCode}
-                        activeTab={communitiesTab}
-                        busy={explorer.busy}
-                        seedProgress={explorer.seedProgress}
-                        onChangeTab={(nextTab) => {
-                          if (nextTab === 'add') {
-                            navigate({ kind: 'add-community' });
-                          } else if (explorer.selectedCommunityId) {
-                            navigate({
-                              kind: 'community-settings',
-                              communityId: explorer.selectedCommunityId,
-                              tab: nextTab,
-                            });
-                          }
-                        }}
-                        onGoToWorkspace={() => {
-                          if (explorer.selectedCommunityId) {
-                            navigate({
-                              kind: 'feed',
-                              communityId: explorer.selectedCommunityId,
-                            });
-                          }
-                        }}
-                        onCreateCommunity={explorer.createCommunity}
-                        onJoinWithInvite={explorer.joinWithInvite}
-                        onUpdateRelays={explorer.updateRelays}
-                        onProposeConfigVersion={explorer.proposeConfigVersion}
-                        onSupportConfigVersion={explorer.supportConfigVersion}
-                        onGenerateInvite={() => explorer.generateInvite()}
-                        onEndorseInvite={explorer.endorseInvite}
-                        onLeaveCommunity={explorer.leaveCommunity}
-                        onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-            {activeView === 'profile' && (
-              <div className="subview-frame">
-                <header className="channel-topbar">
-                  <div className="channel-topbar__left">
-                    <button
-                      type="button"
-                      className={
-                        sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
-                      }
-                      onClick={() => setSidebarCollapsed((prev) => !prev)}
-                      title="Mostrar barra lateral"
-                      aria-label="Mostrar barra lateral"
-                    >
-                      <MaterialIcon name="menu" />
-                    </button>
-                    <div className="channel-title-wrap">
-                      <MaterialIcon name="person" />
-                      <h1 className="channel-title">Meu Perfil e Picks</h1>
-                    </div>
-                  </div>
-                </header>
-                <div className="subview-scroll">
-                  <div className="subview-container">
-                    <ProfileView
-                      identity={explorer.identity}
-                      selectedCommunityTitle={communityTitle}
-                      projection={projection}
-                      busy={explorer.busy}
-                      seedProgress={explorer.seedProgress}
-                      onOpenProposal={handleJumpToProposalFromProfile}
-                      onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
-                      onResetAllData={async () => {
-                        await explorer.resetAllData();
-                        navigate({ kind: 'root' }, { replace: true });
-                      }}
-                    />
-                  </div>
-                </div>
               </div>
-            )}
+            </div>
+          </div>
+        )}
 
-            {activeView === 'storage' && (
-              <div className="subview-frame">
-                <header className="channel-topbar">
-                  <div className="channel-topbar__left">
-                    <button
-                      type="button"
-                      className={
-                        sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
-                      }
-                      onClick={() => setSidebarCollapsed((prev) => !prev)}
-                      title="Mostrar barra lateral"
-                      aria-label="Mostrar barra lateral"
-                    >
-                      <MaterialIcon name="menu" />
-                    </button>
-                    <div className="channel-title-wrap">
-                      <MaterialIcon name="dataset" />
-                      <h1 className="channel-title">Dados Locais deste Nó</h1>
-                    </div>
-                  </div>
-                </header>
-                <div className="subview-scroll">
-                  <div className="subview-container">
-                    <LocalStorageView
-                      identity={explorer.identity}
-                      communities={explorer.communities}
-                      loadAllPackets={explorer.listAllStoredPackets}
-                      loadAllChatFiles={explorer.listAllChatFiles}
-                    />
-                  </div>
-                </div>
+      {activeView === 'profile' && (
+        <div className="subview-frame">
+          <header className="channel-topbar">
+            <div className="channel-topbar__left">
+              <button
+                type="button"
+                className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
+                onClick={() => setSidebarCollapsed((prev) => !prev)}
+                title="Mostrar barra lateral"
+                aria-label="Mostrar barra lateral"
+              >
+                <MaterialIcon name="menu" />
+              </button>
+              <div className="channel-title-wrap">
+                <MaterialIcon name="person" />
+                <h1 className="channel-title">Meu Perfil e Picks</h1>
               </div>
-            )}
+            </div>
+          </header>
+          <div className="subview-scroll">
+            <div className="subview-container">
+              <ProfileView
+                identity={explorer.identity}
+                selectedCommunityTitle={communityTitle}
+                projection={projection}
+                busy={explorer.busy}
+                seedProgress={explorer.seedProgress}
+                onOpenProposal={handleJumpToProposalFromProfile}
+                onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+                onResetAllData={async () => {
+                  await explorer.resetAllData();
+                  navigate({ kind: 'root' }, { replace: true });
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
-            {(activeView === 'feed' ||
-              activeView === 'graph' ||
-              activeView === 'workspace' ||
-              activeView === 'templates' ||
-              activeView === 'files' ||
-              activeView === 'investments') &&
-              (!explorer.selectedCommunity || routeCommunityMissing) && (
-                <div className="subview-frame">
-                  <header className="channel-topbar">
-                    <div className="channel-topbar__left">
-                      <button
-                        type="button"
-                        className={
-                          sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'
-                        }
-                        onClick={() => setSidebarCollapsed((prev) => !prev)}
-                        title="Mostrar barra lateral"
-                        aria-label="Mostrar barra lateral"
-                      >
-                        <MaterialIcon name="menu" />
-                      </button>
-                      <div className="channel-title-wrap">
-                        <MaterialIcon name="hub" />
-                        <h1 className="channel-title">Sintetize</h1>
-                      </div>
-                    </div>
-                  </header>
-                  <div className="subview-scroll">
-                    <div className="empty-state">
-                      <MaterialIcon name="groups" />
-                      <h2 className="md-title-medium">
-                        {routeCommunityMissing
-                          ? 'Comunidade não encontrada localmente'
-                          : 'Nenhuma comunidade ainda'}
-                      </h2>
-                      <p className="md-body-medium">
-                        {routeCommunityMissing
-                          ? 'Você ainda não entrou nesta comunidade neste dispositivo. Use um código de convite ou selecione outra comunidade.'
-                          : 'Crie sua primeira comunidade ou entre usando um código de convite para começar a debater.'}
-                      </p>
-                      <AppLink
-                        to={{ kind: 'add-community' }}
-                        onNavigate={navigateAndClose}
-                        className="btn btn--primary"
-                      >
-                        <MaterialIcon name="add" />
-                        <span>Criar ou entrar em comunidade</span>
-                      </AppLink>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-            {activeView === 'feed' && explorer.selectedCommunity && !routeCommunityMissing && (
-              <CommunityHomeView
-                myPubHex={myPubHex}
+      {activeView === 'storage' && (
+        <div className="subview-frame">
+          <header className="channel-topbar">
+            <div className="channel-topbar__left">
+              <button
+                type="button"
+                className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
+                onClick={() => setSidebarCollapsed((prev) => !prev)}
+                title="Mostrar barra lateral"
+                aria-label="Mostrar barra lateral"
+              >
+                <MaterialIcon name="menu" />
+              </button>
+              <div className="channel-title-wrap">
+                <MaterialIcon name="dataset" />
+                <h1 className="channel-title">Dados Locais deste Nó</h1>
+              </div>
+            </div>
+          </header>
+          <div className="subview-scroll">
+            <div className="subview-container">
+              <LocalStorageView
+                identity={explorer.identity}
                 communities={explorer.communities}
-                selectedCommunityId={explorer.selectedCommunityId}
-                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
-                projection={projection}
-                hiddenDocIds={explorer.hiddenDocIds}
-                sidebarCollapsed={sidebarCollapsed}
-                busy={explorer.busy}
-                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                onSelectCommunity={(communityId) => {
-                  navigate({ kind: 'feed', communityId });
-                }}
-                onNavigate={navigateAndClose}
-                onOpenSubject={handleSelectSubjectFromTree}
-                onRequestNewSubject={handleRequestNewSubject}
-                onRequestNewCategory={() => setShowNewCategoryForm(true)}
-                onOpenCommunitySettings={() => {
-                  if (explorer.selectedCommunityId) {
-                    navigateAndClose({
-                      kind: 'community-settings',
-                      communityId: explorer.selectedCommunityId,
-                    });
-                  }
-                }}
+                loadAllPackets={explorer.listAllStoredPackets}
+                loadAllChatFiles={explorer.listAllChatFiles}
               />
-            )}
+            </div>
+          </div>
+        </div>
+      )}
 
-            {activeView === 'graph' && explorer.selectedCommunity && !routeCommunityMissing && (
-              <CommunityGraphView
-                myPubHex={myPubHex}
-                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
-                projection={projection}
-                focus={graphFocus}
-                sidebarCollapsed={sidebarCollapsed}
-                busy={explorer.busy}
-                onChangeFocus={(nextFocus) => {
-                  if (explorer.selectedCommunityId) {
-                    navigate(graphFocusToRoute(explorer.selectedCommunityId, nextFocus));
-                  }
-                }}
-                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                onOpenSubjects={() => {
-                  if (explorer.selectedCommunityId) {
-                    navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
-                  }
-                }}
-                onOpenCategoryInWorkspace={handleSelectCategory}
-                onOpenSubjectInWorkspace={handleSelectSubjectFromTree}
-                onOpenProposalInWorkspace={handleOpenProposalFromFeed}
-                onPickProposal={explorer.pickProposal}
-                onShareProposal={handleShareProposal}
-              />
-            )}
+      {(activeView === 'feed' ||
+        activeView === 'graph' ||
+        activeView === 'workspace' ||
+        activeView === 'templates' ||
+        activeView === 'files' ||
+        activeView === 'investments') &&
+        (!explorer.selectedCommunity || routeCommunityMissing) && (
+          <div className="subview-frame">
+            <header className="channel-topbar">
+              <div className="channel-topbar__left">
+                <button
+                  type="button"
+                  className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
+                  onClick={() => setSidebarCollapsed((prev) => !prev)}
+                  title="Mostrar barra lateral"
+                  aria-label="Mostrar barra lateral"
+                >
+                  <MaterialIcon name="menu" />
+                </button>
+                <div className="channel-title-wrap">
+                  <MaterialIcon name="hub" />
+                  <h1 className="channel-title">Sintetize</h1>
+                </div>
+              </div>
+            </header>
+            <div className="subview-scroll">
+              <div className="empty-state">
+                <MaterialIcon name="groups" />
+                <h2 className="md-title-medium">
+                  {routeCommunityMissing
+                    ? 'Comunidade não encontrada localmente'
+                    : 'Nenhuma comunidade ainda'}
+                </h2>
+                <p className="md-body-medium">
+                  {routeCommunityMissing
+                    ? 'Você ainda não entrou nesta comunidade neste dispositivo. Use um código de convite ou selecione outra comunidade.'
+                    : 'Crie sua primeira comunidade ou entre usando um código de convite para começar a debater.'}
+                </p>
+                <AppLink
+                  to={{ kind: 'add-community' }}
+                  onNavigate={navigateAndClose}
+                  className="btn btn--primary"
+                >
+                  <MaterialIcon name="add" />
+                  <span>Criar ou entrar em comunidade</span>
+                </AppLink>
+              </div>
+            </div>
+          </div>
+        )}
 
-            {activeView === 'templates' &&
-              explorer.selectedCommunity &&
-              !routeCommunityMissing &&
-              route.kind === 'templates' && (
-                <CommunityTemplatesView
-                  myPubHex={myPubHex}
-                  communityTitle={communityTitle ?? explorer.selectedCommunity.title}
-                  projection={projection}
-                  selectedCategoryId={route.categoryId}
-                  selectedTemplateId={route.templateId}
-                  sidebarCollapsed={sidebarCollapsed}
-                  busy={explorer.busy}
-                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                  onSelectCategory={(categoryId) => {
-                    if (explorer.selectedCommunityId) {
-                      navigate({
-                        kind: 'templates',
-                        communityId: explorer.selectedCommunityId,
-                        categoryId,
-                        templateId: null,
-                      });
-                    }
-                  }}
-                  onSelectTemplate={(templateId) => {
-                    if (explorer.selectedCommunityId) {
-                      navigate({
-                        kind: 'templates',
-                        communityId: explorer.selectedCommunityId,
-                        categoryId: route.categoryId,
-                        templateId,
-                      });
-                    }
-                  }}
-                  onCreateTemplateCategory={explorer.createTemplateCategory}
-                  onCreateProposalTemplate={explorer.createProposalTemplate}
-                  onPickTemplate={explorer.pickProposalTemplate}
-                  onUseTemplateInSubject={(
-                    _template: ProposalTemplateSummaryView,
-                    subjectScope: string,
-                  ) => {
-                    if (!explorer.selectedCommunityId) {
-                      return;
-                    }
-                    const subj = allSubjects.find((s) => s.scope === subjectScope);
-                    const resolvedCatId =
-                      subj?.categoryHashHex && knownCategoryIds.has(subj.categoryHashHex)
-                        ? subj.categoryHashHex
-                        : GENERAL_CATEGORY_ID;
-                    navigateAndClose({
-                      kind: 'workspace',
-                      communityId: explorer.selectedCommunityId,
-                      categoryId: resolvedCatId,
-                      subjectScope,
-                      proposalId: null,
-                      newSubject: false,
-                    });
-                  }}
-                />
-              )}
+      {activeView === 'feed' && explorer.selectedCommunity && !routeCommunityMissing && (
+        <CommunityHomeView
+          myPubHex={myPubHex}
+          communities={explorer.communities}
+          selectedCommunityId={explorer.selectedCommunityId}
+          communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+          projection={projection}
+          hiddenDocIds={explorer.hiddenDocIds}
+          sidebarCollapsed={sidebarCollapsed}
+          busy={explorer.busy}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onSelectCommunity={(communityId) => {
+            navigate({ kind: 'feed', communityId });
+          }}
+          onNavigate={navigateAndClose}
+          onOpenSubject={handleSelectSubjectFromTree}
+          onRequestNewSubject={handleRequestNewSubject}
+          onRequestNewCategory={() => setShowNewCategoryForm(true)}
+          onOpenCommunitySettings={() => {
+            if (explorer.selectedCommunityId) {
+              navigateAndClose({
+                kind: 'community-settings',
+                communityId: explorer.selectedCommunityId,
+              });
+            }
+          }}
+        />
+      )}
 
-            {activeView === 'files' && explorer.selectedCommunity && !routeCommunityMissing && (
-              <CommunityFilesView
-                communityTitle={communityTitle ?? explorer.selectedCommunity.title}
-                projection={projection}
-                workshopsByScope={explorer.workshopsByScope}
-                sidebarCollapsed={sidebarCollapsed}
-                onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                onOpenProposal={(scope, proposalDocIdHex) =>
-                  jumpToWorkspaceScope(scope, proposalDocIdHex)
-                }
-                onOpenSubject={(scope) => jumpToWorkspaceScope(scope, null)}
-                onNotifyStatus={explorer.notifyStatus}
-              />
-            )}
+      {activeView === 'graph' && explorer.selectedCommunity && !routeCommunityMissing && (
+        <CommunityGraphView
+          myPubHex={myPubHex}
+          communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+          projection={projection}
+          focus={graphFocus}
+          sidebarCollapsed={sidebarCollapsed}
+          busy={explorer.busy}
+          onChangeFocus={(nextFocus) => {
+            if (explorer.selectedCommunityId) {
+              navigate(graphFocusToRoute(explorer.selectedCommunityId, nextFocus));
+            }
+          }}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onOpenSubjects={() => {
+            if (explorer.selectedCommunityId) {
+              navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
+            }
+          }}
+          onOpenCategoryInWorkspace={handleSelectCategory}
+          onOpenSubjectInWorkspace={handleSelectSubjectFromTree}
+          onOpenProposalInWorkspace={handleOpenProposalFromFeed}
+          onPickProposal={explorer.pickProposal}
+          onShareProposal={handleShareProposal}
+        />
+      )}
 
-            {activeView === 'investments' &&
-              explorer.selectedCommunity &&
-              !routeCommunityMissing && (
-                <InvestmentsView
-                  myPubHex={myPubHex}
-                  communityTitle={communityTitle ?? explorer.selectedCommunity.title}
-                  projection={projection}
-                  sidebarCollapsed={sidebarCollapsed}
-                  busy={explorer.busy}
-                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                  onOpenCommunitySettings={() => {
-                    if (explorer.selectedCommunityId) {
-                      navigateAndClose({
-                        kind: 'community-settings',
-                        communityId: explorer.selectedCommunityId,
-                      });
-                    }
-                  }}
-                  onSubmitInvestment={explorer.submitInvestment}
-                  onSupportInvestment={explorer.supportInvestment}
-                  onWithdrawInvestmentSupport={explorer.withdrawInvestmentSupport}
-                />
-              )}
-
-            {activeView === 'workspace' &&
-              explorer.selectedCommunity &&
-              !routeCommunityMissing &&
-              selectedSubject && (
-                <SubjectStageView
-                  communityId={explorer.selectedCommunity.communityId}
-                  myPubHex={myPubHex}
-                  members={members}
-                  categoryId={selectedCategoryId}
-                  categoryTitle={activeCategoryTitle}
-                  subject={selectedSubject}
-                  proposals={allProposals}
-                  selectedProposalId={selectedProposalId}
-                  templateCategories={projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES}
-                  templates={projection?.templates ?? []}
-                  workshop={explorer.workshopsByScope[selectedSubject.scope] ?? null}
-                  chatFileRecord={
-                    explorer.chatFiles.find((f) => f.subjectScope === selectedSubject.scope) ?? null
-                  }
-                  sidebarCollapsed={sidebarCollapsed}
-                  busy={explorer.busy}
-                  hiddenDocIds={explorer.hiddenDocIds}
-                  pickHistory={projection?.pickHistory ?? []}
-                  onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
-                  onBackToHome={() => {
-                    if (explorer.selectedCommunityId) {
-                      navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
-                    }
-                  }}
-                  onSelectProposal={(docIdHex) => {
-                    if (explorer.selectedCommunityId) {
-                      navigate({
-                        kind: 'workspace',
-                        communityId: explorer.selectedCommunityId,
-                        categoryId: selectedCategoryId,
-                        subjectScope: selectedSubjectScope,
-                        proposalId: docIdHex,
-                        newSubject: false,
-                      });
-                    }
-                  }}
-                  onCreateProposal={explorer.createProposal}
-                  onSendChatMessage={explorer.sendChatMessage}
-                  onPublishSharedDraft={explorer.publishSharedDraft}
-                  onDeleteSharedDraft={explorer.deleteSharedDraft}
-                  onPromoteSharedDraft={explorer.promoteSharedDraftToProposal}
-                  onPickProposal={explorer.pickProposal}
-                  onShareProposal={handleShareProposal}
-                  onOpenGraph={(focus) => handleOpenGraph(focus)}
-                  onHideSubject={(docIdHex) => explorer.hideDocument(docIdHex, 'SUBJECT')}
-                />
-              )}
-          </main>
-
-          <MobileBottomNav
-            activeView={activeView}
-            hasCommunity={explorer.selectedCommunity !== null}
-            hasSelectedSubject={selectedSubject !== null}
-            selectedCommunityId={explorer.selectedCommunityId}
-            pendingSupportCount={pendingSupportCount}
-            invtEnabled={invtEnabled}
-            pendingInvestmentCount={pendingInvestmentCount}
-            onNavigate={navigateAndClose}
-            onOpenSettings={() => {
-              setRelaysDraft(explorer.selectedCommunity?.relays.join('\n') ?? '');
-              setServerOverrideInput(getMediaServerOverride());
-              setShowSettingsModal(true);
+      {activeView === 'templates' &&
+        explorer.selectedCommunity &&
+        !routeCommunityMissing &&
+        route.kind === 'templates' && (
+          <CommunityTemplatesView
+            myPubHex={myPubHex}
+            communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+            projection={projection}
+            selectedCategoryId={route.categoryId}
+            selectedTemplateId={route.templateId}
+            sidebarCollapsed={sidebarCollapsed}
+            busy={explorer.busy}
+            onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+            onSelectCategory={(categoryId) => {
+              if (explorer.selectedCommunityId) {
+                navigate({
+                  kind: 'templates',
+                  communityId: explorer.selectedCommunityId,
+                  categoryId,
+                  templateId: null,
+                });
+              }
+            }}
+            onSelectTemplate={(templateId) => {
+              if (explorer.selectedCommunityId) {
+                navigate({
+                  kind: 'templates',
+                  communityId: explorer.selectedCommunityId,
+                  categoryId: route.categoryId,
+                  templateId,
+                });
+              }
+            }}
+            onCreateTemplateCategory={explorer.createTemplateCategory}
+            onCreateProposalTemplate={explorer.createProposalTemplate}
+            onPickTemplate={explorer.pickProposalTemplate}
+            onUseTemplateInSubject={(
+              _template: ProposalTemplateSummaryView,
+              subjectScope: string,
+            ) => {
+              if (!explorer.selectedCommunityId) {
+                return;
+              }
+              const subj = allSubjects.find((s) => s.scope === subjectScope);
+              const resolvedCatId =
+                subj?.categoryHashHex && knownCategoryIds.has(subj.categoryHashHex)
+                  ? subj.categoryHashHex
+                  : GENERAL_CATEGORY_ID;
+              navigateAndClose({
+                kind: 'workspace',
+                communityId: explorer.selectedCommunityId,
+                categoryId: resolvedCatId,
+                subjectScope,
+                proposalId: null,
+                newSubject: false,
+              });
             }}
           />
-        </div>
+        )}
+
+      {activeView === 'files' && explorer.selectedCommunity && !routeCommunityMissing && (
+        <CommunityFilesView
+          communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+          projection={projection}
+          workshopsByScope={explorer.workshopsByScope}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onOpenProposal={(scope, proposalDocIdHex) =>
+            jumpToWorkspaceScope(scope, proposalDocIdHex)
+          }
+          onOpenSubject={(scope) => jumpToWorkspaceScope(scope, null)}
+          onNotifyStatus={explorer.notifyStatus}
+        />
+      )}
+
+      {activeView === 'investments' && explorer.selectedCommunity && !routeCommunityMissing && (
+        <InvestmentsView
+          myPubHex={myPubHex}
+          communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+          projection={projection}
+          sidebarCollapsed={sidebarCollapsed}
+          busy={explorer.busy}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onOpenCommunitySettings={() => {
+            if (explorer.selectedCommunityId) {
+              navigateAndClose({
+                kind: 'community-settings',
+                communityId: explorer.selectedCommunityId,
+              });
+            }
+          }}
+          onSubmitInvestment={explorer.submitInvestment}
+          onSupportInvestment={explorer.supportInvestment}
+          onWithdrawInvestmentSupport={explorer.withdrawInvestmentSupport}
+        />
+      )}
+
+      {activeView === 'workspace' &&
+        explorer.selectedCommunity &&
+        !routeCommunityMissing &&
+        selectedSubject && (
+          <SubjectStageView
+            communityId={explorer.selectedCommunity.communityId}
+            myPubHex={myPubHex}
+            members={members}
+            categoryId={selectedCategoryId}
+            categoryTitle={activeCategoryTitle}
+            subject={selectedSubject}
+            proposals={allProposals}
+            selectedProposalId={selectedProposalId}
+            templateCategories={projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES}
+            templates={projection?.templates ?? []}
+            workshop={explorer.workshopsByScope[selectedSubject.scope] ?? null}
+            chatFileRecord={
+              explorer.chatFiles.find((f) => f.subjectScope === selectedSubject.scope) ?? null
+            }
+            sidebarCollapsed={sidebarCollapsed}
+            busy={explorer.busy}
+            hiddenDocIds={explorer.hiddenDocIds}
+            pickHistory={projection?.pickHistory ?? []}
+            onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+            onBackToHome={() => {
+              if (explorer.selectedCommunityId) {
+                navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
+              }
+            }}
+            onSelectProposal={(docIdHex) => {
+              if (explorer.selectedCommunityId) {
+                navigate({
+                  kind: 'workspace',
+                  communityId: explorer.selectedCommunityId,
+                  categoryId: selectedCategoryId,
+                  subjectScope: selectedSubjectScope,
+                  proposalId: docIdHex,
+                  newSubject: false,
+                });
+              }
+            }}
+            onCreateProposal={explorer.createProposal}
+            onSendChatMessage={explorer.sendChatMessage}
+            onPublishSharedDraft={explorer.publishSharedDraft}
+            onDeleteSharedDraft={explorer.deleteSharedDraft}
+            onPromoteSharedDraft={explorer.promoteSharedDraftToProposal}
+            onPickProposal={explorer.pickProposal}
+            onShareProposal={handleShareProposal}
+            onOpenGraph={(focus) => handleOpenGraph(focus)}
+            onHideSubject={(docIdHex) => explorer.hideDocument(docIdHex, 'SUBJECT')}
+          />
+        )}
+    </main>
+  );
+
+  return (
+    <MediaRuntimeProvider value={mediaRuntimeValue}>
+      <div className="explorer-shell">
+        <Suspense fallback={<div className="app-shell">{mainContent}</div>}>
+          {viewportMode === 'mobile' ? (
+            <MobileShell
+              navigation={{
+                activeView,
+                hasCommunity: explorer.selectedCommunity !== null,
+                hasSelectedSubject: selectedSubject !== null,
+                selectedCommunityId: explorer.selectedCommunityId,
+                pendingSupportCount,
+                invtEnabled,
+                pendingInvestmentCount,
+                onNavigate: navigateAndClose,
+                onOpenSettings: () => {
+                  setRelaysDraft(explorer.selectedCommunity?.relays.join('\n') ?? '');
+                  setServerOverrideInput(getMediaServerOverride());
+                  setShowSettingsModal(true);
+                },
+              }}
+            >
+              {mainContent}
+            </MobileShell>
+          ) : (
+            <DesktopShell
+              navigation={{
+                activeView,
+                isAddingCommunity: activeView === 'communities' && communitiesTab === 'add',
+                communities: explorer.communities,
+                selectedCommunityId: explorer.selectedCommunityId,
+                selectedCommunityTitle: communityTitle,
+                identityName: explorer.identity.displayName,
+                syncState: explorer.syncState,
+                categories,
+                subjects: allSubjects,
+                chatSubjectScopes,
+                hiddenDocIds: explorer.hiddenDocIds,
+                selectedCategoryId,
+                selectedSubjectScope,
+                pendingSupportCount,
+                invtEnabled,
+                pendingInvestmentCount,
+                hasCommunity: explorer.selectedCommunity !== null,
+                collapsed: sidebarCollapsed,
+                width: sidebarWidth,
+                busy: explorer.busy,
+                onToggleCollapse: () => setSidebarCollapsed((prev) => !prev),
+                onWidthChange: handleSidebarWidthChange,
+                onResync: explorer.resync,
+                onNavigate: navigateAndClose,
+                onRequestNewCategory: () => {
+                  setShowNewCategoryForm(true);
+                },
+                onSelectCommunity: (communityId) => {
+                  navigate({ kind: 'feed', communityId });
+                },
+                onRequestNewSubject: (categoryId) => {
+                  setNewSubjectModalCategoryId(categoryId);
+                },
+              }}
+            >
+              {mainContent}
+            </DesktopShell>
+          )}
+        </Suspense>
 
         {/* Modal de Configurações (Relays + Servidor de Imagens) */}
         {showSettingsModal && explorer.selectedCommunity && (

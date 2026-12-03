@@ -1,0 +1,5 @@
+/* Estilos exclusivos do shell Mobile (navegação inferior / sheets) */
+
+.app-shell--mobile {
+  flex-direction: column;
+}

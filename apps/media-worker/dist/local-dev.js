@@ -1,15 +1,15 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
-import { dirname, join, resolve } from "node:path";
-import { handleMediaRequest } from "./handler.js";
-const META_SUFFIX = ".__r2meta.json";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { dirname, join, resolve } from 'node:path';
+import { handleMediaRequest } from './handler.js';
+const META_SUFFIX = '.__r2meta.json';
 class LocalDiskR2Bucket {
     rootDir;
     constructor(rootDir) {
         this.rootDir = rootDir;
     }
     dataPath(key) {
-        const safeRel = key.replace(/^\/+/, "");
+        const safeRel = key.replace(/^\/+/, '');
         return resolve(this.rootDir, safeRel);
     }
     metaPath(key) {
@@ -17,7 +17,7 @@ class LocalDiskR2Bucket {
     }
     async readMeta(key) {
         try {
-            const raw = await readFile(this.metaPath(key), "utf8");
+            const raw = await readFile(this.metaPath(key), 'utf8');
             return JSON.parse(raw);
         }
         catch {
@@ -66,7 +66,7 @@ class LocalDiskR2Bucket {
     async put(key, value, options) {
         const filePath = this.dataPath(key);
         await mkdir(dirname(filePath), { recursive: true });
-        const bytes = typeof value === "string"
+        const bytes = typeof value === 'string'
             ? new TextEncoder().encode(value)
             : value instanceof Uint8Array
                 ? value
@@ -76,7 +76,7 @@ class LocalDiskR2Bucket {
             ...(options?.httpMetadata ? { httpMetadata: options.httpMetadata } : {}),
             ...(options?.customMetadata ? { customMetadata: options.customMetadata } : {}),
         };
-        await writeFile(this.metaPath(key), JSON.stringify(meta), "utf8");
+        await writeFile(this.metaPath(key), JSON.stringify(meta), 'utf8');
         return {
             key,
             size: bytes.length,
@@ -86,14 +86,14 @@ class LocalDiskR2Bucket {
         };
     }
     async delete(keys) {
-        const list = typeof keys === "string" ? [keys] : keys;
+        const list = typeof keys === 'string' ? [keys] : keys;
         for (const k of list) {
             await rm(this.dataPath(k), { force: true });
             await rm(this.metaPath(k), { force: true });
         }
     }
     async list(options) {
-        const prefix = options?.prefix ?? "";
+        const prefix = options?.prefix ?? '';
         const objects = [];
         const walk = async (dir, relBase) => {
             let entries;
@@ -117,30 +117,30 @@ class LocalDiskR2Bucket {
                 }
             }
         };
-        await walk(this.rootDir, "");
+        await walk(this.rootDir, '');
         return { objects, truncated: false };
     }
 }
 async function readIncomingBody(req) {
     const chunks = [];
     for await (const chunk of req) {
-        chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
     }
     return new Uint8Array(Buffer.concat(chunks));
 }
 async function toWebRequest(req, origin) {
-    const method = req.method ?? "GET";
-    const url = `${origin}${req.url ?? "/"}`;
+    const method = req.method ?? 'GET';
+    const url = `${origin}${req.url ?? '/'}`;
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) {
-        if (typeof v === "string") {
+        if (typeof v === 'string') {
             headers.set(k, v);
         }
         else if (Array.isArray(v)) {
-            headers.set(k, v.join(", "));
+            headers.set(k, v.join(', '));
         }
     }
-    if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
         return new Request(url, { method, headers });
     }
     const body = await readIncomingBody(req);
@@ -162,9 +162,9 @@ async function writeWebResponse(res, webRes) {
     const bytes = new Uint8Array(await webRes.arrayBuffer());
     res.end(bytes);
 }
-const port = Number(process.env["PORT"] ?? 8787);
-const host = process.env["HOST"] ?? "127.0.0.1";
-const dataDir = resolve(process.cwd(), process.env["LOCAL_R2_DIR"] ?? ".local-r2");
+const port = Number(process.env['PORT'] ?? 8787);
+const host = process.env['HOST'] ?? '127.0.0.1';
+const dataDir = resolve(process.cwd(), process.env['LOCAL_R2_DIR'] ?? '.local-r2');
 const bucket = new LocalDiskR2Bucket(dataDir);
 const origin = `http://${host}:${port}`;
 const server = createServer((req, res) => {
@@ -173,16 +173,16 @@ const server = createServer((req, res) => {
             const webReq = await toWebRequest(req, origin);
             const webRes = await handleMediaRequest(webReq, {
                 MEDIA_BUCKET: bucket,
-                DEFAULT_ORPHAN_DAYS: process.env["DEFAULT_ORPHAN_DAYS"] ?? "15",
-                SERVER_MAX_ORPHAN_DAYS: process.env["SERVER_MAX_ORPHAN_DAYS"] ?? "30",
-                ALLOWED_ORIGINS: process.env["ALLOWED_ORIGINS"] ?? "*",
-                ...(process.env["ADMIN_TOKEN"] ? { ADMIN_TOKEN: process.env["ADMIN_TOKEN"] } : {}),
+                DEFAULT_ORPHAN_DAYS: process.env['DEFAULT_ORPHAN_DAYS'] ?? '15',
+                SERVER_MAX_ORPHAN_DAYS: process.env['SERVER_MAX_ORPHAN_DAYS'] ?? '30',
+                ALLOWED_ORIGINS: process.env['ALLOWED_ORIGINS'] ?? '*',
+                ...(process.env['ADMIN_TOKEN'] ? { ADMIN_TOKEN: process.env['ADMIN_TOKEN'] } : {}),
             });
             await writeWebResponse(res, webRes);
         }
         catch (err) {
             res.statusCode = 500;
-            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
         }
     })();
