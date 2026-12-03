@@ -772,3 +772,60 @@ a.sidebar-user {
     overflow-y: visible;
   }
 }
+
+.sidebar-feed-btn {
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: inherit;
+  font-size: 0.865rem;
+  font-weight: 400;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease;
+}
+
+.sidebar-feed-btn .material-symbols-rounded {
+  font-size: 19px;
+  color: var(--md-sys-color-outline);
+  transition: color 110ms ease;
+}
+
+.sidebar-feed-btn:hover {
+  background: rgba(54, 91, 119, 0.045);
+  color: var(--md-sys-color-on-surface);
+}
+
+.sidebar-feed-btn:hover .material-symbols-rounded {
+  color: var(--gov-primary);
+}
+
+.sidebar-feed-btn--active {
+  background: transparent;
+  color: var(--gov-primary);
+  font-weight: 700;
+}
+
+.sidebar-feed-btn--active:hover {
+  background: rgba(54, 91, 119, 0.045);
+  color: var(--gov-primary);
+}
+
+.sidebar-feed-btn--active .material-symbols-rounded,
+.sidebar-feed-btn--active:hover .material-symbols-rounded {
+  color: var(--gov-primary);
+}
+
+.sidebar-feed-btn--active .tree-badge {
+  font-weight: 700;
+  color: var(--gov-primary);
+}

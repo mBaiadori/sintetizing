@@ -33,6 +33,7 @@ import type { AppViewMode } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
 import { SubjectStageView } from './components/subject/SubjectStageView.js';
+import { Button, Dialog } from './components/ui/index.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
 import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
 import { isCompactViewport, useViewportMode } from './hooks/useViewportMode.js';
@@ -1190,35 +1191,15 @@ export function App() {
         </Suspense>
 
         {/* Modal de Configurações (Relays + Servidor de Imagens) */}
-        {showSettingsModal && explorer.selectedCommunity && (
-          <div
-            className="modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="community-settings-modal-heading"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setShowSettingsModal(false);
-            }}
-          >
-            <div
-              className="modal-card stack"
-              style={{ maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto' }}
-            >
-              <div className="composer-card__header" style={{ marginBottom: 0 }}>
-                <h2 id="community-settings-modal-heading" className="md-title-large">
-                  Configurações
-                </h2>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setShowSettingsModal(false)}
-                  aria-label="Fechar modal"
-                >
-                  <MaterialIcon name="close" />
-                </button>
-              </div>
-
-              <div className="field" style={{ marginBottom: 0 }}>
+        <Dialog
+          open={showSettingsModal && explorer.selectedCommunity !== null}
+          onOpenChange={setShowSettingsModal}
+          title="Configurações"
+          closeLabel="Fechar modal"
+        >
+          {explorer.selectedCommunity && (
+            <div className="flex flex-col gap-3">
+              <div className="field mb-0">
                 <label htmlFor="settings-relays">Relays Nostr (1 por linha)</label>
                 <textarea
                   id="settings-relays"
@@ -1228,10 +1209,10 @@ export function App() {
                   onChange={(e) => setRelaysDraft(e.target.value)}
                   placeholder="wss://relay.damus.io"
                 />
-                <div className="btn-row" style={{ marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--sm"
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
                     disabled={explorer.busy}
                     onClick={() => {
                       const relays = relaysDraft
@@ -1243,26 +1224,20 @@ export function App() {
                   >
                     <MaterialIcon name="save" />
                     <span>Salvar relays</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--outlined btn--sm"
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="sm"
                     onClick={() => setRelaysDraft(DEFAULT_PUBLIC_NOSTR_RELAYS.join('\n'))}
                   >
                     Restaurar padrão
-                  </button>
+                  </Button>
                 </div>
               </div>
 
-              <hr
-                style={{
-                  border: 0,
-                  borderTop: '1px solid var(--gov-border-subtle)',
-                  margin: '4px 0',
-                }}
-              />
+              <hr className="my-1 border-0 border-t border-border-subtle" />
 
-              <div className="field" style={{ marginBottom: 0 }}>
+              <div className="field mb-0">
                 <label htmlFor="settings-media-server">
                   Servidor de imagens e arquivos (neste dispositivo)
                 </label>
@@ -1274,7 +1249,7 @@ export function App() {
                   onChange={(e) => setServerOverrideInput(e.target.value)}
                   placeholder="https://media.suacomunidade.org"
                 />
-                <span className="md-body-small" style={{ marginTop: 6, display: 'block' }}>
+                <span className="mt-1.5 block text-xs text-on-surface-variant">
                   {(() => {
                     const activeMediaServerUrl = resolveMediaServerUrl(
                       projection?.activeConfig?.mediaServerUrl ?? null,
@@ -1286,10 +1261,10 @@ export function App() {
                   Retenção de arquivos órfãos: {projection?.activeConfig?.mediaOrphanDays ?? 15}{' '}
                   dias.
                 </span>
-                <div className="btn-row" style={{ marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--sm"
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
                     onClick={() => {
                       setMediaServerOverride(serverOverrideInput);
                       explorer.notifyStatus(
@@ -1302,12 +1277,12 @@ export function App() {
                   >
                     <MaterialIcon name="save" />
                     <span>Salvar servidor</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </Dialog>
 
         {/* Modal limpo para criação de nova categoria */}
         {showNewCategoryForm && explorer.selectedCommunity && (

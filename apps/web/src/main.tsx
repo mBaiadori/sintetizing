@@ -1,4 +1,5 @@
 import './styles/tokens.css';
+import './styles/tailwind.css';
 import './styles/components.css';
 import './styles/slack-shell.css';
 import './styles/home-list.css';

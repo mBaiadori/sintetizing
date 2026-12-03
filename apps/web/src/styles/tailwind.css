@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+
+/* Mapeamento dos tokens semânticos de tokens.css para utilitários Tailwind (bg-primary, text-on-surface, etc.).
+   Para temas futuros (ex.: Dark Mode), basta sobrescrever as CSS variables em :root / [data-theme='dark']. */
+@theme inline {
+  --color-surface: var(--md-sys-color-surface);
+  --color-surface-container: var(--md-sys-color-surface-container);
+  --color-surface-container-high: var(--md-sys-color-surface-container-high);
+  --color-surface-paper: var(--surface-paper);
+  --color-surface-subtle: var(--surface-subtle);
+
+  --color-on-surface: var(--md-sys-color-on-surface);
+  --color-on-surface-variant: var(--md-sys-color-on-surface-variant);
+  --color-outline: var(--md-sys-color-outline);
+  --color-outline-variant: var(--md-sys-color-outline-variant);
+  --color-border-subtle: var(--gov-border-subtle);
+
+  --color-primary: var(--gov-primary);
+  --color-on-primary: var(--md-sys-color-on-primary);
+  --color-primary-container: var(--md-sys-color-primary-container);
+  --color-on-primary-container: var(--md-sys-color-on-primary-container);
+
+  --color-consensus: var(--gov-consensus);
+  --color-consensus-container: var(--gov-consensus-container);
+  --color-on-consensus-container: var(--gov-on-consensus-container);
+
+  --color-removal: var(--gov-removal);
+  --color-removal-container: var(--gov-removal-container);
+  --color-on-removal-container: var(--gov-on-removal-container);
+
+  --color-warning: var(--gov-warning);
+  --color-warning-container: var(--gov-warning-container);
+  --color-on-warning-container: var(--gov-on-warning-container);
+
+  --font-sans: var(--md-sys-typescale-font);
+
+  --radius-sm: var(--md-sys-shape-corner-small);
+  --radius-md: var(--md-sys-shape-corner-medium);
+  --radius-lg: var(--md-sys-shape-corner-large);
+
+  --shadow-1: var(--md-sys-elevation-1);
+  --shadow-2: var(--md-sys-elevation-2);
+}

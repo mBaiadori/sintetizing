@@ -280,3 +280,25 @@
   line-height: 1;
   color: currentColor;
 }
+
+@media (max-width: 900px) {
+  .mobile-bottom-nav {
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease;
+  }
+
+  .app-shell:has(.workspace-dock-bottom) .mobile-bottom-nav {
+    transform: translateY(100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .workspace-dock-bottom {
+    padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-shell:has(.workspace-dock-bottom input) .floating-pill {
+    bottom: calc(var(--gov-bottom-nav-height) + 74px + env(safe-area-inset-bottom, 0px));
+  }
+}
