@@ -97,11 +97,13 @@ export function resolveMediaServerUrl(communityMediaServerUrl: string | null | u
   if (override) {
     return override;
   }
-  if (
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ) {
-    return 'http://127.0.0.1:8787';
+  if (typeof window !== 'undefined') {
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      return 'http://127.0.0.1:8787';
+    }
+    if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
+      return `${window.location.origin}/media`;
+    }
   }
   return '';
 }

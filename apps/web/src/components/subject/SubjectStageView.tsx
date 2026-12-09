@@ -211,10 +211,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setTemplateSheetOpen(false);
     props.onSelectProposal(id);
   };
-  const closeProposalPage = () => {
-    setShowDiff(false);
-    props.onSelectProposal(null);
-  };
   const supportProposal = (id: string) => {
     void props.onPickProposal(subject.scope, id);
   };
@@ -561,16 +557,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         </>
       ) : selectedProposal ? (
         <div className="workshop-corner-docks" aria-label="Ações da proposta">
-          <button
-            type="button"
-            className="workshop-corner-btn"
-            aria-label="Voltar para propostas"
-            title="Voltar para propostas"
-            onClick={closeProposalPage}
-          >
-            <MaterialIcon name="arrow_back" />
-          </button>
-
           {selectedCompareBaseId && (
             <button
               type="button"
@@ -589,12 +575,12 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           <button
             type="button"
             className="workshop-corner-btn"
-            aria-label="Sintetizar"
-            title="Sintetizar"
+            aria-label="Criar ramificação"
+            title="Criar ramificação"
             disabled={busy}
             onClick={() => openComposer(selectedProposal)}
           >
-            <MaterialIcon name="published_with_changes" />
+            <MaterialIcon name="fork_right" />
           </button>
 
           <button

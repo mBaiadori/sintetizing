@@ -16,6 +16,11 @@ export default defineConfig({
         ws: true,
         changeOrigin: true,
       },
+      '/media': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/media/, ''),
+      },
     },
   },
   optimizeDeps: {
