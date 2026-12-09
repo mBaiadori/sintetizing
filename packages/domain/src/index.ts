@@ -6,3 +6,4 @@ export * from './proposal-diff.js';
 export * from './proposal-templates.js';
 export * from './media-index.js';
 export * from './epoch-curation.js';
+export * from './push-policy.js';

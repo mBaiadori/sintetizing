@@ -51,7 +51,9 @@ export interface NavigationRailProps {
   readonly onToggleCollapse: () => void;
   readonly onWidthChange: (width: number) => void;
   readonly onResync: () => void;
+  readonly notificationsEnabled?: boolean | undefined;
   readonly onOpenSettings?: (() => void) | undefined;
+  readonly onOpenNotifications?: (() => void) | undefined;
   readonly onNavigate: (route: AppRoute) => void;
   readonly onSelectCommunity?: (communityId: string) => void;
   readonly onRequestNewCategory: () => void;
@@ -109,7 +111,9 @@ export function NavigationRail({
   onToggleCollapse,
   onWidthChange,
   onResync,
+  notificationsEnabled = false,
   onOpenSettings,
+  onOpenNotifications,
   onNavigate,
   onSelectCommunity,
   onRequestNewCategory,
@@ -1029,6 +1033,19 @@ export function NavigationRail({
             </AppLink>
 
             <div className="flex shrink-0 items-center gap-0.5">
+              {onOpenNotifications && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onOpenNotifications}
+                  title={notificationsEnabled ? 'Notificações (Ativas)' : 'Notificações'}
+                  aria-label="Notificações"
+                >
+                  <MaterialIcon
+                    name={notificationsEnabled ? 'notifications_active' : 'notifications'}
+                  />
+                </button>
+              )}
               {onOpenSettings && (
                 <button
                   type="button"

@@ -16,8 +16,10 @@ export interface MobileBottomNavProps {
   readonly invtEnabled: boolean;
   readonly pendingInvestmentCount: number;
   readonly pendingGovernanceCount?: number;
+  readonly notificationsEnabled?: boolean | undefined;
   readonly onNavigate: (route: AppRoute) => void;
   readonly onOpenSettings?: (() => void) | undefined;
+  readonly onOpenNotifications?: (() => void) | undefined;
 }
 
 const EXPLORE_VIEWS: ReadonlySet<AppViewMode> = new Set<AppViewMode>([
@@ -37,8 +39,10 @@ export function MobileBottomNav({
   invtEnabled,
   pendingInvestmentCount,
   pendingGovernanceCount = 0,
+  notificationsEnabled = false,
   onNavigate,
   onOpenSettings,
+  onOpenNotifications,
 }: MobileBottomNavProps) {
   const [exploreOpen, setExploreOpen] = useState(false);
 
@@ -187,6 +191,25 @@ export function MobileBottomNav({
                 <MaterialIcon name="dataset" filled={activeView === 'storage'} />
                 <span className="mobile-bottom-nav__sheet-item-label">Dados Locais</span>
               </AppLink>
+
+              {onOpenNotifications && (
+                <button
+                  type="button"
+                  className="mobile-bottom-nav__sheet-item gov-touch-target"
+                  onClick={() => {
+                    setExploreOpen(false);
+                    onOpenNotifications();
+                  }}
+                >
+                  <MaterialIcon
+                    name={notificationsEnabled ? 'notifications_active' : 'notifications'}
+                  />
+                  <span className="mobile-bottom-nav__sheet-item-label">Notificações</span>
+                  <span className="mobile-bottom-nav__sheet-item-meta">
+                    {notificationsEnabled ? 'Ativas' : 'Desativadas'}
+                  </span>
+                </button>
+              )}
 
               {hasCommunity && selectedCommunityId && onOpenSettings && (
                 <button

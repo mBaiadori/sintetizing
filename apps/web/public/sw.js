@@ -43,3 +43,81 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(event.request).then((hit) => hit ?? caches.match('/index.html'))),
   );
 });
+
+const MAX_PUSH_BYTES = 2048;
+
+function normalizeSafePath(rawPath) {
+  if (typeof rawPath !== 'string') {
+    return '/';
+  }
+  const trimmed = rawPath.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    return '/';
+  }
+  return trimmed;
+}
+
+self.addEventListener('push', (event) => {
+  let title = 'Sintetize';
+  let body = 'Nova atualização importante na sua comunidade.';
+  let tag = 'sintetize-alert';
+  let safePath = '/';
+
+  if (event.data) {
+    try {
+      const rawText = event.data.text();
+      if (rawText && rawText.length <= MAX_PUSH_BYTES) {
+        const parsed = JSON.parse(rawText);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.title === 'string' && parsed.title.trim()) {
+            title = parsed.title.trim().slice(0, 80);
+          }
+          if (typeof parsed.body === 'string' && parsed.body.trim()) {
+            body = parsed.body.trim().slice(0, 160);
+          }
+          if (typeof parsed.tag === 'string' && parsed.tag.trim()) {
+            tag = parsed.tag.trim().slice(0, 128);
+          }
+          safePath = normalizeSafePath(parsed.path);
+        }
+      }
+    } catch {
+      // Fallback seguro com texto padrão caso payload não seja JSON válido
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag,
+      data: { url: safePath },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl =
+    event.notification.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/';
+  const targetUrl = new URL(normalizeSafePath(rawUrl), self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          return client.focus().then((focused) => {
+            if (focused && 'navigate' in focused) {
+              return focused.navigate(targetUrl);
+            }
+            return focused;
+          });
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    }),
+  );
+});

@@ -1,5 +1,6 @@
+import type { MemberNotificationPreferences } from '@sintetizing/domain';
 import { DocUniverse } from '@sintetizing/wire';
-import { Filter, SimplePool } from 'nostr-tools';
+import { Filter, getPublicKey, SimplePool } from 'nostr-tools';
 
 export interface SubscriptionCloser {
   readonly close: (reason?: string) => void;
@@ -12,6 +13,13 @@ import {
   SINTETIZE_DRAFT_NOSTR_KIND,
   SINTETIZE_NOSTR_KIND,
 } from './nostr-codec.js';
+import {
+  decodeNotificationPrefsEvent,
+  derivePrefsNostrSecretKey,
+  encodeNotificationPrefsEvent,
+  SINTETIZE_PREFS_D_TAG,
+  SINTETIZE_PREFS_NOSTR_KIND,
+} from './notification-prefs.js';
 
 export const DEFAULT_PUBLIC_NOSTR_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol'] as const;
 
@@ -36,7 +44,7 @@ export interface SubscribeCommunityOptions {
 }
 
 /**
- * Sugere o relay NIP-01 local quando rodando em localhost/127.0.0.1/::1.
+ * Sugere o relay NIP-01 local quando rodando em localhost/127.0.0.1/::1 ou túnel Cloudflare.
  */
 export function getDefaultLocalRelayUrl(hostname: string): string | null {
   if (hostname === 'localhost' || hostname === '127.0.0.1') {
@@ -44,6 +52,9 @@ export function getDefaultLocalRelayUrl(hostname: string): string | null {
   }
   if (hostname === '::1' || hostname === '[::1]') {
     return 'ws://[::1]:8080';
+  }
+  if (hostname.toLowerCase().endsWith('.trycloudflare.com')) {
+    return `wss://${hostname}/relay`;
   }
   return null;
 }
@@ -187,6 +198,48 @@ export class NostrTransport {
         sub.close(reason);
       },
     };
+  }
+
+  public async publishNotificationPrefs(
+    relays: readonly string[],
+    prefs: MemberNotificationPreferences,
+    ed25519PrivateKey: Uint8Array,
+  ): Promise<void> {
+    const cleanRelays = normalizeRelayList(relays);
+    if (cleanRelays.length === 0) {
+      return;
+    }
+    const event = await encodeNotificationPrefsEvent(prefs, ed25519PrivateKey);
+    await Promise.allSettled(this.pool.publish(cleanRelays, event));
+  }
+
+  public async fetchNotificationPrefs(
+    relays: readonly string[],
+    ed25519PrivateKey: Uint8Array,
+    nowMs: number = Date.now(),
+  ): Promise<MemberNotificationPreferences | null> {
+    const cleanRelays = normalizeRelayList(relays);
+    if (cleanRelays.length === 0) {
+      return null;
+    }
+    const pubkey = getPublicKey(derivePrefsNostrSecretKey(ed25519PrivateKey));
+    const events = await this.pool.querySync(cleanRelays, {
+      kinds: [SINTETIZE_PREFS_NOSTR_KIND],
+      authors: [pubkey],
+      '#d': [SINTETIZE_PREFS_D_TAG],
+      limit: 5,
+    });
+    if (events.length === 0) {
+      return null;
+    }
+    const sorted = [...events].sort((a, b) => b.created_at - a.created_at);
+    for (const candidate of sorted) {
+      const decoded = await decodeNotificationPrefsEvent(candidate, ed25519PrivateKey, nowMs);
+      if (decoded) {
+        return decoded;
+      }
+    }
+    return null;
   }
 
   public destroy(): void {

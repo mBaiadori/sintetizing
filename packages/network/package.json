@@ -21,12 +21,15 @@
   },
   "dependencies": {
     "@noble/hashes": "^1.7.1",
+    "@sintetizing/domain": "workspace:*",
     "@sintetizing/wire": "workspace:*",
     "nostr-tools": "^2.26.1",
+    "web-push": "^3.6.7",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.9",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.0",
     "typescript": "^5.7.3"
   }

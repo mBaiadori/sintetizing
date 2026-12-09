@@ -6,6 +6,17 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     allowedHosts: ['.trycloudflare.com'],
+    proxy: {
+      '/push': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+      },
+      '/relay': {
+        target: 'ws://127.0.0.1:8080',
+        ws: true,
+        changeOrigin: true,
+      },
+    },
   },
   optimizeDeps: {
     exclude: [

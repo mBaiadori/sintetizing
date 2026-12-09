@@ -17,6 +17,8 @@ import {
   SINTETIZE_DRAFT_NOSTR_KIND,
   SINTETIZE_NOSTR_KIND,
 } from './nostr-codec.js';
+import { SINTETIZE_PREFS_NOSTR_KIND } from './notification-prefs.js';
+import { RelayPushService } from './push-service.js';
 
 const SINTETIZE_GUARDED_KINDS = new Set<number>([
   SINTETIZE_NOSTR_KIND,
@@ -124,6 +126,7 @@ export class LocalNostrRelay {
   private server: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly pushService: RelayPushService;
   private boundPort = 0;
   private rejectedCount = 0;
 
@@ -137,6 +140,10 @@ export class LocalNostrRelay {
       options?.allowedCommunities && options.allowedCommunities.length > 0
         ? new Set(options.allowedCommunities)
         : null;
+    this.pushService = new RelayPushService({
+      dataDir: options?.dataDir,
+      onLog: options?.onLog,
+    });
 
     if (options?.dataDir) {
       if (!existsSync(options.dataDir)) {
@@ -223,6 +230,7 @@ export class LocalNostrRelay {
   }
 
   public async stop(): Promise<void> {
+    this.pushService.stop();
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
@@ -318,7 +326,7 @@ export class LocalNostrRelay {
       return 'invalid: created_at exceeds future clock skew';
     }
 
-    if (this.allowedCommunities) {
+    if (this.allowedCommunities && candidate.kind !== SINTETIZE_PREFS_NOSTR_KIND) {
       const commTag = findTagValue(candidate, 't');
       if (!commTag || !this.allowedCommunities.has(commTag)) {
         return 'blocked: community not allowed on this relay';
@@ -426,7 +434,10 @@ export class LocalNostrRelay {
 
   private handleHttp(req: IncomingMessage, res: ServerResponse): void {
     if (req.url === '/health') {
-      res.writeHead(200, { 'content-type': 'application/json' });
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'access-control-allow-origin': '*',
+      });
       res.end(
         JSON.stringify({
           status: 'ok',
@@ -439,8 +450,12 @@ export class LocalNostrRelay {
       );
       return;
     }
-    res.writeHead(404);
-    res.end();
+    void this.pushService.handleHttpRequest(req, res).then((handled) => {
+      if (!handled && !res.headersSent) {
+        res.writeHead(404);
+        res.end();
+      }
+    });
   }
 
   private async handleWsMessage(ws: WebSocket, rawText: string): Promise<void> {
@@ -500,6 +515,7 @@ export class LocalNostrRelay {
       const isNew = this.insertVerifiedEvent(candidate);
       if (isNew) {
         this.persistEvent(candidate);
+        void this.pushService.handleAcceptedRelayEvent(candidate);
         this.log(
           `EVENT kind=${candidate.kind} t=${getTag(candidate, 't')} u=${getTag(candidate, 'u')} h=${packetHash.slice(0, 12)}`,
         );

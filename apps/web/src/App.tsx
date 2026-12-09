@@ -4,7 +4,6 @@ import {
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
 } from '@sintetizing/domain';
-import { DEFAULT_PUBLIC_NOSTR_RELAYS } from '@sintetizing/network';
 import type { LocalIdentity } from '@sintetizing/storage';
 import {
   FormEvent,
@@ -32,12 +31,18 @@ import { LocalStorageView } from './components/LocalStorageView.js';
 import { MaterialIcon } from './components/MaterialIcon.js';
 import { MembersView } from './components/MembersView.js';
 import type { AppViewMode } from './components/NavigationRail.js';
+import { NotificationsModal } from './components/NotificationsModal.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
 import { SubjectStageView } from './components/subject/SubjectStageView.js';
 import { Badge, Button, Dialog, Field, Input, Textarea } from './components/ui/index.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
-import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
+import {
+  buildProposalShareUrl,
+  getInitialDefaultRelays,
+  useExplorer,
+} from './hooks/useExplorer.js';
+import { usePushNotifications } from './hooks/usePushNotifications.js';
 import { isCompactViewport, useViewportMode } from './hooks/useViewportMode.js';
 import { GENERAL_CATEGORY_ID } from './utils/format.js';
 import {
@@ -171,11 +176,12 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
   const [newSubjectBody, setNewSubjectBody] = useState('');
   const [newSubjectError, setNewSubjectError] = useState<string | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [openSettingsSection, setOpenSettingsSection] = useState<'relay' | 'media' | 'push' | null>(
+    null,
+  );
   const [relaysDraft, setRelaysDraft] = useState('');
   const [serverOverrideInput, setServerOverrideInput] = useState(() => getMediaServerOverride());
-  const [showCustomMediaOverride, setShowCustomMediaOverride] = useState(() =>
-    Boolean(getMediaServerOverride()),
-  );
+  const [pushServerDraft, setPushServerDraft] = useState('');
   const [dismissedStatus, setDismissedStatus] = useState(false);
   const [dismissedError, setDismissedError] = useState(false);
 
@@ -473,13 +479,24 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
     };
   }, [explorer.notifyStatus, explorer.uploadCommunityMedia, explorer.workshopsByScope, projection]);
 
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+  const push = usePushNotifications({
+    identity: explorer.identity,
+    communityId: explorer.selectedCommunityId,
+    communityTitle:
+      explorer.projection?.activeConfig?.title ?? explorer.selectedCommunity?.title ?? null,
+    relays: explorer.selectedCommunity?.relays ?? [],
+    onNotifyStatus: explorer.notifyStatus,
+  });
+
   const openSettingsModal = useCallback(() => {
     const currentOverride = getMediaServerOverride();
     setRelaysDraft(explorer.selectedCommunity?.relays.join('\n') ?? '');
     setServerOverrideInput(currentOverride);
-    setShowCustomMediaOverride(Boolean(currentOverride));
+    setPushServerDraft(push.pushServerOverride);
+    setOpenSettingsSection(null);
     setShowSettingsModal(true);
-  }, [explorer.selectedCommunity?.relays]);
+  }, [explorer.selectedCommunity?.relays, push.pushServerOverride]);
 
   const playgroundSetupDialog = playgroundMode ? (
     <PlaygroundSetupDialog
@@ -1336,8 +1353,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                 invtEnabled,
                 pendingInvestmentCount,
                 pendingGovernanceCount,
+                notificationsEnabled: push.isSubscribed,
                 onNavigate: navigateAndClose,
                 onOpenSettings: openSettingsModal,
+                onOpenNotifications: () => setShowNotificationsModal(true),
               }}
             >
               {mainContent}
@@ -1368,7 +1387,9 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                 onToggleCollapse: () => setSidebarCollapsed((prev) => !prev),
                 onWidthChange: handleSidebarWidthChange,
                 onResync: explorer.resync,
+                notificationsEnabled: push.isSubscribed,
                 onOpenSettings: openSettingsModal,
+                onOpenNotifications: () => setShowNotificationsModal(true),
                 onNavigate: navigateAndClose,
                 onRequestNewCategory: () => {
                   setShowNewCategoryForm(true);
@@ -1386,167 +1407,298 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
           )}
         </Suspense>
 
-        {/* Modal de Configurações (Relays + Servidor de Imagens + Atalhos) */}
+        {/* Modal de Configurações (Relay + Imagem + Notificações) */}
         <Dialog
           open={showSettingsModal && explorer.selectedCommunity !== null}
           onOpenChange={setShowSettingsModal}
           title="Configurações"
-          description={communityTitle ? `Comunidade ativa: ${communityTitle}` : undefined}
           closeLabel="Fechar modal"
         >
-          {explorer.selectedCommunity && (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={
-                      explorer.syncState === 'live'
-                        ? 'consensus'
-                        : explorer.syncState === 'syncing'
-                          ? 'primary'
-                          : 'neutral'
-                    }
-                  >
-                    {explorer.syncState === 'live'
-                      ? 'Conectado'
-                      : explorer.syncState === 'syncing'
-                        ? 'Sincronizando...'
-                        : 'Offline'}
-                  </Badge>
-                  <span className="text-xs text-on-surface-variant gov-tabular">
-                    {explorer.selectedCommunity.relays.length}{' '}
-                    {explorer.selectedCommunity.relays.length === 1 ? 'relay' : 'relays'}
-                  </span>
-                </div>
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  disabled={explorer.busy}
-                  onClick={() => void explorer.resync()}
-                >
-                  <MaterialIcon name="refresh" className="text-[17px]" />
-                  <span>Sincronizar agora</span>
-                </Button>
-              </div>
+          {explorer.selectedCommunity &&
+            (() => {
+              const activeMediaServerUrl = resolveMediaServerUrl(
+                projection?.activeConfig?.mediaServerUrl ?? null,
+              );
+              const relayCount = explorer.selectedCommunity.relays.length;
+              const primaryRelay = explorer.selectedCommunity.relays[0] ?? 'Nenhum relay';
+              const toggleSection = (section: 'relay' | 'media' | 'push') => {
+                setOpenSettingsSection((prev) => (prev === section ? null : section));
+              };
 
-              <Field label="Relays Nostr (1 por linha)" htmlFor="settings-relays">
-                <Textarea
-                  id="settings-relays"
-                  monospace
-                  rows={3}
-                  value={relaysDraft}
-                  onChange={(e) => setRelaysDraft(e.target.value)}
-                  placeholder="wss://relay.damus.io"
-                />
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={explorer.busy}
-                    onClick={() => {
-                      const relays = relaysDraft
-                        .split(/[\n,]+/)
-                        .map((s) => s.trim())
-                        .filter(Boolean);
-                      void (async () => {
-                        await explorer.updateRelays(relays);
-                        explorer.notifyStatus('Lista de relays atualizada.');
-                        setShowSettingsModal(false);
-                      })();
-                    }}
-                  >
-                    <MaterialIcon name="save" />
-                    <span>Salvar relays</span>
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    onClick={() => setRelaysDraft(DEFAULT_PUBLIC_NOSTR_RELAYS.join('\n'))}
-                  >
-                    Restaurar padrão
-                  </Button>
-                </div>
-              </Field>
-
-              <hr className="my-0 border-0 border-t border-border-subtle" />
-
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-on-surface">
-                      Servidor de imagens e arquivos
-                    </span>
-                    <span className="block text-xs text-on-surface-variant">
-                      {(() => {
-                        const activeMediaServerUrl = resolveMediaServerUrl(
-                          projection?.activeConfig?.mediaServerUrl ?? null,
-                        );
-                        return activeMediaServerUrl
-                          ? `Ativo: ${activeMediaServerUrl}`
-                          : 'Nenhum servidor configurado.';
-                      })()}
-                    </span>
-                  </div>
-                  {!showCustomMediaOverride && (
+              return (
+                <div className="flex flex-col gap-3">
+                  {/* Nome da comunidade em destaque + status de conexão */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-border-subtle bg-surface-container/50 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-bold text-on-surface">
+                        {communityTitle ?? explorer.selectedCommunity.title}
+                      </span>
+                      <div className="mt-1 flex items-center gap-2">
+                        <Badge
+                          variant={
+                            explorer.syncState === 'live'
+                              ? 'consensus'
+                              : explorer.syncState === 'syncing'
+                                ? 'primary'
+                                : 'neutral'
+                          }
+                        >
+                          {explorer.syncState === 'live'
+                            ? 'Conectado'
+                            : explorer.syncState === 'syncing'
+                              ? 'Sincronizando...'
+                              : 'Offline'}
+                        </Badge>
+                        <span className="text-xs text-on-surface-variant gov-tabular">
+                          {relayCount} {relayCount === 1 ? 'relay' : 'relays'}
+                        </span>
+                      </div>
+                    </div>
                     <Button
                       variant="outlined"
                       size="sm"
-                      onClick={() => setShowCustomMediaOverride(true)}
+                      disabled={explorer.busy}
+                      onClick={() => void explorer.resync()}
                     >
-                      Personalizar
+                      <MaterialIcon name="refresh" className="text-[17px]" />
+                      <span>Sincronizar</span>
                     </Button>
-                  )}
-                </div>
+                  </div>
 
-                {showCustomMediaOverride && (
-                  <Field
-                    label="Servidor personalizado neste dispositivo"
-                    htmlFor="settings-media-server"
-                    hint={`Retenção de arquivos órfãos da comunidade: ${projection?.activeConfig?.mediaOrphanDays ?? 15} dias.`}
-                  >
-                    <Input
-                      id="settings-media-server"
-                      type="url"
-                      value={serverOverrideInput}
-                      onChange={(e) => setServerOverrideInput(e.target.value)}
-                      placeholder="https://media.suacomunidade.org"
-                    />
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => {
-                          setMediaServerOverride(serverOverrideInput);
-                          explorer.notifyStatus(
-                            serverOverrideInput.trim()
-                              ? `Servidor de arquivos salvo: ${serverOverrideInput.trim()}`
-                              : 'Configuração local do servidor removida.',
-                          );
-                          setShowSettingsModal(false);
-                        }}
-                      >
-                        <MaterialIcon name="save" />
-                        <span>Salvar servidor</span>
-                      </Button>
-                      <Button
-                        variant="outlined"
-                        size="sm"
-                        onClick={() => {
-                          setServerOverrideInput('');
-                          setMediaServerOverride('');
-                          setShowCustomMediaOverride(false);
-                          explorer.notifyStatus('Usando servidor padrão da comunidade.');
-                        }}
-                      >
-                        Usar padrão
-                      </Button>
-                    </div>
-                  </Field>
-                )}
-              </div>
-            </div>
-          )}
+                  {/* 1. Relay Nostr */}
+                  <div className="overflow-hidden rounded-[var(--radius-md)] border border-border-subtle">
+                    <button
+                      type="button"
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 bg-surface-paper px-3 py-2.5 text-left transition-colors hover:bg-surface-container/50"
+                      aria-expanded={openSettingsSection === 'relay'}
+                      onClick={() => toggleSection('relay')}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <MaterialIcon name="hub" className="text-[20px] text-primary" />
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-on-surface">
+                            Relay Nostr
+                          </span>
+                          <span className="block truncate text-xs text-on-surface-variant">
+                            {primaryRelay}
+                          </span>
+                        </div>
+                      </div>
+                      <MaterialIcon
+                        name={openSettingsSection === 'relay' ? 'expand_less' : 'expand_more'}
+                        className="text-[20px] text-on-surface-variant"
+                      />
+                    </button>
+
+                    {openSettingsSection === 'relay' && (
+                      <div className="border-t border-border-subtle bg-surface-container/25 p-3">
+                        <Field label="Relays Nostr (1 por linha)" htmlFor="settings-relays">
+                          <Textarea
+                            id="settings-relays"
+                            monospace
+                            rows={3}
+                            value={relaysDraft}
+                            onChange={(e) => setRelaysDraft(e.target.value)}
+                            placeholder="ws://localhost:8080"
+                          />
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={explorer.busy}
+                              onClick={() => {
+                                const relays = relaysDraft
+                                  .split(/[\n,]+/)
+                                  .map((s) => s.trim())
+                                  .filter(Boolean);
+                                void (async () => {
+                                  await explorer.updateRelays(relays);
+                                  explorer.notifyStatus('Lista de relays atualizada.');
+                                  setOpenSettingsSection(null);
+                                })();
+                              }}
+                            >
+                              <MaterialIcon name="save" />
+                              <span>Salvar relays</span>
+                            </Button>
+                            <Button
+                              variant="outlined"
+                              size="sm"
+                              onClick={() => setRelaysDraft(getInitialDefaultRelays().join('\n'))}
+                            >
+                              Restaurar padrão
+                            </Button>
+                          </div>
+                        </Field>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Servidor de imagens e arquivos */}
+                  <div className="overflow-hidden rounded-[var(--radius-md)] border border-border-subtle">
+                    <button
+                      type="button"
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 bg-surface-paper px-3 py-2.5 text-left transition-colors hover:bg-surface-container/50"
+                      aria-expanded={openSettingsSection === 'media'}
+                      onClick={() => toggleSection('media')}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <MaterialIcon name="image" className="text-[20px] text-primary" />
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-on-surface">
+                            Servidor de imagens e arquivos
+                          </span>
+                          <span className="block truncate text-xs text-on-surface-variant">
+                            {activeMediaServerUrl ?? 'Nenhum servidor configurado'}
+                          </span>
+                        </div>
+                      </div>
+                      <MaterialIcon
+                        name={openSettingsSection === 'media' ? 'expand_less' : 'expand_more'}
+                        className="text-[20px] text-on-surface-variant"
+                      />
+                    </button>
+
+                    {openSettingsSection === 'media' && (
+                      <div className="border-t border-border-subtle bg-surface-container/25 p-3">
+                        <Field
+                          label="Servidor personalizado neste dispositivo"
+                          htmlFor="settings-media-server"
+                          hint={`Retenção de arquivos órfãos da comunidade: ${projection?.activeConfig?.mediaOrphanDays ?? 15} dias.`}
+                        >
+                          <Input
+                            id="settings-media-server"
+                            type="url"
+                            value={serverOverrideInput}
+                            onChange={(e) => setServerOverrideInput(e.target.value)}
+                            placeholder="https://media.suacomunidade.org"
+                          />
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setMediaServerOverride(serverOverrideInput);
+                                explorer.notifyStatus(
+                                  serverOverrideInput.trim()
+                                    ? `Servidor de arquivos salvo: ${serverOverrideInput.trim()}`
+                                    : 'Configuração local do servidor removida.',
+                                );
+                                setOpenSettingsSection(null);
+                              }}
+                            >
+                              <MaterialIcon name="save" />
+                              <span>Salvar servidor</span>
+                            </Button>
+                            <Button
+                              variant="outlined"
+                              size="sm"
+                              onClick={() => {
+                                setServerOverrideInput('');
+                                setMediaServerOverride('');
+                                explorer.notifyStatus('Usando servidor padrão da comunidade.');
+                                setOpenSettingsSection(null);
+                              }}
+                            >
+                              Usar padrão
+                            </Button>
+                          </div>
+                        </Field>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Servidor de notificações (Push) */}
+                  <div className="overflow-hidden rounded-[var(--radius-md)] border border-border-subtle">
+                    <button
+                      type="button"
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 bg-surface-paper px-3 py-2.5 text-left transition-colors hover:bg-surface-container/50"
+                      aria-expanded={openSettingsSection === 'push'}
+                      onClick={() => toggleSection('push')}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <MaterialIcon
+                          name={push.isSubscribed ? 'notifications_active' : 'notifications'}
+                          className="text-[20px] text-primary"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-on-surface">
+                            Notificações (Push)
+                          </span>
+                          <span className="block truncate text-xs text-on-surface-variant">
+                            {push.pushServerUrl ?? 'Derivado do relay ativo'}
+                          </span>
+                        </div>
+                      </div>
+                      <MaterialIcon
+                        name={openSettingsSection === 'push' ? 'expand_less' : 'expand_more'}
+                        className="text-[20px] text-on-surface-variant"
+                      />
+                    </button>
+
+                    {openSettingsSection === 'push' && (
+                      <div className="border-t border-border-subtle bg-surface-container/25 p-3">
+                        <Field
+                          label="URL do servidor de alertas neste dispositivo"
+                          htmlFor="settings-push-server"
+                          hint="Em branco usa automaticamente o servidor padrão do relay."
+                        >
+                          <Input
+                            id="settings-push-server"
+                            type="url"
+                            value={pushServerDraft}
+                            onChange={(e) => setPushServerDraft(e.target.value)}
+                            placeholder="http://localhost:8080"
+                          />
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                push.savePushServerOverride(pushServerDraft);
+                                explorer.notifyStatus(
+                                  pushServerDraft.trim()
+                                    ? `Servidor de notificações salvo: ${pushServerDraft.trim()}`
+                                    : 'Usando servidor de notificações padrão do relay.',
+                                );
+                                setOpenSettingsSection(null);
+                              }}
+                            >
+                              <MaterialIcon name="save" />
+                              <span>Salvar servidor</span>
+                            </Button>
+                            <Button
+                              variant="outlined"
+                              size="sm"
+                              onClick={() => {
+                                setPushServerDraft('');
+                                push.savePushServerOverride('');
+                                explorer.notifyStatus(
+                                  'Usando servidor de notificações padrão do relay.',
+                                );
+                                setOpenSettingsSection(null);
+                              }}
+                            >
+                              Usar padrão
+                            </Button>
+                          </div>
+                        </Field>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
         </Dialog>
+
+        {/* Modal de Notificações */}
+        <NotificationsModal
+          open={showNotificationsModal}
+          onOpenChange={setShowNotificationsModal}
+          communityId={explorer.selectedCommunityId}
+          communityTitle={communityTitle}
+          push={push}
+        />
 
         {/* Modal limpo para criação de nova categoria */}
         <Dialog

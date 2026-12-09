@@ -5,13 +5,17 @@ node_modules
 /graphify-out
 /archive
 
-# Test outputs and simulations
-packages/wire/test-output/
-packages/wire/dist/
-apps/web/dist/
-packages/wire/coverage/
+# Build, dist, and test/coverage outputs
+dist/
+build/
+coverage/
+test-output/
+*.tsbuildinfo
 *.stze
 simulacao-rede-resultado.json
 teste-carga-resultado.json
 rede-local/
 .local-r2/
+/demos/
+packages/network/nostr-relay-data/vapid.json
+packages/network/nostr-relay-data/push-subscriptions.json
