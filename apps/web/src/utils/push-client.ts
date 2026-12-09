@@ -74,7 +74,9 @@ export function resolvePushServerUrl(
       host === '127.0.0.1' ||
       host === '::1' ||
       host === '[::1]' ||
-      host.endsWith('.trycloudflare.com')
+      host.endsWith('.trycloudflare.com') ||
+      host === 'sintetize.app' ||
+      host.endsWith('.sintetize.app')
     ) {
       return window.location.origin;
     }

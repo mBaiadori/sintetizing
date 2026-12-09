@@ -11,7 +11,7 @@
     "dev:relay": "pnpm --filter @sintetizing/network start",
     "dev:media": "pnpm --filter @sintetizing/media-worker build && pnpm --filter @sintetizing/media-worker dev",
     "dev:web": "pnpm --filter @sintetizing/web dev",
-    "dev:tunnel": "cloudflared tunnel --url http://localhost:5173",
+    "dev:tunnel": "cloudflared tunnel run sintetize",
     "dev:all": "sh -c 'trap \"kill 0\" INT TERM EXIT; pnpm dev:relay & pnpm dev:media & pnpm dev:web & pnpm dev:tunnel & wait'",
     "dev:all:cafeinate": "caffeinate -dims pnpm dev:all",
     "lint": "eslint .",

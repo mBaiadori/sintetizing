@@ -163,6 +163,25 @@ function detectDocumentSpec(
   return null;
 }
 
+const stagedMediaBySha = new Map<string, PreparedMediaFile>();
+
+/**
+ * Prepara a mídia localmente e guarda em memória até o envio efetivo do documento.
+ */
+export async function stageMediaFileForUpload(file: File): Promise<PreparedMediaFile> {
+  const prepared = await prepareMediaFileForUpload(file);
+  stagedMediaBySha.set(prepared.sha256, prepared);
+  return prepared;
+}
+
+export function getStagedMediaFile(sha256Hex: string): PreparedMediaFile | undefined {
+  return stagedMediaBySha.get(sha256Hex.trim().toLowerCase());
+}
+
+export function clearStagedMediaFile(sha256Hex: string): void {
+  stagedMediaBySha.delete(sha256Hex.trim().toLowerCase());
+}
+
 /**
  * Comprime imagens no navegador (máx. 1280px, WebP 0.70 sem EXIF/GPS, teto 500 KB)
  * ou valida documentos intactos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS) e calcula o SHA-256 final.

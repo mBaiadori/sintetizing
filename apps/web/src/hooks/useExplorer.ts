@@ -85,7 +85,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GENERAL_CATEGORY_ID } from '../utils/format.js';
 import {
+  clearStagedMediaFile,
+  getStagedMediaFile,
   notifyMediaServerPin,
+  type PreparedMediaFile,
   prepareMediaFileForUpload,
   resolveMediaServerUrl,
   uploadPreparedMedia,
@@ -1196,11 +1199,49 @@ export function useExplorer(options?: UseExplorerOptions) {
     [identity, publishAndStore, runActionWithResult, selectedCommunity],
   );
 
+  const ensureStagedMediaUploaded = useCallback(
+    async (fields: readonly ProposalFieldView[] | undefined): Promise<void> => {
+      const pendingBySha = new Map<string, PreparedMediaFile>();
+      for (const field of fields ?? []) {
+        if (field.kind !== 'MEDIA' || !field.sha256) {
+          continue;
+        }
+        const staged = getStagedMediaFile(field.sha256);
+        if (staged) {
+          pendingBySha.set(staged.sha256, staged);
+        }
+      }
+      if (pendingBySha.size === 0) {
+        return;
+      }
+      if (!identity || !selectedCommunity) {
+        throw new Error('Selecione uma comunidade e crie sua identidade antes de enviar mídia.');
+      }
+      const mediaUrl = resolveMediaServerUrl(projection?.activeConfig?.mediaServerUrl);
+      if (!mediaUrl) {
+        throw new Error(
+          'Servidor de mídia não configurado. Informe a URL na aba Arquivos ou nas regras da comunidade (.cmnt).',
+        );
+      }
+      for (const prepared of pendingBySha.values()) {
+        await uploadPreparedMedia({
+          serverUrl: mediaUrl,
+          prepared,
+          ed25519PrivateKey: identity.privateKey,
+          communityId: selectedCommunity.communityId,
+        });
+        clearStagedMediaFile(prepared.sha256);
+      }
+    },
+    [identity, projection?.activeConfig?.mediaServerUrl, selectedCommunity],
+  );
+
   const packAndPublishProposal = useCallback(
     async (input: CreateProposalInput): Promise<string> => {
       if (!identity || !selectedCommunity) {
         throw new Error('Selecione uma comunidade.');
       }
+      await ensureStagedMediaUploaded(input.fields);
       const structuredBlocks = buildStructuredFieldBlocks(input.fields);
       const fallbackSummary = buildSummaryBody(input.body, input.fields);
 
@@ -1233,7 +1274,7 @@ export function useExplorer(options?: UseExplorerOptions) {
       );
       return res.docIdHex;
     },
-    [identity, publishAndStore, selectedCommunity],
+    [ensureStagedMediaUploaded, identity, publishAndStore, selectedCommunity],
   );
 
   const createProposal = useCallback(
@@ -1292,6 +1333,7 @@ export function useExplorer(options?: UseExplorerOptions) {
           throw new Error('Selecione uma comunidade.');
         }
         const tplScope = getTemplatePickScope(selectedCommunity.communityId, input.categoryId);
+        await ensureStagedMediaUploaded(input.fields);
         const structuredBlocks = buildStructuredFieldBlocks(input.fields);
         const fallbackSummary = buildSummaryBody(input.body, input.fields);
 
@@ -1325,7 +1367,7 @@ export function useExplorer(options?: UseExplorerOptions) {
           message: 'Modelo de proposta publicado na comunidade.',
         };
       }),
-    [identity, publishAndStore, runActionWithResult, selectedCommunity],
+    [ensureStagedMediaUploaded, identity, publishAndStore, runActionWithResult, selectedCommunity],
   );
 
   const packAndSendChatMessage = useCallback(
@@ -1382,6 +1424,7 @@ export function useExplorer(options?: UseExplorerOptions) {
           throw new Error('Selecione uma comunidade.');
         }
         const seq = await getNextChatSeq(input.subjectScope, identity.publicKeyHex);
+        await ensureStagedMediaUploaded(input.fields);
         const structuredBlocks = buildStructuredFieldBlocks(input.fields);
         const summaryBody = buildSummaryBody(input.body, input.fields);
         const blocks: TLVBlock[] = [
@@ -1417,7 +1460,14 @@ export function useExplorer(options?: UseExplorerOptions) {
           message: 'Rascunho atualizado na Oficina (.chat).',
         };
       }),
-    [getNextChatSeq, identity, publishAndIngestChat, runActionWithResult, selectedCommunity],
+    [
+      ensureStagedMediaUploaded,
+      getNextChatSeq,
+      identity,
+      publishAndIngestChat,
+      runActionWithResult,
+      selectedCommunity,
+    ],
   );
 
   const packAndDeleteSharedDraft = useCallback(

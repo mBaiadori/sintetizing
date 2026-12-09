@@ -53,7 +53,12 @@ export function getDefaultLocalRelayUrl(hostname: string): string | null {
   if (hostname === '::1' || hostname === '[::1]') {
     return 'ws://[::1]:8080';
   }
-  if (hostname.toLowerCase().endsWith('.trycloudflare.com')) {
+  const lower = hostname.toLowerCase();
+  if (
+    lower.endsWith('.trycloudflare.com') ||
+    lower === 'sintetize.app' ||
+    lower.endsWith('.sintetize.app')
+  ) {
     return `wss://${hostname}/relay`;
   }
   return null;

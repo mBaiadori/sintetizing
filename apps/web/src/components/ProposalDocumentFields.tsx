@@ -11,6 +11,8 @@ import {
   ACCEPTED_MEDIA_FILE_INPUT,
   fetchVerifiedMediaBytes,
   getExtensionForMime,
+  getStagedMediaFile,
+  stageMediaFileForUpload,
 } from '../utils/media-client.js';
 import { useMediaRuntime } from '../utils/media-context.js';
 import { MaterialIcon } from './MaterialIcon.js';
@@ -323,7 +325,7 @@ export function ProposalMediaFieldEditor({
   readonly onChange: (next: Extract<ProposalFieldView, { readonly kind: 'MEDIA' }>) => void;
   readonly variant?: 'default' | 'seamless' | undefined;
 }) {
-  const { communityMediaFiles, mediaServerUrl, onUploadMedia } = useMediaRuntime();
+  const { communityMediaFiles, mediaServerUrl } = useMediaRuntime();
   const [uploading, setUploading] = useState(false);
   const [uploadInfo, setUploadInfo] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -334,7 +336,21 @@ export function ProposalMediaFieldEditor({
     let active = true;
     let objectUrl: string | null = null;
     setPreviewUrl(null);
-    if (field.mimeType !== 'image/webp' || !field.sha256 || !mediaServerUrl) {
+    if (field.mimeType !== 'image/webp' || !field.sha256) {
+      return;
+    }
+    const staged = getStagedMediaFile(field.sha256);
+    if (staged) {
+      const blob = new Blob([new Uint8Array(staged.bytes).buffer], { type: field.mimeType });
+      objectUrl = URL.createObjectURL(blob);
+      setPreviewUrl(objectUrl);
+      return () => {
+        if (objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+        }
+      };
+    }
+    if (!mediaServerUrl) {
       return;
     }
     void fetchVerifiedMediaBytes(mediaServerUrl, field.sha256)
@@ -358,33 +374,31 @@ export function ProposalMediaFieldEditor({
   }, [field.mimeType, field.sha256, mediaServerUrl]);
 
   const handleFileChange = async (file: File | null) => {
-    if (!file || !onUploadMedia) {
+    if (!file) {
       return;
     }
     setUploading(true);
     setUploadError(null);
     setUploadInfo(null);
     try {
-      const result = await onUploadMedia(file);
-      const origKb = Math.max(1, Math.round(result.originalSizeBytes / 1024));
-      const finalKb = Math.max(1, Math.round(result.sizeBytes / 1024));
+      const prepared = await stageMediaFileForUpload(file);
+      const origKb = Math.max(1, Math.round(prepared.originalSizeBytes / 1024));
+      const finalKb = Math.max(1, Math.round(prepared.sizeBytes / 1024));
       onChange({
         ...field,
         label:
           field.label.trim() === 'Arquivo anexo' || !field.label.trim()
-            ? result.label
+            ? prepared.label
             : field.label,
-        sha256: result.sha256,
-        mimeType: result.mimeType,
-        sizeBytes: result.sizeBytes,
+        sha256: prepared.sha256,
+        mimeType: prepared.mimeType,
+        sizeBytes: prepared.sizeBytes,
       });
       setUploadInfo(
-        result.deduplicated
-          ? `Deduplicado (${finalKb} KB) · #${result.sha256.slice(0, 10)}`
-          : `${origKb} KB → ${finalKb} KB (${result.mimeType}) · #${result.sha256.slice(0, 10)}`,
+        `Pronto para envio: ${origKb} KB → ${finalKb} KB (${prepared.mimeType}) · #${prepared.sha256.slice(0, 10)}`,
       );
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : 'Erro ao enviar mídia.');
+      setUploadError(err instanceof Error ? err.message : 'Erro ao preparar mídia.');
     } finally {
       setUploading(false);
     }
@@ -430,11 +444,11 @@ export function ProposalMediaFieldEditor({
                 : 'btn btn--tonal btn--sm cursor-pointer shrink-0'
             }
           >
-            <span>{uploading ? 'Enviando...' : hasFile ? 'Trocar' : 'Anexar'}</span>
+            <span>{uploading ? 'Preparando...' : hasFile ? 'Trocar' : 'Anexar'}</span>
             <input
               type="file"
               accept={ACCEPTED_MEDIA_FILE_INPUT}
-              disabled={uploading || !onUploadMedia}
+              disabled={uploading || !mediaServerUrl}
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null;
@@ -523,7 +537,7 @@ export function ProposalMediaFieldEditor({
           <MaterialIcon name="upload_file" />
           <span>
             {uploading
-              ? 'Comprimindo e enviando...'
+              ? 'Comprimindo...'
               : mediaServerUrl
                 ? 'Selecionar imagem ou documento'
                 : 'Servidor de mídia não configurado'}
@@ -531,7 +545,7 @@ export function ProposalMediaFieldEditor({
           <input
             type="file"
             accept={ACCEPTED_MEDIA_FILE_INPUT}
-            disabled={uploading || !onUploadMedia}
+            disabled={uploading || !mediaServerUrl}
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0] ?? null;
