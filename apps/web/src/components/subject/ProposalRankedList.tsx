@@ -1,9 +1,12 @@
-import type { ProposalSummaryView } from '@sintetizing/domain';
+import type { ProposalSummaryView, ProposalTemplateSummaryView } from '@sintetizing/domain';
 import { shortHex } from '../../utils/format.js';
+import { inferProposalTemplate } from '../../utils/proposal-origin.js';
+import { MaterialIcon } from '../MaterialIcon.js';
 import { PickButton } from '../PickButton.js';
 
 export interface ProposalRankedListProps {
   readonly proposals: readonly ProposalSummaryView[];
+  readonly templates?: readonly ProposalTemplateSummaryView[] | undefined;
   readonly leadingProposalId: string | null;
   readonly mySupportedProposalId: string | null;
   readonly newProposalIds: ReadonlySet<string>;
@@ -40,6 +43,7 @@ function getStatusLabel(proposal: ProposalSummaryView): string | null {
  */
 export function ProposalRankedList({
   proposals,
+  templates = [],
   mySupportedProposalId,
   newProposalIds,
   allProposalsById,
@@ -72,17 +76,32 @@ export function ProposalRankedList({
     const authorLabel = prop.authorName?.trim() || shortHex(prop.authorPubHex);
     const statusLabel = getStatusLabel(prop);
     const children = childrenByParent.get(prop.docIdHex) ?? [];
+    const matchedTemplate = inferProposalTemplate(prop.fields, templates);
+    const isOrphanFork = prop.parentHashHex !== null && !allProposalsById.has(prop.parentHashHex);
+    const hasBadges = isNew || statusLabel !== null || matchedTemplate !== null || isOrphanFork;
 
     return (
       <div key={prop.docIdHex} className="proposal-tree-node">
         <article className="proposal-flat-row">
           <div className="proposal-flat-row__main">
-            {(isNew || statusLabel !== null) && (
+            {hasBadges && (
               <div className="proposal-flat-row__badges">
                 {statusLabel !== null && (
                   <span className="official-proposal-doc__badge">{statusLabel}</span>
                 )}
                 {isNew && <span className="proposal-ranked-item__new-badge">Nova</span>}
+                {isOrphanFork && (
+                  <span className="proposal-origin-label proposal-origin-label--compact">
+                    <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                    <span>Ramificação</span>
+                  </span>
+                )}
+                {matchedTemplate && (
+                  <span className="proposal-origin-label proposal-origin-label--compact proposal-origin-label--template">
+                    <MaterialIcon name="edit_note" className="gov-icon-xs" />
+                    <span>{matchedTemplate.title}</span>
+                  </span>
+                )}
               </div>
             )}
 

@@ -10,10 +10,8 @@ export interface SubjectStageHeaderProps {
   readonly categoryId: string;
   readonly categoryTitle: string;
   readonly sidebarCollapsed: boolean;
-  readonly busy: boolean;
   readonly onToggleSidebar: () => void;
   readonly onBackToHome: () => void;
-  readonly onAddProposal: () => void;
   readonly onOpenGraph: (focus: GraphFocus) => void;
   readonly onHideSubject: (docIdHex: string) => Promise<void>;
 }
@@ -110,10 +108,8 @@ export function SubjectStageHeader({
   categoryId,
   categoryTitle,
   sidebarCollapsed,
-  busy,
   onToggleSidebar,
   onBackToHome,
-  onAddProposal,
   onOpenGraph,
   onHideSubject,
 }: SubjectStageHeaderProps) {
@@ -186,16 +182,6 @@ export function SubjectStageHeader({
               )}
             </p>
           </div>
-          <button
-            type="button"
-            className="icon-btn subject-stage-header__add-btn"
-            disabled={busy}
-            onClick={onAddProposal}
-            title="Nova proposta"
-            aria-label="Nova proposta"
-          >
-            <MaterialIcon name="add" />
-          </button>
         </div>
         <ExpandableDescription text={subject.body} />
       </div>

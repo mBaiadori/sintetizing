@@ -1,12 +1,14 @@
-import type {
-  MemberView,
-  PickHistoryEntry,
-  ProposalSummaryView,
-  ProposalTemplateSummaryView,
-  SharedDraftView,
-  SubjectSummaryView,
-  SubjectWorkshopView,
-  TemplateCategorySummaryView,
+import {
+  instantiateTemplateFields,
+  type MemberView,
+  type PickHistoryEntry,
+  type ProposalFieldView,
+  type ProposalSummaryView,
+  type ProposalTemplateSummaryView,
+  type SharedDraftView,
+  type SubjectSummaryView,
+  type SubjectWorkshopView,
+  type TemplateCategorySummaryView,
 } from '@sintetizing/domain';
 import type { StoredChatFileRecord } from '@sintetizing/storage';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,6 +19,7 @@ import type {
   SendChatMessageInput,
 } from '../../hooks/useExplorer.js';
 import { computeHeatInfo, shortHex } from '../../utils/format.js';
+import { inferProposalTemplate } from '../../utils/proposal-origin.js';
 import type { GraphFocus } from '../../utils/sankey-graph.js';
 import {
   compareProposalsRanked,
@@ -26,12 +29,19 @@ import {
 import { MaterialIcon } from '../MaterialIcon.js';
 import { PickButton } from '../PickButton.js';
 import { ProposalDiffPanel } from '../ProposalDiffPanel.js';
-import { ProposalFieldsRenderer } from '../ProposalDocumentFields.js';
+import {
+  createDefaultField,
+  localInputToUnixSeconds,
+  ProposalFieldsRenderer,
+  unixSecondsToLocalInput,
+  validateProposalDocument,
+} from '../ProposalDocumentFields.js';
 import { SubjectWorkshopPanel } from '../SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
-import { ProposalComposerDrawer } from './ProposalComposerDrawer.js';
+import { ProposalDocumentEditor } from './ProposalDocumentEditor.js';
 import { ProposalRankedList } from './ProposalRankedList.js';
 import { SubjectStageHeader } from './SubjectStageHeader.js';
+import { TemplatePickerSheet } from './TemplatePickerSheet.js';
 
 type WorkshopDrawerMode = 'closed' | 'chat' | 'drafts';
 
@@ -96,6 +106,15 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     open: false,
     base: null,
   });
+  const [composerTitle, setComposerTitle] = useState('');
+  const [composerDeadlineInput, setComposerDeadlineInput] = useState('');
+  const [composerFields, setComposerFields] = useState<readonly ProposalFieldView[]>(() => [
+    createDefaultField('TEXT'),
+  ]);
+  const [appliedTemplate, setAppliedTemplate] = useState<ProposalTemplateSummaryView | null>(null);
+  const [composerError, setComposerError] = useState<string | null>(null);
+  const [templateSheetOpen, setTemplateSheetOpen] = useState(false);
+  useDrawerHistory(templateSheetOpen, () => setTemplateSheetOpen(false));
   const [visitNew, setVisitNew] = useState<{ key: string; ids: ReadonlySet<string> }>(() => ({
     key: '',
     ids: new Set(),
@@ -170,6 +189,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setWorkshopDrawer('closed');
     setShowDiff(false);
     setComposer({ open: false, base: null });
+    setTemplateSheetOpen(false);
+    setComposerError(null);
   }, [subject.scope]);
 
   const newProposalIds = visitNew.key === visitKey ? visitNew.ids : new Set<string>();
@@ -180,6 +201,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   const openProposalPage = (id: string) => {
     setShowDiff(false);
     setWorkshopDrawer('closed');
+    setComposer({ open: false, base: null });
+    setTemplateSheetOpen(false);
     props.onSelectProposal(id);
   };
   const closeProposalPage = () => {
@@ -188,6 +211,66 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   };
   const supportProposal = (id: string) => {
     void props.onPickProposal(subject.scope, id);
+  };
+
+  const openComposer = (base: ProposalSummaryView | null) => {
+    setWorkshopDrawer('closed');
+    setShowDiff(false);
+    setTemplateSheetOpen(false);
+    setComposer({ open: true, base });
+    setComposerTitle(base?.title ?? '');
+    setComposerDeadlineInput(
+      unixSecondsToLocalInput(base?.deadlineUnixSeconds ?? subject.deadlineUnixSeconds),
+    );
+    setComposerFields(
+      base && base.fields.length > 0
+        ? instantiateTemplateFields(base.fields, false)
+        : [createDefaultField('TEXT')],
+    );
+    setAppliedTemplate(base ? inferProposalTemplate(base.fields, props.templates) : null);
+    setComposerError(null);
+  };
+
+  const closeComposer = () => {
+    setComposer({ open: false, base: null });
+    setTemplateSheetOpen(false);
+    setComposerError(null);
+  };
+
+  const handlePublishComposer = async () => {
+    const deadlineUnixSeconds = localInputToUnixSeconds(composerDeadlineInput);
+    const validationErr = validateProposalDocument({
+      title: composerTitle,
+      fields: composerFields,
+      deadlineUnixSeconds,
+      checkFutureDeadline: true,
+    });
+    if (validationErr) {
+      setComposerError(validationErr);
+      return;
+    }
+
+    setComposerError(null);
+    const firstText = composerFields.find((f) => f.kind === 'TEXT');
+    const summaryBody =
+      firstText && firstText.kind === 'TEXT' ? firstText.text.slice(0, 300) : composerTitle.trim();
+
+    const createdId = await props.onCreateProposal({
+      subjectScope: subject.scope,
+      title: composerTitle.trim(),
+      body: summaryBody,
+      ...(composer.base ? { parentHashHex: composer.base.docIdHex } : {}),
+      ...(deadlineUnixSeconds !== undefined ? { deadlineUnixSeconds } : {}),
+      fields: composerFields,
+    });
+
+    if (!createdId) {
+      setComposerError('Não foi possível publicar a proposta. Tente novamente.');
+      return;
+    }
+
+    closeComposer();
+    props.onSelectProposal(createdId);
   };
 
   const chatCount = props.workshop?.messages.length ?? 0;
@@ -204,6 +287,11 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     const authorLabel = proposal.authorName?.trim() || shortHex(proposal.authorPubHex);
     const heat = computeHeatInfo(proposal.pickCount, proposal.requiredVotes);
     const bodyText = proposal.body.trim();
+    const parentProposal = proposal.parentHashHex
+      ? (allProposalsById.get(proposal.parentHashHex) ?? null)
+      : null;
+    const matchedTemplate = inferProposalTemplate(proposal.fields, props.templates);
+    const hasOriginLabels = proposal.parentHashHex !== null || matchedTemplate !== null;
     const supportSummary =
       proposal.quorumPct === null
         ? `${proposal.pickCount} ${proposal.pickCount === 1 ? 'pick' : 'picks'}`
@@ -231,6 +319,33 @@ export function SubjectStageView(props: SubjectStageViewProps) {
             aria-label={proposal.title}
           >
             <header className="proposal-detail-header">
+              {hasOriginLabels && (
+                <div className="proposal-origin-labels">
+                  {proposal.parentHashHex !== null &&
+                    (parentProposal ? (
+                      <button
+                        type="button"
+                        className="proposal-origin-label proposal-origin-label--clickable"
+                        onClick={() => openProposalPage(parentProposal.docIdHex)}
+                        title={`Abrir proposta original: ${parentProposal.title}`}
+                      >
+                        <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                        <span>Ramificação de “{parentProposal.title}”</span>
+                      </button>
+                    ) : (
+                      <span className="proposal-origin-label">
+                        <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                        <span>Ramificação</span>
+                      </span>
+                    ))}
+                  {matchedTemplate && (
+                    <span className="proposal-origin-label proposal-origin-label--template">
+                      <MaterialIcon name="edit_note" className="gov-icon-xs" />
+                      <span>Modelo: {matchedTemplate.title}</span>
+                    </span>
+                  )}
+                </div>
+              )}
               <h1 className="proposal-detail-header__title">{proposal.title}</h1>
               <div className="proposal-detail-header__meta">
                 <span>
@@ -286,24 +401,45 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
   return (
     <div className="subject-stage">
-      {!selectedProposal && (
+      {!selectedProposal && !composer.open && (
         <SubjectStageHeader
           subject={subject}
           proposals={subjectProposals}
           categoryId={props.categoryId}
           categoryTitle={props.categoryTitle}
           sidebarCollapsed={props.sidebarCollapsed}
-          busy={busy}
           onToggleSidebar={props.onToggleSidebar}
           onBackToHome={props.onBackToHome}
-          onAddProposal={() => setComposer({ open: true, base: null })}
           onOpenGraph={props.onOpenGraph}
           onHideSubject={props.onHideSubject}
         />
       )}
 
       <div className="subject-stage-body">
-        {selectedProposal ? (
+        {composer.open ? (
+          <ProposalDocumentEditor
+            subject={subject}
+            baseProposal={composer.base}
+            appliedTemplate={appliedTemplate}
+            title={composerTitle}
+            deadlineInput={composerDeadlineInput}
+            fields={composerFields}
+            error={composerError}
+            busy={busy}
+            onChangeTitle={(next) => {
+              setComposerTitle(next);
+              if (composerError) setComposerError(null);
+            }}
+            onChangeDeadlineInput={(next) => {
+              setComposerDeadlineInput(next);
+              if (composerError) setComposerError(null);
+            }}
+            onChangeFields={(next) => {
+              setComposerFields(next);
+              if (composerError) setComposerError(null);
+            }}
+          />
+        ) : selectedProposal ? (
           renderProposalDocumentPage(selectedProposal)
         ) : subjectProposals.length === 0 ? (
           <section className="empty-state" aria-label="Nenhuma proposta ainda">
@@ -316,7 +452,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               type="button"
               className="btn btn--primary gov-touch-target"
               disabled={busy}
-              onClick={() => setComposer({ open: true, base: null })}
+              onClick={() => openComposer(null)}
             >
               <MaterialIcon name="add" />
               <span>Propor solução</span>
@@ -325,6 +461,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         ) : (
           <ProposalRankedList
             proposals={subjectProposals}
+            templates={props.templates}
             leadingProposalId={leading?.docIdHex ?? null}
             mySupportedProposalId={mySupported?.docIdHex ?? null}
             newProposalIds={newProposalIds}
@@ -337,7 +474,49 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         )}
       </div>
 
-      {selectedProposal ? (
+      {composer.open ? (
+        <div className="workshop-corner-docks" aria-label="Ações da nova proposta">
+          <button
+            type="button"
+            className="workshop-corner-btn workshop-corner-btn--danger"
+            disabled={busy}
+            aria-label="Descartar proposta"
+            title="Descartar"
+            onClick={closeComposer}
+          >
+            <MaterialIcon name="delete" />
+          </button>
+
+          {!composer.base && props.templates.length > 0 && (
+            <button
+              type="button"
+              className={
+                templateSheetOpen
+                  ? 'workshop-corner-btn workshop-corner-btn--active'
+                  : 'workshop-corner-btn'
+              }
+              disabled={busy}
+              aria-label="Modelos de proposta"
+              aria-expanded={templateSheetOpen}
+              title="Modelos"
+              onClick={() => setTemplateSheetOpen((prev) => !prev)}
+            >
+              <MaterialIcon name="edit_note" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="workshop-corner-btn workshop-corner-btn--primary"
+            disabled={busy}
+            aria-label="Publicar proposta"
+            title="Publicar proposta"
+            onClick={() => void handlePublishComposer()}
+          >
+            <MaterialIcon name="send" />
+          </button>
+        </div>
+      ) : selectedProposal ? (
         <div className="workshop-corner-docks" aria-label="Ações da proposta">
           <button
             type="button"
@@ -370,7 +549,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
             aria-label="Sintetizar"
             title="Sintetizar"
             disabled={busy}
-            onClick={() => setComposer({ open: true, base: selectedProposal })}
+            onClick={() => openComposer(selectedProposal)}
           >
             <MaterialIcon name="published_with_changes" />
           </button>
@@ -405,7 +584,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           />
         </div>
       ) : (
-        <div className="workshop-corner-docks" aria-label="Chat e rascunhos">
+        <div className="workshop-corner-docks" aria-label="Chat, rascunhos e nova proposta">
           <button
             type="button"
             className="workshop-corner-btn"
@@ -426,6 +605,17 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           >
             <MaterialIcon name="edit_note" />
             {draftsCount > 0 && <span className="workshop-corner-btn__badge">{draftsCount}</span>}
+          </button>
+
+          <button
+            type="button"
+            className="workshop-corner-btn workshop-corner-btn--primary"
+            disabled={busy}
+            onClick={() => openComposer(null)}
+            title="Nova proposta"
+            aria-label="Nova proposta"
+          >
+            <MaterialIcon name="add" />
           </button>
         </div>
       )}
@@ -483,15 +673,22 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         </div>
       )}
 
-      <ProposalComposerDrawer
-        open={composer.open}
-        subject={subject}
-        baseProposal={composer.base}
+      <TemplatePickerSheet
+        open={composer.open && !composer.base && templateSheetOpen}
         templateCategories={props.templateCategories}
         templates={props.templates}
-        busy={busy}
-        onClose={() => setComposer({ open: false, base: null })}
-        onSubmit={props.onCreateProposal}
+        appliedTemplateId={appliedTemplate?.docIdHex ?? null}
+        onClose={() => setTemplateSheetOpen(false)}
+        onApplyTemplate={(template, clearExamples) => {
+          setComposerFields(instantiateTemplateFields(template.fields, clearExamples));
+          setAppliedTemplate(template);
+          setComposerError(null);
+        }}
+        onClearTemplate={() => {
+          setComposerFields([createDefaultField('TEXT')]);
+          setAppliedTemplate(null);
+          setComposerError(null);
+        }}
       />
     </div>
   );

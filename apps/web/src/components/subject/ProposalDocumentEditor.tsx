@@ -1,0 +1,814 @@
+import {
+  detectExternalVideoProvider,
+  type ProposalFieldView,
+  type ProposalSummaryView,
+  type ProposalTemplateSummaryView,
+  type SubjectSummaryView,
+} from '@sintetizing/domain';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { formatDeadlineShort, formatValueAmount } from '../../utils/format.js';
+import { MaterialIcon } from '../MaterialIcon.js';
+import {
+  createDefaultField,
+  localInputToUnixSeconds,
+  ProposalMediaFieldEditor,
+  ValueAmountInput,
+} from '../ProposalDocumentFields.js';
+
+export interface ProposalDocumentEditorProps {
+  readonly subject: SubjectSummaryView;
+  readonly baseProposal: ProposalSummaryView | null;
+  readonly appliedTemplate: ProposalTemplateSummaryView | null;
+  readonly title: string;
+  readonly deadlineInput: string;
+  readonly fields: readonly ProposalFieldView[];
+  readonly error: string | null;
+  readonly busy: boolean;
+  readonly onChangeTitle: (value: string) => void;
+  readonly onChangeDeadlineInput: (value: string) => void;
+  readonly onChangeFields: (fields: readonly ProposalFieldView[]) => void;
+}
+
+interface AutoResizeTextareaProps {
+  readonly value: string;
+  readonly placeholder?: string | undefined;
+  readonly className?: string | undefined;
+  readonly ariaLabel: string;
+  readonly disabled?: boolean | undefined;
+  readonly autoFocus?: boolean | undefined;
+  readonly dataPrimaryInput?: boolean | undefined;
+  readonly onChange: (value: string) => void;
+  readonly onKeyDown?: ((e: React.KeyboardEvent<HTMLTextAreaElement>) => void) | undefined;
+}
+
+function AutoResizeTextarea({
+  value,
+  placeholder,
+  className,
+  ariaLabel,
+  disabled,
+  autoFocus,
+  dataPrimaryInput,
+  onChange,
+  onKeyDown,
+}: AutoResizeTextareaProps) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) {
+      return;
+    }
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className={className}
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      value={value}
+      disabled={disabled}
+      autoFocus={autoFocus}
+      data-primary-input={dataPrimaryInput ? 'true' : undefined}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
+
+/**
+ * Editor inline estilo Notion: cria e edita a proposta no próprio visual do
+ * documento oficial, vendo o resultado em tempo real enquanto adiciona blocos.
+ */
+export function ProposalDocumentEditor({
+  subject,
+  baseProposal,
+  appliedTemplate,
+  title,
+  deadlineInput,
+  fields,
+  error,
+  busy,
+  onChangeTitle,
+  onChangeDeadlineInput,
+  onChangeFields,
+}: ProposalDocumentEditorProps) {
+  const docRef = useRef<HTMLElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const pendingFocusFieldIdRef = useRef<string | null>(null);
+  const [editingDeadline, setEditingDeadline] = useState(false);
+  const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
+  const [sumPickerOpen, setSumPickerOpen] = useState(false);
+  const [selectedSumIds, setSelectedSumIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [error]);
+
+  useEffect(() => {
+    const fieldId = pendingFocusFieldIdRef.current;
+    if (!fieldId || !docRef.current) {
+      return;
+    }
+    pendingFocusFieldIdRef.current = null;
+    const block = docRef.current.querySelector<HTMLElement>(`[data-field-id="${fieldId}"]`);
+    const target =
+      block?.querySelector<HTMLElement>('[data-primary-input="true"]') ??
+      block?.querySelector<HTMLElement>('input, textarea');
+    target?.focus();
+  }, [fields]);
+
+  const updateFieldAt = (index: number, nextField: ProposalFieldView) => {
+    const next = [...fields];
+    next[index] = nextField;
+    onChangeFields(next);
+  };
+
+  const moveField = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= fields.length) {
+      return;
+    }
+    const next = [...fields];
+    const tmp = next[index]!;
+    next[index] = next[target]!;
+    next[target] = tmp;
+    onChangeFields(next);
+  };
+
+  const removeField = (index: number) => {
+    const removed = fields[index];
+    const next = fields.filter((_, i) => i !== index);
+    onChangeFields(next);
+    if (removed && selectedFieldId === removed.fieldId) {
+      const fallback = next[index] ?? next[index - 1] ?? null;
+      setSelectedFieldId(fallback?.fieldId ?? null);
+    }
+  };
+
+  const addField = (kind: ProposalFieldView['kind']) => {
+    const created = createDefaultField(kind);
+    pendingFocusFieldIdRef.current = created.fieldId;
+    setSelectedFieldId(created.fieldId);
+    onChangeFields([...fields, created]);
+  };
+
+  const valueFields = fields.filter(
+    (f): f is Extract<ProposalFieldView, { readonly kind: 'VALUE' }> => f.kind === 'VALUE',
+  );
+
+  const openSumPicker = () => {
+    setSelectedSumIds(new Set(valueFields.map((f) => f.fieldId)));
+    setSumPickerOpen(true);
+  };
+
+  const createSumField = () => {
+    const chosen = valueFields.filter((f) => selectedSumIds.has(f.fieldId));
+    if (chosen.length === 0) {
+      return;
+    }
+    const sumCents = chosen.reduce((acc, f) => acc + f.amountCents, 0);
+    const unit = chosen[0]!.unit.trim() || 'BRL';
+    const base = createDefaultField('VALUE');
+    const totalField: ProposalFieldView = {
+      ...base,
+      kind: 'VALUE',
+      label: 'Total',
+      amountCents: sumCents,
+      unit,
+    };
+    pendingFocusFieldIdRef.current = totalField.fieldId;
+    setSelectedFieldId(totalField.fieldId);
+    setSumPickerOpen(false);
+    onChangeFields([...fields, totalField]);
+  };
+
+  const deadlineSec = localInputToUnixSeconds(deadlineInput) ?? null;
+  const showOriginLabels = baseProposal !== null || appliedTemplate !== null;
+  const shouldAutoFocusTitle =
+    baseProposal === null &&
+    appliedTemplate === null &&
+    typeof window !== 'undefined' &&
+    window.innerWidth > 900;
+
+  return (
+    <div className="stack gap-2.5">
+      {error && (
+        <div ref={errorRef} className="banner banner--error" role="alert">
+          <MaterialIcon name="warning" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <article
+        ref={docRef}
+        className="official-proposal-doc official-proposal-doc--seamless proposal-notion-doc"
+        aria-label={baseProposal ? `Ramificação de ${baseProposal.title}` : 'Nova proposta'}
+      >
+        <header className="proposal-detail-header">
+          <div className="proposal-notion-context">
+            <span>{subject.title}</span>
+          </div>
+
+          {showOriginLabels && (
+            <div className="proposal-origin-labels">
+              {baseProposal && (
+                <span
+                  className="proposal-origin-label"
+                  title={`Ramificação de "${baseProposal.title}"`}
+                >
+                  <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                  <span>Ramificação de “{baseProposal.title}”</span>
+                </span>
+              )}
+              {appliedTemplate && (
+                <span
+                  className="proposal-origin-label proposal-origin-label--template"
+                  title={`Modelo aplicado: ${appliedTemplate.title}`}
+                >
+                  <MaterialIcon name="edit_note" className="gov-icon-xs" />
+                  <span>Modelo: {appliedTemplate.title}</span>
+                </span>
+              )}
+            </div>
+          )}
+
+          <AutoResizeTextarea
+            className="proposal-detail-header__title proposal-notion-title"
+            ariaLabel="Título da proposta"
+            placeholder="Título da proposta..."
+            value={title}
+            disabled={busy}
+            autoFocus={shouldAutoFocusTitle}
+            onChange={onChangeTitle}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const firstInput = docRef.current?.querySelector<HTMLElement>(
+                  '.proposal-notion-block [data-primary-input="true"]',
+                );
+                firstInput?.focus();
+              }
+            }}
+          />
+
+          <div className="proposal-detail-header__meta proposal-notion-meta">
+            <span>
+              {subject.deliberationMode === 'OPEN'
+                ? 'Assunto aberto'
+                : `Quórum ${subject.quorumPct ?? 51}%`}
+            </span>
+
+            <span aria-hidden="true">·</span>
+
+            {editingDeadline ? (
+              <span className="proposal-notion-deadline-edit">
+                <input
+                  type="datetime-local"
+                  aria-label="Prazo limite da proposta"
+                  className="proposal-notion-deadline-input"
+                  value={deadlineInput}
+                  disabled={busy}
+                  autoFocus
+                  onChange={(e) => onChangeDeadlineInput(e.target.value)}
+                />
+                {deadlineInput && (
+                  <button
+                    type="button"
+                    className="proposal-notion-deadline-clear"
+                    aria-label="Remover prazo"
+                    title="Remover prazo"
+                    onClick={() => {
+                      onChangeDeadlineInput('');
+                      setEditingDeadline(false);
+                    }}
+                  >
+                    <MaterialIcon name="close" className="gov-icon-xs" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="proposal-notion-deadline-done"
+                  onClick={() => setEditingDeadline(false)}
+                >
+                  OK
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="proposal-notion-meta-btn"
+                disabled={busy}
+                onClick={() => setEditingDeadline(true)}
+              >
+                <MaterialIcon name="schedule" className="gov-icon-xs" />
+                <span>
+                  {deadlineSec !== null
+                    ? `Prazo ${formatDeadlineShort(deadlineSec)}`
+                    : 'Definir prazo'}
+                </span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="proposal-fields-view proposal-notion-blocks">
+          {fields.length === 0 && (
+            <p className="proposal-notion-empty">
+              Adicione um bloco abaixo para compor sua proposta.
+            </p>
+          )}
+
+          {fields.map((field, idx) => {
+            const isSelected = field.fieldId === selectedFieldId;
+            return (
+              <div
+                key={field.fieldId}
+                data-field-id={field.fieldId}
+                className={
+                  isSelected
+                    ? 'proposal-notion-block proposal-notion-block--selected'
+                    : 'proposal-notion-block'
+                }
+                onClick={() => setSelectedFieldId(field.fieldId)}
+                onFocusCapture={() => setSelectedFieldId(field.fieldId)}
+              >
+                {isSelected && (
+                  <div
+                    className="proposal-notion-block__controls"
+                    aria-label="Ações do bloco selecionado"
+                  >
+                    <button
+                      type="button"
+                      className="proposal-notion-block__btn"
+                      disabled={busy || idx === 0}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        moveField(idx, -1);
+                      }}
+                      title="Mover para cima"
+                      aria-label="Mover bloco para cima"
+                    >
+                      <MaterialIcon name="arrow_upward" className="gov-icon-xs" />
+                    </button>
+                    <button
+                      type="button"
+                      className="proposal-notion-block__btn"
+                      disabled={busy || idx === fields.length - 1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        moveField(idx, 1);
+                      }}
+                      title="Mover para baixo"
+                      aria-label="Mover bloco para baixo"
+                    >
+                      <MaterialIcon name="arrow_downward" className="gov-icon-xs" />
+                    </button>
+                    <button
+                      type="button"
+                      className="proposal-notion-block__btn proposal-notion-block__btn--remove"
+                      disabled={busy}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeField(idx);
+                      }}
+                      title="Remover bloco"
+                      aria-label="Remover bloco"
+                    >
+                      <MaterialIcon name="delete" className="gov-icon-xs" />
+                    </button>
+                  </div>
+                )}
+                {field.kind === 'SUBTITLE' && (
+                  <input
+                    type="text"
+                    data-primary-input="true"
+                    className="proposal-field__subtitle proposal-notion-subtitle"
+                    aria-label="Subtítulo da seção"
+                    placeholder="Subtítulo da seção"
+                    value={field.label}
+                    disabled={busy}
+                    onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                  />
+                )}
+
+                {field.kind === 'TEXT' && (
+                  <section className="proposal-field-card proposal-notion-card">
+                    <input
+                      type="text"
+                      className="proposal-field-card__label proposal-notion-card__label"
+                      aria-label="Rótulo do bloco de texto"
+                      placeholder="Rótulo opcional (ex.: Justificativa)"
+                      value={field.label}
+                      disabled={busy}
+                      onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                    />
+                    <AutoResizeTextarea
+                      dataPrimaryInput={true}
+                      className="proposal-field-card__text proposal-notion-card__text"
+                      ariaLabel="Conteúdo do texto"
+                      placeholder="Escreva aqui..."
+                      value={field.text}
+                      disabled={busy}
+                      onChange={(text) => updateFieldAt(idx, { ...field, text })}
+                    />
+                  </section>
+                )}
+
+                {field.kind === 'VALUE' && (
+                  <div className="proposal-field-value proposal-notion-value">
+                    <input
+                      type="text"
+                      data-primary-input="true"
+                      className="proposal-field-value__label proposal-notion-value__label"
+                      aria-label="Descrição do valor"
+                      placeholder="Descrição do valor"
+                      value={field.label}
+                      disabled={busy}
+                      onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                    />
+                    <div className="proposal-notion-value__right">
+                      <ValueAmountInput
+                        className="proposal-field-value__amount proposal-notion-value__amount gov-tabular"
+                        amountCents={field.amountCents}
+                        onChangeAmountCents={(amountCents) =>
+                          updateFieldAt(idx, { ...field, amountCents })
+                        }
+                      />
+                      <input
+                        type="text"
+                        className="proposal-notion-value__unit"
+                        aria-label="Moeda ou unidade"
+                        maxLength={12}
+                        placeholder="BRL"
+                        value={field.unit}
+                        disabled={busy}
+                        onChange={(e) => updateFieldAt(idx, { ...field, unit: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {field.kind === 'LINK' && (
+                  <div className="proposal-field-link proposal-notion-link">
+                    <MaterialIcon
+                      name={detectExternalVideoProvider(field.url) ? 'smart_display' : 'link'}
+                    />
+                    <div className="proposal-field-link__main flex-1">
+                      <input
+                        type="text"
+                        className="proposal-field-link__label proposal-notion-link__label"
+                        aria-label="Título do link"
+                        placeholder="Título do link"
+                        value={field.label}
+                        disabled={busy}
+                        onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                      />
+                      <input
+                        type="url"
+                        data-primary-input="true"
+                        className="proposal-field-link__url proposal-notion-link__url"
+                        aria-label="URL do link"
+                        placeholder="https://..."
+                        value={field.url}
+                        disabled={busy}
+                        onChange={(e) => updateFieldAt(idx, { ...field, url: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {field.kind === 'MEDIA' && (
+                  <div className="proposal-notion-media">
+                    <ProposalMediaFieldEditor
+                      field={field}
+                      variant="seamless"
+                      onChange={(next) => updateFieldAt(idx, next)}
+                    />
+                  </div>
+                )}
+
+                {field.kind === 'TABLE' && (
+                  <section className="proposal-field-card proposal-notion-card">
+                    <input
+                      type="text"
+                      className="proposal-field-card__label proposal-notion-card__label"
+                      aria-label="Título da tabela"
+                      placeholder="Título da tabela"
+                      value={field.label}
+                      disabled={busy}
+                      onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                    />
+                    <div className="proposal-field-table-wrap">
+                      <table className="proposal-field-table proposal-field-table--edit">
+                        <thead>
+                          <tr>
+                            {field.columns.map((col, colIdx) => (
+                              <th key={colIdx}>
+                                <input
+                                  type="text"
+                                  data-primary-input={colIdx === 0 ? 'true' : undefined}
+                                  className="proposal-notion-table-input proposal-notion-table-input--head"
+                                  aria-label={`Nome da coluna ${colIdx + 1}`}
+                                  placeholder={`Coluna ${colIdx + 1}`}
+                                  value={col}
+                                  disabled={busy}
+                                  onChange={(e) => {
+                                    const cols = [...field.columns];
+                                    cols[colIdx] = e.target.value;
+                                    updateFieldAt(idx, { ...field, columns: cols });
+                                  }}
+                                />
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {field.rows.map((row, rowIdx) => (
+                            <tr key={rowIdx}>
+                              {field.columns.map((_, colIdx) => (
+                                <td key={colIdx}>
+                                  <input
+                                    type="text"
+                                    className="proposal-notion-table-input"
+                                    aria-label={`Linha ${rowIdx + 1}, ${
+                                      field.columns[colIdx] || `Coluna ${colIdx + 1}`
+                                    }`}
+                                    placeholder="—"
+                                    value={row[colIdx] ?? ''}
+                                    disabled={busy}
+                                    onChange={(e) => {
+                                      const nextRows = field.rows.map((r, rI) =>
+                                        rI === rowIdx
+                                          ? field.columns.map((__, cI) =>
+                                              cI === colIdx ? e.target.value : (r[cI] ?? ''),
+                                            )
+                                          : [...r],
+                                      );
+                                      updateFieldAt(idx, { ...field, rows: nextRows });
+                                    }}
+                                  />
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="proposal-notion-table-actions">
+                      <button
+                        type="button"
+                        className="proposal-notion-ghost-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          updateFieldAt(idx, {
+                            ...field,
+                            rows: [...field.rows, field.columns.map(() => '')],
+                          })
+                        }
+                      >
+                        + Linha
+                      </button>
+                      {field.rows.length > 1 && (
+                        <button
+                          type="button"
+                          className="proposal-notion-ghost-btn"
+                          disabled={busy}
+                          aria-label="Remover última linha"
+                          onClick={() =>
+                            updateFieldAt(idx, {
+                              ...field,
+                              rows: field.rows.slice(0, -1),
+                            })
+                          }
+                        >
+                          − Linha
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="proposal-notion-ghost-btn"
+                        disabled={busy}
+                        onClick={() =>
+                          updateFieldAt(idx, {
+                            ...field,
+                            columns: [...field.columns, `Coluna ${field.columns.length + 1}`],
+                            rows: field.rows.map((r) => [...r, '']),
+                          })
+                        }
+                      >
+                        + Coluna
+                      </button>
+                      {field.columns.length > 1 && (
+                        <button
+                          type="button"
+                          className="proposal-notion-ghost-btn"
+                          disabled={busy}
+                          aria-label="Remover última coluna"
+                          onClick={() =>
+                            updateFieldAt(idx, {
+                              ...field,
+                              columns: field.columns.slice(0, -1),
+                              rows: field.rows.map((r) => r.slice(0, -1)),
+                            })
+                          }
+                        >
+                          − Coluna
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {field.kind === 'ARTICLE' && (
+                  <section className="proposal-field-card proposal-field-card--article proposal-notion-card">
+                    <div className="proposal-notion-article-head">
+                      <span className="proposal-field-card__label proposal-notion-article-prefix">
+                        Artigo
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        aria-label="Número do artigo"
+                        className="proposal-field-card__label proposal-notion-article-num gov-tabular"
+                        value={field.articleNum}
+                        disabled={busy}
+                        onChange={(e) => {
+                          const n = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                          updateFieldAt(idx, {
+                            ...field,
+                            articleNum: n,
+                            label: `Art. ${n}`,
+                          });
+                        }}
+                      />
+                    </div>
+                    <AutoResizeTextarea
+                      dataPrimaryInput={true}
+                      className="proposal-field-card__text proposal-notion-card__text"
+                      ariaLabel="Texto do artigo"
+                      placeholder="Texto do artigo ou regra..."
+                      value={field.text}
+                      disabled={busy}
+                      onChange={(text) => updateFieldAt(idx, { ...field, text })}
+                    />
+                  </section>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {sumPickerOpen && valueFields.length > 0 && (
+          <div className="proposal-notion-sum-picker" role="region" aria-label="Somar valores">
+            <div className="proposal-notion-sum-picker__head">
+              <strong>Somar campos de valor</strong>
+              <button
+                type="button"
+                className="proposal-notion-ghost-btn"
+                onClick={() => setSumPickerOpen(false)}
+              >
+                Cancelar
+              </button>
+            </div>
+            <div className="proposal-notion-sum-picker__list">
+              {valueFields.map((vf) => {
+                const checked = selectedSumIds.has(vf.fieldId);
+                return (
+                  <label key={vf.fieldId} className="proposal-notion-sum-picker__item">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        const next = new Set(selectedSumIds);
+                        if (e.target.checked) next.add(vf.fieldId);
+                        else next.delete(vf.fieldId);
+                        setSelectedSumIds(next);
+                      }}
+                    />
+                    <span className="proposal-notion-sum-picker__label">
+                      {vf.label.trim() || 'Valor'}
+                    </span>
+                    <span className="proposal-notion-sum-picker__amount gov-tabular">
+                      {formatValueAmount(vf.amountCents, vf.unit)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="proposal-notion-sum-picker__foot">
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                disabled={busy || selectedSumIds.size === 0}
+                onClick={createSumField}
+              >
+                <MaterialIcon name="add" />
+                <span>Criar campo Total</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="proposal-notion-adder" aria-label="Adicionar bloco ao documento">
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('TEXT')}
+          >
+            <MaterialIcon name="add" className="gov-icon-xs" />
+            <span>Texto</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('SUBTITLE')}
+          >
+            <MaterialIcon name="add" className="gov-icon-xs" />
+            <span>Subtítulo</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('VALUE')}
+          >
+            <MaterialIcon name="add" className="gov-icon-xs" />
+            <span>Valor</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('LINK')}
+          >
+            <MaterialIcon name="smart_display" className="gov-icon-xs" />
+            <span>Link / Vídeo</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('MEDIA')}
+          >
+            <MaterialIcon name="image" className="gov-icon-xs" />
+            <span>Anexo</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('TABLE')}
+          >
+            <MaterialIcon name="add" className="gov-icon-xs" />
+            <span>Tabela</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('ARTICLE')}
+          >
+            <MaterialIcon name="add" className="gov-icon-xs" />
+            <span>Artigo</span>
+          </button>
+          {valueFields.length > 0 && (
+            <button
+              type="button"
+              className="proposal-notion-add-pill proposal-notion-add-pill--sum"
+              disabled={busy}
+              onClick={openSumPicker}
+            >
+              <MaterialIcon name="add" className="gov-icon-xs" />
+              <span>Soma</span>
+            </button>
+          )}
+        </div>
+      </article>
+    </div>
+  );
+}

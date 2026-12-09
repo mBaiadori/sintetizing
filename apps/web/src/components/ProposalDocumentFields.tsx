@@ -15,7 +15,7 @@ import {
 import { useMediaRuntime } from '../utils/media-context.js';
 import { MaterialIcon } from './MaterialIcon.js';
 
-const FIELD_KIND_LABELS: Readonly<Record<ProposalFieldView['kind'], string>> = {
+export const FIELD_KIND_LABELS: Readonly<Record<ProposalFieldView['kind'], string>> = {
   SUBTITLE: 'Subtítulo',
   TEXT: 'Texto',
   VALUE: 'Valor',
@@ -61,12 +61,14 @@ function isRedundantTextLabel(label: string, text: string): boolean {
   return normalized === text.trim().toLowerCase();
 }
 
-function ValueAmountInput({
+export function ValueAmountInput({
   amountCents,
   onChangeAmountCents,
+  className = 'input',
 }: {
   readonly amountCents: number;
   readonly onChangeAmountCents: (nextCents: number) => void;
+  readonly className?: string | undefined;
 }) {
   const [raw, setRaw] = useState<string>(() =>
     amountCents === 0 ? '' : (amountCents / 100).toFixed(2),
@@ -81,7 +83,7 @@ function ValueAmountInput({
 
   return (
     <input
-      className="input"
+      className={className}
       type="text"
       inputMode="decimal"
       aria-label="Quantia do valor"
@@ -120,7 +122,7 @@ export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFie
       return {
         kind: 'TEXT',
         fieldId: makeFieldId('txt'),
-        label: 'Descrição',
+        label: '',
         text: '',
       };
     case 'VALUE':
@@ -312,12 +314,14 @@ function ProposalMediaFieldView({
   );
 }
 
-function ProposalMediaFieldEditor({
+export function ProposalMediaFieldEditor({
   field,
   onChange,
+  variant = 'default',
 }: {
   readonly field: Extract<ProposalFieldView, { readonly kind: 'MEDIA' }>;
   readonly onChange: (next: Extract<ProposalFieldView, { readonly kind: 'MEDIA' }>) => void;
+  readonly variant?: 'default' | 'seamless' | undefined;
 }) {
   const { communityMediaFiles, mediaServerUrl, onUploadMedia } = useMediaRuntime();
   const [uploading, setUploading] = useState(false);
@@ -387,9 +391,10 @@ function ProposalMediaFieldEditor({
 
   return (
     <div className="stack-sm">
-      <div className="row-2">
+      <div className={variant === 'seamless' ? 'proposal-notion-media__bar' : 'row-2'}>
         <input
-          className="input"
+          className={variant === 'seamless' ? 'proposal-notion-media__label' : 'input'}
+          data-primary-input={variant === 'seamless' ? 'true' : undefined}
           aria-label="Legenda do arquivo"
           value={field.label}
           onChange={(e) => onChange({ ...field, label: e.target.value })}
@@ -480,8 +485,6 @@ export function ProposalFieldsRenderer({
 }: {
   readonly fields: readonly ProposalFieldView[];
 }) {
-  const totals = summarizeValueTotals(fields);
-
   if (fields.length === 0) {
     return null;
   }
@@ -576,19 +579,56 @@ export function ProposalFieldsRenderer({
             );
         }
       })}
-
-      {totals.length > 0 && (
-        <div className="proposal-fields-totals gov-tabular">
-          <span className="md-label-medium">Total dos valores:</span>
-          {totals.map((t) => (
-            <strong key={t.unit} className="chip chip--stze">
-              {formatValueAmount(t.totalCents, t.unit)}
-            </strong>
-          ))}
-        </div>
-      )}
     </div>
   );
+}
+
+export function validateProposalDocument(params: {
+  readonly title: string;
+  readonly fields: readonly ProposalFieldView[];
+  readonly deadlineUnixSeconds?: number | undefined;
+  readonly checkFutureDeadline?: boolean | undefined;
+}): string | null {
+  const { title, fields, deadlineUnixSeconds, checkFutureDeadline = false } = params;
+  if (title.trim().length < 5) {
+    return 'O título da proposta deve ter pelo menos 5 caracteres.';
+  }
+  if (
+    checkFutureDeadline &&
+    deadlineUnixSeconds !== undefined &&
+    deadlineUnixSeconds * 1000 <= Date.now()
+  ) {
+    return 'O prazo limite informado precisa estar no futuro.';
+  }
+  if (fields.length === 0) {
+    return 'Adicione pelo menos 1 campo ao documento da proposta.';
+  }
+  for (const f of fields) {
+    if (f.kind === 'SUBTITLE' && !f.label.trim()) {
+      return 'Todo subtítulo precisa ter um texto.';
+    }
+    if (f.kind === 'TEXT' && !f.text.trim()) {
+      return `O bloco de texto "${f.label || 'sem rótulo'}" não pode ficar vazio.`;
+    }
+    if (f.kind === 'VALUE' && (!f.label.trim() || !f.unit.trim())) {
+      return 'Campos de valor precisam de rótulo e moeda/unidade.';
+    }
+    if (f.kind === 'LINK') {
+      const cleanUrl = f.url.trim();
+      if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
+        return `O link "${f.label || cleanUrl}" deve iniciar com http:// ou https://.`;
+      }
+    }
+    if (f.kind === 'MEDIA') {
+      if (!/^[0-9a-f]{64}$/i.test(f.sha256.trim()) || f.sizeBytes < 1) {
+        return `O anexo "${f.label || 'Mídia'}" precisa de um hash SHA-256 válido.`;
+      }
+    }
+    if (f.kind === 'ARTICLE' && (!f.text.trim() || f.articleNum < 1)) {
+      return 'Artigos precisam de número >= 1 e texto.';
+    }
+  }
+  return null;
 }
 
 export interface ProposalDocumentComposerProps {
@@ -684,40 +724,7 @@ export function ProposalDocumentComposer({
     onChangeFields([...fields, createDefaultField(kind)]);
   };
 
-  const validateForReview = (): string | null => {
-    if (title.trim().length < 5) {
-      return 'O título da proposta deve ter pelo menos 5 caracteres.';
-    }
-    if (fields.length === 0) {
-      return 'Adicione pelo menos 1 campo ao documento da proposta.';
-    }
-    for (const f of fields) {
-      if (f.kind === 'SUBTITLE' && !f.label.trim()) {
-        return 'Todo subtítulo precisa ter um texto.';
-      }
-      if (f.kind === 'TEXT' && !f.text.trim()) {
-        return `O bloco de texto "${f.label || 'sem rótulo'}" não pode ficar vazio.`;
-      }
-      if (f.kind === 'VALUE' && (!f.label.trim() || !f.unit.trim())) {
-        return 'Campos de valor precisam de rótulo e moeda/unidade.';
-      }
-      if (f.kind === 'LINK') {
-        const cleanUrl = f.url.trim();
-        if (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://')) {
-          return `O link "${f.label || cleanUrl}" deve iniciar com http:// ou https://.`;
-        }
-      }
-      if (f.kind === 'MEDIA') {
-        if (!/^[0-9a-f]{64}$/i.test(f.sha256.trim()) || f.sizeBytes < 1) {
-          return `O anexo "${f.label || 'Mídia'}" precisa de um hash SHA-256 válido.`;
-        }
-      }
-      if (f.kind === 'ARTICLE' && (!f.text.trim() || f.articleNum < 1)) {
-        return 'Artigos precisam de número >= 1 e texto.';
-      }
-    }
-    return null;
-  };
+  const validateForReview = (): string | null => validateProposalDocument({ title, fields });
 
   const handleEnterConfirm = (e: React.FormEvent) => {
     e.preventDefault();
