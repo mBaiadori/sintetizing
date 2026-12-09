@@ -31,6 +31,7 @@ export interface CommunitiesViewProps {
   readonly onEndorseInvite: (inviteCode: string) => Promise<void>;
   readonly onLeaveCommunity: () => Promise<void>;
   readonly onSeedDataset: (scale: SeedScale) => Promise<void>;
+  readonly onEnterPlayground?: (() => void) | undefined;
 }
 
 export function CommunitiesView({
@@ -52,6 +53,7 @@ export function CommunitiesView({
   onEndorseInvite,
   onLeaveCommunity,
   onSeedDataset,
+  onEnterPlayground,
 }: CommunitiesViewProps) {
   const [addMode, setAddMode] = useState<'create' | 'join'>('create');
   const [showProposeV2Form, setShowProposeV2Form] = useState(false);
@@ -452,7 +454,7 @@ export function CommunitiesView({
               propostas locais sem enviar dados para a rede.
             </p>
             {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
-            <div>
+            <div className="btn-row">
               <button
                 type="button"
                 className="btn btn--tonal"
@@ -464,6 +466,17 @@ export function CommunitiesView({
                   {busy && seedProgress ? 'Gerando seed...' : 'Gerar Seed de Grande Porte'}
                 </span>
               </button>
+              {onEnterPlayground && (
+                <button
+                  type="button"
+                  className="btn btn--outlined"
+                  disabled={busy}
+                  onClick={onEnterPlayground}
+                >
+                  <MaterialIcon name="science" />
+                  <span>Abrir Playground com Bots</span>
+                </button>
+              )}
             </div>
           </div>
         </details>

@@ -31,6 +31,7 @@ export interface LocalStorageViewProps {
   readonly onResetAllData: () => Promise<void>;
   readonly loadAllPackets: () => Promise<StoredPacketRecord[]>;
   readonly loadAllChatFiles: () => Promise<StoredChatFileRecord[]>;
+  readonly onEnterPlayground?: (() => void) | undefined;
 }
 
 type LocalStorageTab = 'packets' | 'chats' | 'communities';
@@ -109,6 +110,7 @@ export function LocalStorageView({
   onResetAllData,
   loadAllPackets,
   loadAllChatFiles,
+  onEnterPlayground,
 }: LocalStorageViewProps) {
   const [activeTab, setActiveTab] = useState<LocalStorageTab>('packets');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -689,6 +691,13 @@ export function LocalStorageView({
                       : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
                   </span>
                 </Button>
+
+                {onEnterPlayground && (
+                  <Button variant="outlined" size="sm" disabled={busy} onClick={onEnterPlayground}>
+                    <MaterialIcon name="science" className="text-[18px]" />
+                    <span>Abrir Modo Playground (Sandbox)</span>
+                  </Button>
+                )}
 
                 <Button
                   variant="danger"

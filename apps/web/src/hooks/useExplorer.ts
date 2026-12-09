@@ -349,12 +349,21 @@ function slugifySubject(communityId: string, title: string): string {
   return `${communityId}/${base || 'assunto'}-${suffix}`;
 }
 
-export function useExplorer() {
+export interface UseExplorerOptions {
+  readonly dbName?: string | undefined;
+  readonly forceOffline?: boolean | undefined;
+  readonly identityOverride?: LocalIdentity | null | undefined;
+}
+
+export function useExplorer(options?: UseExplorerOptions) {
   const storeRef = useRef<SintetizeLocalStore | null>(null);
   const transportRef = useRef<NostrTransport | null>(null);
+  const forceOffline = Boolean(options?.forceOffline);
 
   if (!storeRef.current) {
-    storeRef.current = new SintetizeLocalStore();
+    storeRef.current = new SintetizeLocalStore(
+      options?.dbName ? { dbName: options.dbName } : undefined,
+    );
   }
   if (!transportRef.current) {
     transportRef.current = new NostrTransport();
@@ -362,9 +371,12 @@ export function useExplorer() {
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [identity, setIdentity] = useState<LocalIdentity | null>(null);
+  const [storedIdentity, setStoredIdentity] = useState<LocalIdentity | null>(null);
+  const identity = options?.identityOverride ?? storedIdentity;
   const [communities, setCommunities] = useState<CommunityRecord[]>([]);
   const [selectedCommunityId, setSelectedCommunityId] = useState<string | null>(null);
+  const selectedCommunityIdRef = useRef<string | null>(null);
+  selectedCommunityIdRef.current = selectedCommunityId;
   const [projection, setProjection] = useState<CommunityProjection | null>(null);
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'live'>('idle');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -437,7 +449,10 @@ export function useExplorer() {
   useEffect(() => {
     let active = true;
     const store = storeRef.current!;
-    const transport = transportRef.current!;
+    if (!transportRef.current) {
+      transportRef.current = new NostrTransport();
+    }
+    const transport = transportRef.current;
 
     void (async () => {
       try {
@@ -448,7 +463,7 @@ export function useExplorer() {
         if (!active) {
           return;
         }
-        setIdentity(loadedId);
+        setStoredIdentity(loadedId);
         setCommunities(loadedComms);
         if (loadedComms.length > 0) {
           setSelectedCommunityId((prev) => prev ?? loadedComms[0]!.communityId);
@@ -466,7 +481,7 @@ export function useExplorer() {
 
     return () => {
       active = false;
-      transport.destroy();
+      transport?.destroy();
       if (transportRef.current === transport) {
         transportRef.current = null;
       }
@@ -514,7 +529,7 @@ export function useExplorer() {
         }
 
         const relays = normalizeRelayList(selectedCommunity.relays);
-        if (relays.length === 0) {
+        if (forceOffline || relays.length === 0) {
           if (!cancelled) {
             setSyncState('idle');
           }
@@ -622,6 +637,7 @@ export function useExplorer() {
   }, [
     selectedCommunity,
     identity,
+    forceOffline,
     resyncNonce,
     refreshProjection,
     refreshLocalPrefs,
@@ -639,6 +655,10 @@ export function useExplorer() {
       const saved = await store.savePacket(communityId, rawBytes);
       const nextProj = await refreshProjection(communityId);
       await refreshWorkshops(communityId, nextProj);
+
+      if (forceOffline) {
+        return { ...saved, acceptedCount: 0, totalRelays: 0 };
+      }
 
       if (saved.universe === 'stze' || saved.universe === 'cmnt') {
         const mediaUrl = resolveMediaServerUrl(nextProj?.activeConfig?.mediaServerUrl);
@@ -664,7 +684,7 @@ export function useExplorer() {
         totalRelays: cleanRelays.length,
       };
     },
-    [identity, refreshProjection, refreshWorkshops],
+    [forceOffline, identity, refreshProjection, refreshWorkshops],
   );
 
   const publishAndIngestChat = useCallback(
@@ -678,13 +698,17 @@ export function useExplorer() {
       const ingested = await store.ingestChatPacket(communityId, rawBytes);
       await refreshWorkshops(communityId, projectionRef.current);
 
+      if (forceOffline) {
+        return ingested;
+      }
+
       const cleanRelays = normalizeRelayList(relays);
       if (cleanRelays.length > 0) {
         await transport.publishPacket(cleanRelays, communityId, rawBytes, identity.privateKey);
       }
       return ingested;
     },
-    [identity, refreshWorkshops],
+    [forceOffline, identity, refreshWorkshops],
   );
 
   const getNextChatSeq = useCallback(
@@ -783,7 +807,7 @@ export function useExplorer() {
     (displayName: string) =>
       runAction(async () => {
         const created = await storeRef.current!.createIdentity(displayName);
-        setIdentity(created);
+        setStoredIdentity(created);
       }),
     [runAction],
   );
@@ -1788,10 +1812,11 @@ export function useExplorer() {
       runAction(async () => {
         const store = storeRef.current!;
         const activeIdentity =
-          identity ?? (await store.createIdentity(preferredName?.trim() || 'Moderador Teste'));
+          storedIdentity ??
+          (await store.createIdentity(preferredName?.trim() || 'Moderador Teste'));
 
-        if (!identity) {
-          setIdentity(activeIdentity);
+        if (!storedIdentity) {
+          setStoredIdentity(activeIdentity);
         }
 
         try {
@@ -1828,7 +1853,7 @@ export function useExplorer() {
           setSeedProgress(null);
         }
       }),
-    [identity, refreshProjection, refreshWorkshops, runAction],
+    [refreshProjection, refreshWorkshops, runAction, storedIdentity],
   );
 
   const uploadCommunityMedia = useCallback(
@@ -1872,7 +1897,7 @@ export function useExplorer() {
       runAction(async () => {
         const store = storeRef.current!;
         await store.clearAll();
-        setIdentity(null);
+        setStoredIdentity(null);
         setCommunities([]);
         setSelectedCommunityId(null);
         setProjection(null);
@@ -1887,11 +1912,39 @@ export function useExplorer() {
     [runAction],
   );
 
+  const getLocalStore = useCallback(() => storeRef.current!, []);
+
+  const reloadFromStore = useCallback(
+    async (targetCommunityId?: string | null) => {
+      const store = storeRef.current!;
+      const [loadedId, updatedCommunities] = await Promise.all([
+        store.getIdentity(),
+        store.listCommunities(),
+      ]);
+      setStoredIdentity(loadedId);
+      setCommunities(updatedCommunities);
+      const nextSelected =
+        targetCommunityId !== undefined
+          ? targetCommunityId
+          : (selectedCommunityIdRef.current ?? updatedCommunities[0]?.communityId ?? null);
+      setSelectedCommunityId(nextSelected);
+      if (nextSelected) {
+        const nextProj = await refreshProjection(nextSelected);
+        await refreshWorkshops(nextSelected, nextProj);
+      } else {
+        setProjection(null);
+        setWorkshopsByScope({});
+      }
+    },
+    [refreshProjection, refreshWorkshops],
+  );
+
   return {
     loading,
     busy,
     seedProgress,
     identity,
+    baseIdentity: storedIdentity,
     communities,
     selectedCommunity,
     selectedCommunityId,
@@ -1941,5 +1994,7 @@ export function useExplorer() {
     uploadCommunityMedia,
     resetAllData,
     notifyStatus,
+    getLocalStore,
+    reloadFromStore,
   };
 }

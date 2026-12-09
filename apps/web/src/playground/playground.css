@@ -1,0 +1,260 @@
+/* Estilos isolados do Modo Playground (Sandbox + Bots + Action Toasts) */
+
+.explorer-shell--playground {
+  --playground-bar-height: 48px;
+}
+
+.explorer-shell--playground .app-shell,
+.explorer-shell--playground .app-content,
+.explorer-shell--playground .discord-nav,
+.explorer-shell--playground .channel-sidebar {
+  height: calc(100dvh - var(--playground-bar-height));
+}
+
+.pg-bar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  min-height: var(--playground-bar-height, 48px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: linear-gradient(90deg, #1b2838 0%, #24364a 100%);
+  color: #f4f7fb;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  flex-wrap: wrap;
+}
+
+.pg-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.48);
+  color: #fde68a;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pg-badge--impersonating {
+  background: rgba(168, 85, 247, 0.24);
+  border-color: rgba(216, 180, 254, 0.55);
+  color: #f3e8ff;
+}
+
+.pg-persona-select {
+  height: 30px;
+  max-width: 210px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pg-persona-select option {
+  background: #1b2838;
+  color: #ffffff;
+}
+
+.pg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f4f7fb;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+
+.pg-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.pg-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pg-btn--active {
+  background: #15803d;
+  border-color: rgba(134, 239, 172, 0.45);
+  color: #ffffff;
+}
+
+.pg-btn--danger {
+  background: rgba(220, 38, 38, 0.22);
+  border-color: rgba(252, 165, 165, 0.36);
+  color: #fecaca;
+}
+
+.pg-btn--danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.35);
+}
+
+.pg-btn .material-symbols-rounded {
+  font-size: 16px;
+}
+
+/* Pilha de Action Toasts dos Bots */
+.pg-toast-stack {
+  position: fixed;
+  right: 18px;
+  bottom: 88px;
+  z-index: 65;
+  width: min(368px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .pg-toast-stack {
+    right: 12px;
+    bottom: calc(var(--gov-bottom-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 84px);
+  }
+}
+
+.pg-toast {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-lowest, #ffffff);
+  color: var(--md-sys-color-on-surface, #1a1c1e);
+  border: 1px solid var(--md-sys-color-outline-variant, #cfd8e3);
+  border-left: 4px solid #365b77;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  animation: pgToastSlideUp 190ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.pg-toast--improve {
+  border-left-color: #7c3aed;
+}
+
+.pg-toast--pick {
+  border-left-color: #0f766e;
+}
+
+.pg-toast--invite {
+  border-left-color: #d97706;
+}
+
+.pg-toast--chat {
+  border-left-color: #2563eb;
+}
+
+@keyframes pgToastSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pg-toast__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pg-toast__title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pg-toast__icon {
+  font-size: 17px;
+  color: var(--gov-primary, #365b77);
+  flex-shrink: 0;
+}
+
+.pg-toast__title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--md-sys-color-on-surface, #1a1c1e);
+}
+
+.pg-toast__detail {
+  font-size: 0.775rem;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-surface-variant, #475569);
+}
+
+.pg-toast__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pg-toast__action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--md-sys-color-outline-variant, #cfd8e3);
+  background: var(--md-sys-color-surface-container, #f1f5f9);
+  color: var(--md-sys-color-on-surface, #1e293b);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-toast__action-btn:hover {
+  background: var(--md-sys-color-surface-container-high, #e2e8f0);
+}
+
+.pg-toast__close {
+  border: none;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant, #64748b);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 6px;
+  display: inline-flex;
+}
+
+.pg-toast__close:hover {
+  background: rgba(100, 116, 139, 0.14);
+}

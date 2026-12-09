@@ -5,6 +5,7 @@ import {
   type ProposalTemplateSummaryView,
 } from '@sintetizing/domain';
 import { DEFAULT_PUBLIC_NOSTR_RELAYS } from '@sintetizing/network';
+import type { LocalIdentity } from '@sintetizing/storage';
 import {
   FormEvent,
   Suspense,
@@ -54,11 +55,86 @@ import {
   type SidebarPreferences,
 } from './utils/sidebar-preferences.js';
 
+import { ActionToastStack } from './playground/ActionToastStack.js';
+import { PLAYGROUND_DB_NAME } from './playground/bot-engine.js';
+import { PlaygroundBar } from './playground/PlaygroundBar.js';
+import { PlaygroundSetupDialog } from './playground/PlaygroundSetupDialog.js';
+import { usePlayground } from './playground/usePlayground.js';
+import './playground/playground.css';
+
 const DesktopShell = lazy(() => import('./shells/desktop/DesktopShell.js'));
 const MobileShell = lazy(() => import('./shells/mobile/MobileShell.js'));
 
+const PLAYGROUND_SESSION_KEY = 'sintetize.playground.active';
+
 export function App() {
-  const explorer = useExplorer();
+  const { navigate } = useAppRouter();
+  const [playgroundMode, setPlaygroundMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+    return window.sessionStorage.getItem(PLAYGROUND_SESSION_KEY) === '1';
+  });
+
+  const enterPlayground = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(PLAYGROUND_SESSION_KEY, '1');
+    }
+    navigate({ kind: 'root' }, { replace: true });
+    setPlaygroundMode(true);
+  }, [navigate]);
+
+  const exitPlayground = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(PLAYGROUND_SESSION_KEY);
+    }
+    navigate({ kind: 'root' }, { replace: true });
+    setPlaygroundMode(false);
+  }, [navigate]);
+
+  return (
+    <ExplorerApp
+      key={playgroundMode ? 'playground' : 'real'}
+      playgroundMode={playgroundMode}
+      onEnterPlayground={enterPlayground}
+      onExitPlayground={exitPlayground}
+    />
+  );
+}
+
+interface ExplorerAppProps {
+  readonly playgroundMode: boolean;
+  readonly onEnterPlayground: () => void;
+  readonly onExitPlayground: () => void;
+}
+
+function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: ExplorerAppProps) {
+  const [activeBotIdentity, setActiveBotIdentity] = useState<LocalIdentity | null>(null);
+  const [playgroundSetupOpen, setPlaygroundSetupOpen] = useState(false);
+
+  const explorer = useExplorer(
+    playgroundMode
+      ? {
+          dbName: PLAYGROUND_DB_NAME,
+          forceOffline: true,
+          identityOverride: activeBotIdentity,
+        }
+      : undefined,
+  );
+  const playground = usePlayground({
+    enabled: playgroundMode,
+    getLocalStore: explorer.getLocalStore,
+    baseIdentity: explorer.baseIdentity,
+    selectedCommunityId: explorer.selectedCommunityId,
+    projection: explorer.projection,
+    workshopsByScope: explorer.workshopsByScope,
+    reloadFromStore: explorer.reloadFromStore,
+  });
+
+  useEffect(() => {
+    setActiveBotIdentity(playgroundMode ? playground.identityOverride : null);
+  }, [playground.identityOverride, playgroundMode]);
+
   const { route, navigate } = useAppRouter();
   const viewportMode = useViewportMode();
 
@@ -405,6 +481,45 @@ export function App() {
     setShowSettingsModal(true);
   }, [explorer.selectedCommunity?.relays]);
 
+  const playgroundSetupDialog = playgroundMode ? (
+    <PlaygroundSetupDialog
+      open={playgroundSetupOpen}
+      onOpenChange={setPlaygroundSetupOpen}
+      hasCommunity={explorer.selectedCommunity !== null}
+      bots={playground.bots}
+      activePersonaPubHex={playground.activePersonaPubHex}
+      intervalMs={playground.intervalMs}
+      history={playground.history}
+      lastInviteCode={playground.lastInviteCode}
+      busy={playground.busy}
+      error={playground.error}
+      onCreateCommunity={async (input, opts) => {
+        const createdId = await playground.createCommunity(input, opts);
+        if (createdId) {
+          navigate({ kind: 'feed', communityId: createdId }, { replace: true });
+        }
+      }}
+      onAssumePersona={playground.assumePersona}
+      onStepBot={(botId) => void playground.stepOnce(botId)}
+      onToggleBotEnabled={playground.toggleBotEnabled}
+      onInviteExtraBot={playground.inviteExtraBot}
+      onGenerateInviteForUser={async () => {
+        await playground.generateInviteForUser();
+      }}
+      onChangeIntervalMs={playground.setIntervalMs}
+      onWipePlayground={async () => {
+        await playground.wipePlayground();
+        onExitPlayground();
+      }}
+      onCopyText={(text) => {
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          void navigator.clipboard.writeText(text);
+          explorer.notifyStatus('Código copiado para a área de transferência.');
+        }
+      }}
+    />
+  ) : null;
+
   if (explorer.loading) {
     return (
       <div className="explorer-shell">
@@ -416,6 +531,52 @@ export function App() {
   }
 
   if (!explorer.identity) {
+    if (playgroundMode) {
+      return (
+        <div className="explorer-shell explorer-shell--playground">
+          <PlaygroundBar
+            humanDisplayName="Você (Treino)"
+            bots={playground.bots}
+            activePersonaPubHex={playground.activePersonaPubHex}
+            isImpersonatingBot={playground.isImpersonatingBot}
+            hasCommunity={false}
+            autoPlay={playground.autoPlay}
+            busy={playground.busy}
+            onChangePersona={playground.assumePersona}
+            onToggleAutoPlay={() => playground.setAutoPlay((prev) => !prev)}
+            onStepOnce={() => void playground.stepOnce()}
+            onOpenSetup={() => setPlaygroundSetupOpen(true)}
+            onExitPlayground={onExitPlayground}
+          />
+          <div className="card onboarding-card">
+            <div className="card__header">
+              <div className="topbar__brand">
+                <MaterialIcon name="science" filled />
+                <h1 className="md-headline-small">Playground Isolado</h1>
+              </div>
+            </div>
+            <p className="md-body-medium mb-4">
+              Crie uma comunidade de treino com bots para testar propostas, melhorias (diff),
+              quórum, confirmação dupla de convites e oficina — tudo em um banco local separado, sem
+              afetar seus dados reais.
+            </p>
+            <div className="flex flex-wrap gap-2.5">
+              <Button type="button" variant="primary" onClick={() => setPlaygroundSetupOpen(true)}>
+                <MaterialIcon name="add_circle" />
+                <span>Criar comunidade com bots</span>
+              </Button>
+              <Button type="button" variant="outlined" onClick={onExitPlayground}>
+                <MaterialIcon name="arrow_back" />
+                <span>Voltar ao app real</span>
+              </Button>
+            </div>
+          </div>
+
+          {playgroundSetupDialog}
+        </div>
+      );
+    }
+
     const handleOnboard = (e: FormEvent) => {
       e.preventDefault();
       if (!displayNameInput.trim()) {
@@ -471,6 +632,15 @@ export function App() {
                   ? 'Gerando seed...'
                   : 'Popular Seed de Grande Porte'}
               </span>
+            </button>
+            <button
+              type="button"
+              className="btn btn--outlined"
+              disabled={explorer.busy}
+              onClick={onEnterPlayground}
+            >
+              <MaterialIcon name="science" />
+              <span>Experimentar Playground (com Bots)</span>
             </button>
           </div>
           {explorer.seedProgress && <p className="md-body-medium mt-3">{explorer.seedProgress}</p>}
@@ -790,6 +960,7 @@ export function App() {
                   onEndorseInvite={explorer.endorseInvite}
                   onLeaveCommunity={explorer.leaveCommunity}
                   onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+                  onEnterPlayground={playgroundMode ? undefined : onEnterPlayground}
                 />
               </div>
             </div>
@@ -855,6 +1026,7 @@ export function App() {
           }}
           loadAllPackets={explorer.listAllStoredPackets}
           loadAllChatFiles={explorer.listAllChatFiles}
+          onEnterPlayground={playgroundMode ? undefined : onEnterPlayground}
         />
       )}
 
@@ -1130,7 +1302,25 @@ export function App() {
 
   return (
     <MediaRuntimeProvider value={mediaRuntimeValue}>
-      <div className="explorer-shell">
+      <div
+        className={playgroundMode ? 'explorer-shell explorer-shell--playground' : 'explorer-shell'}
+      >
+        {playgroundMode && (
+          <PlaygroundBar
+            humanDisplayName={explorer.baseIdentity?.displayName ?? 'Você (Treino)'}
+            bots={playground.bots}
+            activePersonaPubHex={playground.activePersonaPubHex}
+            isImpersonatingBot={playground.isImpersonatingBot}
+            hasCommunity={explorer.selectedCommunity !== null}
+            autoPlay={playground.autoPlay}
+            busy={playground.busy}
+            onChangePersona={playground.assumePersona}
+            onToggleAutoPlay={() => playground.setAutoPlay((prev) => !prev)}
+            onStepOnce={() => void playground.stepOnce()}
+            onOpenSetup={() => setPlaygroundSetupOpen(true)}
+            onExitPlayground={onExitPlayground}
+          />
+        )}
         <Suspense fallback={<div className="app-shell">{mainContent}</div>}>
           {viewportMode === 'mobile' ? (
             <MobileShell
@@ -1525,6 +1715,32 @@ export function App() {
             </form>
           )}
         </Dialog>
+
+        {playgroundMode && (
+          <>
+            <ActionToastStack
+              toasts={playground.toasts}
+              activePersonaPubHex={playground.activePersonaPubHex}
+              onDismiss={playground.dismissToast}
+              onNavigate={navigateAndClose}
+              onAssumeBot={(pubHex) => {
+                playground.assumePersona(pubHex);
+                const bot = playground.bots.find((b) => b.identity.publicKeyHex === pubHex);
+                if (bot) {
+                  explorer.notifyStatus(`Atuando agora como ${bot.identity.displayName}.`);
+                }
+              }}
+              onPauseHover={playground.setPausedHover}
+              onCopyInvite={(code) => {
+                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                  void navigator.clipboard.writeText(code);
+                  explorer.notifyStatus('Convite do bot copiado!');
+                }
+              }}
+            />
+            {playgroundSetupDialog}
+          </>
+        )}
       </div>
     </MediaRuntimeProvider>
   );
