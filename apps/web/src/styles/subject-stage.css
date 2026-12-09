@@ -344,6 +344,24 @@
     transform 0.12s ease;
 }
 
+@media (max-width: 420px) {
+  .workshop-corner-docks {
+    right: 12px;
+    gap: 6px;
+  }
+
+  .workshop-corner-docks--left {
+    right: auto;
+    left: 12px;
+  }
+
+  .workshop-corner-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+}
+
 .workshop-corner-btn:hover {
   background-color: var(--md-sys-color-surface-container);
 }

@@ -1,4 +1,9 @@
 import {
+  buildChatSynthesisExportMarkdown,
+  buildProposalDraftExportMarkdown,
+  buildSubjectSynthesisExportMarkdown,
+  computeProposalContentHash,
+  type ImportedProposalData,
   instantiateTemplateFields,
   type MemberView,
   type PickHistoryEntry,
@@ -19,6 +24,7 @@ import type {
   SendChatMessageInput,
 } from '../../hooks/useExplorer.js';
 import { computeHeatInfo, shortHex } from '../../utils/format.js';
+import { downloadTextFile, slugifyFilename } from '../../utils/file-download.js';
 import { inferProposalTemplate } from '../../utils/proposal-origin.js';
 import type { GraphFocus } from '../../utils/sankey-graph.js';
 import {
@@ -38,6 +44,7 @@ import {
 } from '../ProposalDocumentFields.js';
 import { SubjectWorkshopPanel } from '../SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
+import { type AiAssistantModalMode, ProposalAiAssistantModal } from './ProposalAiAssistantModal.js';
 import { ProposalDocumentEditor } from './ProposalDocumentEditor.js';
 import { ProposalRankedList } from './ProposalRankedList.js';
 import { SubjectStageHeader } from './SubjectStageHeader.js';
@@ -119,6 +126,11 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     appliedTemplate,
   } = composerHistory.present;
   const [composerError, setComposerError] = useState<string | null>(null);
+  const [duplicateProposalMatch, setDuplicateProposalMatch] = useState<ProposalSummaryView | null>(
+    null,
+  );
+  const [aiModalMode, setAiModalMode] = useState<AiAssistantModalMode | null>(null);
+  useDrawerHistory(aiModalMode !== null, () => setAiModalMode(null));
   const [templateSheetOpen, setTemplateSheetOpen] = useState(false);
   useDrawerHistory(templateSheetOpen, () => setTemplateSheetOpen(false));
   const [visitNew, setVisitNew] = useState<{ key: string; ids: ReadonlySet<string> }>(() => ({
@@ -196,7 +208,9 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setShowDiff(false);
     setComposer({ open: false, base: null });
     setTemplateSheetOpen(false);
+    setAiModalMode(null);
     setComposerError(null);
+    setDuplicateProposalMatch(null);
   }, [subject.scope]);
 
   const newProposalIds = visitNew.key === visitKey ? visitNew.ids : new Set<string>();
@@ -232,12 +246,84 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       appliedTemplate: base ? inferProposalTemplate(base.fields, props.templates) : null,
     });
     setComposerError(null);
+    setDuplicateProposalMatch(null);
   };
 
   const closeComposer = () => {
     setComposer({ open: false, base: null });
     setTemplateSheetOpen(false);
     setComposerError(null);
+    setDuplicateProposalMatch(null);
+  };
+
+  const buildAiTextPrompt = () => {
+    if (aiModalMode === 'chat') {
+      return buildChatSynthesisExportMarkdown({
+        categoryTitle: props.categoryTitle,
+        subject,
+        workshop: props.workshop ?? null,
+      });
+    }
+    if (aiModalMode === 'proposal' || composer.open) {
+      return buildProposalDraftExportMarkdown({
+        subject,
+        currentTitle: composerTitle,
+        currentFields: composerFields,
+        baseProposal: composer.base,
+        templateTitle: appliedTemplate?.title ?? null,
+      });
+    }
+    return buildSubjectSynthesisExportMarkdown({
+      categoryTitle: props.categoryTitle,
+      subject,
+      proposals: subjectProposals,
+      workshop: props.workshop,
+      includeWorkshop: true,
+    });
+  };
+
+  const handleDownloadFileForAi = () => {
+    if (aiModalMode === 'chat') {
+      const markdown = buildChatSynthesisExportMarkdown({
+        categoryTitle: props.categoryTitle,
+        subject,
+        workshop: props.workshop ?? null,
+      });
+      downloadTextFile(`sintetize-chat-${slugifyFilename(subject.title)}.md`, markdown);
+      return;
+    }
+    const markdown = buildSubjectSynthesisExportMarkdown({
+      categoryTitle: props.categoryTitle,
+      subject,
+      proposals: subjectProposals,
+      workshop: props.workshop,
+      includeWorkshop: true,
+    });
+    downloadTextFile(`sintetize-assunto-${slugifyFilename(subject.title)}.md`, markdown);
+  };
+
+  const handleApplyImportedProposal = (imported: ImportedProposalData) => {
+    setWorkshopDrawer('closed');
+    setShowDiff(false);
+    setTemplateSheetOpen(false);
+    props.onSelectProposal(null);
+    if (!composer.open) {
+      setComposer({ open: true, base: null });
+      composerHistory.reset({
+        title: imported.title,
+        deadlineInput: unixSecondsToLocalInput(subject.deadlineUnixSeconds),
+        fields: imported.fields,
+        appliedTemplate: null,
+      });
+    } else {
+      composerHistory.commit((prev) => ({
+        ...prev,
+        title: imported.title,
+        fields: imported.fields,
+      }));
+    }
+    setComposerError(null);
+    setDuplicateProposalMatch(null);
   };
 
   const handlePublishComposer = async () => {
@@ -250,10 +336,29 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     });
     if (validationErr) {
       setComposerError(validationErr);
+      setDuplicateProposalMatch(null);
+      return;
+    }
+
+    const effectiveDeadline = deadlineUnixSeconds ?? subject.deadlineUnixSeconds ?? null;
+    const candidateHash = computeProposalContentHash({
+      scope: subject.scope,
+      title: composerTitle.trim(),
+      fields: composerFields,
+      deadlineUnixSeconds: effectiveDeadline,
+    });
+    const existingDup =
+      subjectProposals.find((p) => p.isVotingOpen && p.contentHashHex === candidateHash) ?? null;
+    if (existingDup) {
+      setDuplicateProposalMatch(existingDup);
+      setComposerError(
+        'Já existe uma proposta idêntica aberta neste assunto. Apoie a proposta existente em vez de duplicar.',
+      );
       return;
     }
 
     setComposerError(null);
+    setDuplicateProposalMatch(null);
     const firstText = composerFields.find((f) => f.kind === 'TEXT');
     const summaryBody =
       firstText && firstText.kind === 'TEXT' ? firstText.text.slice(0, 300) : composerTitle.trim();
@@ -420,34 +525,57 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
       <div className="subject-stage-body">
         {composer.open ? (
-          <ProposalDocumentEditor
-            subject={subject}
-            baseProposal={composer.base}
-            appliedTemplate={appliedTemplate}
-            title={composerTitle}
-            deadlineInput={composerDeadlineInput}
-            fields={composerFields}
-            error={composerError}
-            busy={busy}
-            onChangeTitle={(next) => {
-              composerHistory.commit((prev) => ({ ...prev, title: next }), 'title');
-              if (composerError) setComposerError(null);
-            }}
-            onChangeDeadlineInput={(next) => {
-              composerHistory.commit((prev) => ({ ...prev, deadlineInput: next }));
-              if (composerError) setComposerError(null);
-            }}
-            onChangeFields={(next) => {
-              const sameStructure =
-                next.length === composerFields.length &&
-                next.every((f, i) => f.fieldId === composerFields[i]?.fieldId);
-              composerHistory.commit(
-                (prev) => ({ ...prev, fields: next }),
-                sameStructure ? 'field-edit' : undefined,
-              );
-              if (composerError) setComposerError(null);
-            }}
-          />
+          <div className="stack gap-2.5">
+            {duplicateProposalMatch && (
+              <div className="banner banner--warning flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Proposta existente: <strong>{duplicateProposalMatch.title}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--outlined"
+                  onClick={() => {
+                    const targetId = duplicateProposalMatch.docIdHex;
+                    closeComposer();
+                    openProposalPage(targetId);
+                  }}
+                >
+                  <span>Abrir proposta existente</span>
+                </button>
+              </div>
+            )}
+            <ProposalDocumentEditor
+              subject={subject}
+              baseProposal={composer.base}
+              appliedTemplate={appliedTemplate}
+              title={composerTitle}
+              deadlineInput={composerDeadlineInput}
+              fields={composerFields}
+              error={composerError}
+              busy={busy}
+              onChangeTitle={(next) => {
+                composerHistory.commit((prev) => ({ ...prev, title: next }), 'title');
+                if (composerError) setComposerError(null);
+                if (duplicateProposalMatch) setDuplicateProposalMatch(null);
+              }}
+              onChangeDeadlineInput={(next) => {
+                composerHistory.commit((prev) => ({ ...prev, deadlineInput: next }));
+                if (composerError) setComposerError(null);
+                if (duplicateProposalMatch) setDuplicateProposalMatch(null);
+              }}
+              onChangeFields={(next) => {
+                const sameStructure =
+                  next.length === composerFields.length &&
+                  next.every((f, i) => f.fieldId === composerFields[i]?.fieldId);
+                composerHistory.commit(
+                  (prev) => ({ ...prev, fields: next }),
+                  sameStructure ? 'field-edit' : undefined,
+                );
+                if (composerError) setComposerError(null);
+                if (duplicateProposalMatch) setDuplicateProposalMatch(null);
+              }}
+            />
+          </div>
         ) : selectedProposal ? (
           renderProposalDocumentPage(selectedProposal)
         ) : subjectProposals.length === 0 ? (
@@ -545,6 +673,21 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
             <button
               type="button"
+              className={
+                aiModalMode === 'proposal'
+                  ? 'workshop-corner-btn workshop-corner-btn--active'
+                  : 'workshop-corner-btn'
+              }
+              disabled={busy}
+              aria-label="Usar IA"
+              title="Usar IA"
+              onClick={() => setAiModalMode('proposal')}
+            >
+              <MaterialIcon name="auto_awesome" />
+            </button>
+
+            <button
+              type="button"
               className="workshop-corner-btn workshop-corner-btn--primary"
               disabled={busy}
               aria-label="Publicar proposta"
@@ -638,6 +781,21 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
           <button
             type="button"
+            className={
+              aiModalMode === 'subject'
+                ? 'workshop-corner-btn workshop-corner-btn--active'
+                : 'workshop-corner-btn'
+            }
+            disabled={busy}
+            aria-label="Usar IA"
+            title="Usar IA"
+            onClick={() => setAiModalMode('subject')}
+          >
+            <MaterialIcon name="auto_awesome" />
+          </button>
+
+          <button
+            type="button"
             className="workshop-corner-btn workshop-corner-btn--primary"
             disabled={busy}
             onClick={() => openComposer(null)}
@@ -670,15 +828,31 @@ export function SubjectStageView(props: SubjectStageViewProps) {
                   {workshopDrawer === 'chat' ? 'Chat' : 'Rascunhos'}
                 </span>
               </div>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setWorkshopDrawer('closed')}
-                aria-label="Fechar"
-                title="Fechar"
-              >
-                <MaterialIcon name="close" />
-              </button>
+              <div className="flex items-center gap-1">
+                {workshopDrawer === 'chat' && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    disabled={busy || chatCount === 0}
+                    onClick={() => setAiModalMode('chat')}
+                    aria-label="Usar IA neste chat"
+                    title={
+                      chatCount === 0 ? 'Envie mensagens no chat primeiro' : 'Usar IA neste chat'
+                    }
+                  >
+                    <MaterialIcon name="auto_awesome" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setWorkshopDrawer('closed')}
+                  aria-label="Fechar"
+                  title="Fechar"
+                >
+                  <MaterialIcon name="close" />
+                </button>
+              </div>
             </header>
             <div className="workshop-sheet__body">
               <SubjectWorkshopPanel
@@ -701,6 +875,21 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           </aside>
         </div>
       )}
+
+      <ProposalAiAssistantModal
+        open={aiModalMode !== null}
+        mode={aiModalMode ?? 'subject'}
+        subject={subject}
+        existingProposals={subjectProposals}
+        onClose={() => setAiModalMode(null)}
+        onBuildTextPrompt={buildAiTextPrompt}
+        onDownloadFilePrompt={handleDownloadFileForAi}
+        onApplyImported={handleApplyImportedProposal}
+        onOpenExistingProposal={(docIdHex) => {
+          closeComposer();
+          openProposalPage(docIdHex);
+        }}
+      />
 
       <TemplatePickerSheet
         open={composer.open && !composer.base && templateSheetOpen}

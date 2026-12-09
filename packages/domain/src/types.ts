@@ -197,6 +197,8 @@ export interface ProposalSummaryView {
   readonly status: ProposalStatus;
   readonly isVotingOpen: boolean;
   readonly supersededByDocIdHex: string | null;
+  readonly contentHashHex: string;
+  readonly duplicateOfDocIdHex: string | null;
   readonly pickCount: number;
   readonly supporterPubs: readonly string[];
 }

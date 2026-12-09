@@ -7,3 +7,5 @@ export * from './proposal-templates.js';
 export * from './media-index.js';
 export * from './epoch-curation.js';
 export * from './push-policy.js';
+export * from './proposal-content-hash.js';
+export * from './proposal-ai-exchange.js';

@@ -57,6 +57,7 @@ import {
   type PickEventRecord,
   type VerifiedEnvelope,
 } from './projection-helpers.js';
+import { computeProposalContentHash } from './proposal-content-hash.js';
 import {
   BUILTIN_PROPOSAL_TEMPLATES,
   BUILTIN_TEMPLATE_CATEGORIES,
@@ -413,6 +414,7 @@ function buildContentViews(
   interface DraftProposalView extends ProposalSummaryView {
     status: ProposalStatus;
     supersededByDocIdHex: string | null;
+    duplicateOfDocIdHex: string | null;
   }
 
   const proposalsRaw: DraftProposalView[] = [];
@@ -490,6 +492,13 @@ function buildContentViews(
       status: 'OPEN',
       isVotingOpen,
       supersededByDocIdHex: null,
+      contentHashHex: computeProposalContentHash({
+        scope: env.scope,
+        title: titleBlock ? readUtf8Block(titleBlock) : 'Proposta',
+        fields,
+        deadlineUnixSeconds,
+      }),
+      duplicateOfDocIdHex: null,
       pickCount: supporterPubs.length,
       supporterPubs,
     };
@@ -500,9 +509,31 @@ function buildContentViews(
     proposalsByScope.set(env.scope, list);
   }
 
-  // 3. Fecha status (CONSENSUS / APPROVED / EXPIRED) e detecta substituições sem apoios
+  // 3. Deduplicação determinística por contentHash, fechamento de status e substituições sem apoios
   for (const scopeProps of proposalsByScope.values()) {
-    const expiredCandidates = scopeProps.filter((p) => !p.isVotingOpen);
+    const byContentHash = new Map<string, DraftProposalView[]>();
+    for (const prop of scopeProps) {
+      const group = byContentHash.get(prop.contentHashHex) ?? [];
+      group.push(prop);
+      byContentHash.set(prop.contentHashHex, group);
+    }
+
+    for (const group of byContentHash.values()) {
+      if (group.length <= 1) {
+        continue;
+      }
+      group.sort((a, b) => a.timestampMs - b.timestampMs || a.docIdHex.localeCompare(b.docIdHex));
+      const winner = group[0]!;
+      for (let i = 1; i < group.length; i += 1) {
+        const dup = group[i]!;
+        dup.duplicateOfDocIdHex = winner.docIdHex;
+        dup.supersededByDocIdHex = winner.docIdHex;
+      }
+    }
+
+    const expiredCandidates = scopeProps.filter(
+      (p) => !p.isVotingOpen && p.duplicateOfDocIdHex === null,
+    );
     let winningExpiredId: string | null = null;
 
     if (expiredCandidates.length > 0) {
@@ -534,11 +565,13 @@ function buildContentViews(
         prop.status = prop.docIdHex === winningExpiredId ? 'APPROVED' : 'EXPIRED';
       }
 
-      if (prop.pickCount === 0) {
+      if (prop.duplicateOfDocIdHex === null && prop.pickCount === 0) {
         const newerAuthorForks = scopeProps
           .filter(
             (other) =>
-              other.parentHashHex === prop.docIdHex && other.authorPubHex === prop.authorPubHex,
+              other.duplicateOfDocIdHex === null &&
+              other.parentHashHex === prop.docIdHex &&
+              other.authorPubHex === prop.authorPubHex,
           )
           .sort((a, b) => b.timestampMs - a.timestampMs || b.docIdHex.localeCompare(a.docIdHex));
         if (newerAuthorForks.length > 0) {
@@ -550,7 +583,8 @@ function buildContentViews(
 
   const subjects: SubjectSummaryView[] = rawSubjects.map((s) => ({
     ...s,
-    proposalCount: proposalsByScope.get(s.scope)?.length ?? 0,
+    proposalCount:
+      proposalsByScope.get(s.scope)?.filter((p) => p.duplicateOfDocIdHex === null).length ?? 0,
   }));
 
   const categories: CategorySummaryView[] = [];

@@ -1,6 +1,7 @@
 import {
   BUILTIN_TEMPLATE_CATEGORIES,
   CommunityProjection,
+  computeProposalContentHash,
   instantiateTemplateFields,
   MemberView,
   ProposalFieldView,
@@ -68,6 +69,13 @@ function toDiffableProposal(tpl: ProposalTemplateSummaryView): ProposalSummaryVi
     status: 'OPEN',
     isVotingOpen: true,
     supersededByDocIdHex: null,
+    contentHashHex: computeProposalContentHash({
+      scope: tpl.scope,
+      title: tpl.title,
+      fields: tpl.fields,
+      deadlineUnixSeconds: null,
+    }),
+    duplicateOfDocIdHex: null,
     pickCount: tpl.pickCount,
     supporterPubs: tpl.supporterPubs,
   };

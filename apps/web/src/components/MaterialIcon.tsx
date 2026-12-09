@@ -6,6 +6,7 @@ export type MaterialIconName =
   | 'arrow_back'
   | 'arrow_downward'
   | 'arrow_upward'
+  | 'auto_awesome'
   | 'ballot'
   | 'calendar_today'
   | 'category'

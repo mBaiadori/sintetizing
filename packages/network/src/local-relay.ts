@@ -1,6 +1,10 @@
 import { bytesToHex } from '@noble/hashes/utils';
+import { computeProposalContentHashFromDocument } from '@sintetizing/domain';
 import {
+  type BinaryDocument,
   calculateDocId,
+  decodeTLVBlocks,
+  DocType,
   RELAY_INFRA_DEFAULTS,
   type RelayInfraLimits,
   unpackAndVerifyDocument,
@@ -86,6 +90,44 @@ function getTag(event: Event, name: string): string {
   return findTagValue(event, name) ?? '-';
 }
 
+function extractProposalContentKey(event: Event): string | null {
+  if (event.kind !== SINTETIZE_NOSTR_KIND) {
+    return null;
+  }
+  const commTag = findTagValue(event, 't');
+  if (!commTag) {
+    return null;
+  }
+  try {
+    const rawBytes = base64ToBytes(event.content);
+    if (
+      rawBytes.length < WIRE_CONSTANTS.HEADER_SIZE ||
+      rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE
+    ) {
+      return null;
+    }
+    if (rawBytes[1] !== DocType.PROPOSAL) {
+      return null;
+    }
+    const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+    const doc: BinaryDocument = {
+      version: rawBytes[0]!,
+      docType: rawBytes[1]!,
+      authorPub: rawBytes.slice(2, 34),
+      seq: view.getUint32(34, false),
+      signature: rawBytes.slice(38, 102),
+      blocks: decodeTLVBlocks(rawBytes.slice(WIRE_CONSTANTS.HEADER_SIZE)),
+    };
+    const parsed = computeProposalContentHashFromDocument(doc);
+    if (!parsed) {
+      return null;
+    }
+    return `${commTag}:${parsed.scope}:${parsed.contentHashHex}`;
+  } catch {
+    return null;
+  }
+}
+
 function extractClientIp(req: IncomingMessage): string {
   const cfIp = req.headers['cf-connecting-ip'];
   if (typeof cfIp === 'string' && cfIp.trim()) {
@@ -117,6 +159,7 @@ export class LocalNostrRelay {
 
   private readonly events = new Map<string, Event>();
   private readonly seenPacketHashes = new Set<string>();
+  private readonly seenProposalContentKeys = new Set<string>();
   private readonly subscriptions = new Map<WebSocket, Map<string, ClientSubscription>>();
   private readonly clientIpByWs = new Map<WebSocket, string>();
   private readonly connectionsByIp = new Map<string, number>();
@@ -343,8 +386,9 @@ export class LocalNostrRelay {
       if (rawBytes.length === 0 || rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
         return 'invalid: TLV payload out of size bounds';
       }
+      let doc: BinaryDocument;
       try {
-        await unpackAndVerifyDocument(rawBytes);
+        doc = await unpackAndVerifyDocument(rawBytes);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'TLV verification failed';
         return `invalid: ${msg}`;
@@ -354,6 +398,16 @@ export class LocalNostrRelay {
         const actualDocId = bytesToHex(calculateDocId(rawBytes));
         if (declaredHash.toLowerCase() !== actualDocId) {
           return 'invalid: h tag mismatch with TLV docId';
+        }
+      }
+      if (doc.docType === DocType.PROPOSAL) {
+        const commTag = findTagValue(candidate, 't');
+        const parsed = computeProposalContentHashFromDocument(doc);
+        if (commTag && parsed) {
+          const contentKey = `${commTag}:${parsed.scope}:${parsed.contentHashHex}`;
+          if (this.seenProposalContentKeys.has(contentKey)) {
+            return 'duplicate: identical proposal content already exists in this subject';
+          }
         }
       }
     }
@@ -400,6 +454,10 @@ export class LocalNostrRelay {
     this.events.set(candidate.id, candidate);
     if (packetHash !== '-') {
       this.seenPacketHashes.add(packetHash);
+    }
+    const proposalKey = extractProposalContentKey(candidate);
+    if (proposalKey !== null) {
+      this.seenProposalContentKeys.add(proposalKey);
     }
     return true;
   }
