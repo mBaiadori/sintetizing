@@ -8,6 +8,7 @@ node_modules
 # Test outputs and simulations
 packages/wire/test-output/
 packages/wire/dist/
+apps/web/dist/
 packages/wire/coverage/
 *.stze
 simulacao-rede-resultado.json
