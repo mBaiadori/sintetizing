@@ -167,7 +167,19 @@ export function ProposalDocumentEditor({
   };
 
   const addField = (kind: ProposalFieldView['kind']) => {
-    const created = createDefaultField(kind);
+    let created = createDefaultField(kind);
+    if (created.kind === 'ARTICLE') {
+      const maxArt = fields.reduce(
+        (max, f) => (f.kind === 'ARTICLE' ? Math.max(max, f.articleNum) : max),
+        0,
+      );
+      const nextNum = maxArt + 1;
+      created = {
+        ...created,
+        articleNum: nextNum,
+        label: `Art. ${nextNum}`,
+      };
+    }
     pendingFocusFieldIdRef.current = created.fieldId;
     setSelectedFieldId(created.fieldId);
     onChangeFields([...fields, created]);
@@ -508,7 +520,7 @@ export function ProposalDocumentEditor({
                       data-primary-input="true"
                       className="proposal-field-value__label proposal-notion-value__label"
                       aria-label="Descrição do valor"
-                      placeholder="Descrição do valor"
+                      placeholder="Descrição do valor (ex.: Orçamento)"
                       value={field.label}
                       disabled={busy}
                       onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
@@ -565,13 +577,11 @@ export function ProposalDocumentEditor({
                 )}
 
                 {field.kind === 'MEDIA' && (
-                  <div className="proposal-notion-media">
-                    <ProposalMediaFieldEditor
-                      field={field}
-                      variant="seamless"
-                      onChange={(next) => updateFieldAt(idx, next)}
-                    />
-                  </div>
+                  <ProposalMediaFieldEditor
+                    field={field}
+                    variant="seamless"
+                    onChange={(next) => updateFieldAt(idx, next)}
+                  />
                 )}
 
                 {field.kind === 'TABLE' && (
@@ -580,7 +590,7 @@ export function ProposalDocumentEditor({
                       type="text"
                       className="proposal-field-card__label proposal-notion-card__label"
                       aria-label="Título da tabela"
-                      placeholder="Título da tabela"
+                      placeholder="Título da tabela (opcional)"
                       value={field.label}
                       disabled={busy}
                       onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
@@ -714,6 +724,7 @@ export function ProposalDocumentEditor({
                       </span>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         aria-label="Número do artigo"
                         className="proposal-field-card__label proposal-notion-article-num gov-tabular"

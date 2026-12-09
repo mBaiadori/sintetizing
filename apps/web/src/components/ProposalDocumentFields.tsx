@@ -117,7 +117,7 @@ function makeFieldId(prefix: string): string {
 export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFieldView {
   switch (kind) {
     case 'SUBTITLE':
-      return { kind: 'SUBTITLE', fieldId: makeFieldId('sub'), label: 'Nova Seção' };
+      return { kind: 'SUBTITLE', fieldId: makeFieldId('sub'), label: '' };
     case 'TEXT':
       return {
         kind: 'TEXT',
@@ -129,7 +129,7 @@ export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFie
       return {
         kind: 'VALUE',
         fieldId: makeFieldId('val'),
-        label: 'Orçamento',
+        label: '',
         amountCents: 0,
         unit: 'BRL',
       };
@@ -137,14 +137,14 @@ export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFie
       return {
         kind: 'LINK',
         fieldId: makeFieldId('lnk'),
-        label: 'Referência',
-        url: 'https://',
+        label: '',
+        url: '',
       };
     case 'MEDIA':
       return {
         kind: 'MEDIA',
         fieldId: makeFieldId('med'),
-        label: 'Arquivo anexo',
+        label: '',
         sha256: '',
         mimeType: 'image/webp',
         sizeBytes: 0,
@@ -153,7 +153,7 @@ export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFie
       return {
         kind: 'TABLE',
         fieldId: makeFieldId('tbl'),
-        label: 'Tabela',
+        label: '',
         columns: ['Item', 'Detalhe'],
         rows: [['', '']],
       };
@@ -328,6 +328,7 @@ export function ProposalMediaFieldEditor({
   const [uploadInfo, setUploadInfo] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [showReuseSelect, setShowReuseSelect] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -389,12 +390,124 @@ export function ProposalMediaFieldEditor({
     }
   };
 
+  if (variant === 'seamless') {
+    const hasFile = Boolean(field.sha256);
+    const iconName = !hasFile
+      ? 'upload_file'
+      : field.mimeType === 'application/pdf'
+        ? 'picture_as_pdf'
+        : field.mimeType.startsWith('image/')
+          ? 'image'
+          : 'description';
+
+    return (
+      <div className="stack-sm">
+        <div className="proposal-field-link proposal-notion-media-row">
+          <MaterialIcon name={iconName} />
+          <div className="proposal-field-link__main flex-1">
+            <input
+              type="text"
+              data-primary-input="true"
+              className="proposal-field-link__label proposal-notion-media__label"
+              aria-label="Legenda do anexo"
+              placeholder="Nome ou legenda do anexo"
+              value={field.label}
+              onChange={(e) => onChange({ ...field, label: e.target.value })}
+            />
+            <span className="proposal-field-link__url gov-tabular">
+              {hasFile
+                ? `${formatMediaTypeLabel(field.mimeType)} · ${Math.max(1, Math.round(field.sizeBytes / 1024))} KB`
+                : mediaServerUrl
+                  ? 'Nenhum arquivo selecionado'
+                  : 'Servidor de mídia não configurado'}
+            </span>
+          </div>
+
+          <label
+            className={
+              uploading
+                ? 'btn btn--tonal btn--sm cursor-wait shrink-0'
+                : 'btn btn--tonal btn--sm cursor-pointer shrink-0'
+            }
+          >
+            <span>{uploading ? 'Enviando...' : hasFile ? 'Trocar' : 'Anexar'}</span>
+            <input
+              type="file"
+              accept={ACCEPTED_MEDIA_FILE_INPUT}
+              disabled={uploading || !onUploadMedia}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                void handleFileChange(file);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        </div>
+
+        {previewUrl && (
+          <img
+            src={previewUrl}
+            alt={field.label || 'Prévia da imagem'}
+            className="max-h-[240px] max-w-full rounded-[var(--radius-sm)] border border-outline-variant object-contain"
+          />
+        )}
+
+        {communityMediaFiles.length > 0 && (
+          <div className="proposal-notion-media-reuse">
+            {!showReuseSelect ? (
+              <button
+                type="button"
+                className="proposal-notion-ghost-btn"
+                onClick={() => setShowReuseSelect(true)}
+              >
+                Reutilizar arquivo da comunidade
+              </button>
+            ) : (
+              <select
+                className="select"
+                aria-label="Reutilizar arquivo da comunidade"
+                value={
+                  communityMediaFiles.some((f) => f.sha256 === field.sha256) ? field.sha256 : ''
+                }
+                onChange={(e) => {
+                  const picked = communityMediaFiles.find((f) => f.sha256 === e.target.value);
+                  if (!picked) {
+                    return;
+                  }
+                  onChange({
+                    ...field,
+                    label: field.label.trim() ? field.label : picked.latestLabel,
+                    sha256: picked.sha256,
+                    mimeType: picked.mimeType,
+                    sizeBytes: picked.sizeBytes,
+                  });
+                  setShowReuseSelect(false);
+                  setUploadError(null);
+                }}
+              >
+                <option value="">Escolha um arquivo da comunidade...</option>
+                {communityMediaFiles.map((f) => (
+                  <option key={f.sha256} value={f.sha256}>
+                    {f.latestLabel} ({formatMediaTypeLabel(f.mimeType)} ·{' '}
+                    {Math.max(1, Math.round(f.sizeBytes / 1024))} KB)
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
+        {uploadError && <span className="md-label-medium text-removal">{uploadError}</span>}
+      </div>
+    );
+  }
+
   return (
     <div className="stack-sm">
-      <div className={variant === 'seamless' ? 'proposal-notion-media__bar' : 'row-2'}>
+      <div className="row-2">
         <input
-          className={variant === 'seamless' ? 'proposal-notion-media__label' : 'input'}
-          data-primary-input={variant === 'seamless' ? 'true' : undefined}
+          className="input"
           aria-label="Legenda do arquivo"
           value={field.label}
           onChange={(e) => onChange({ ...field, label: e.target.value })}

@@ -1300,31 +1300,18 @@
   outline: none;
 }
 
-.proposal-notion-media {
-  padding: 10px 14px;
-  border-radius: var(--md-sys-shape-corner-medium);
-  background: var(--surface-subtle);
-}
-
-.proposal-notion-media__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .proposal-notion-media__label {
-  flex: 1;
-  min-width: 160px;
+  width: 100%;
   border: none;
   background: transparent;
   padding: 0;
   font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface);
   outline: none;
+}
+
+.proposal-notion-media-reuse {
+  display: flex;
+  justify-content: flex-start;
 }
 
 .proposal-notion-table-input {
@@ -1374,8 +1361,9 @@
 
 .proposal-notion-article-head {
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: 4px;
 }
 
 .proposal-notion-article-prefix {
@@ -1383,13 +1371,23 @@
 }
 
 .proposal-notion-article-num {
-  width: 48px;
+  width: 36px;
   border: none;
-  background: transparent;
-  padding: 0;
-  margin: 0 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--md-sys-color-surface-container) 70%, transparent);
+  padding: 1px 4px;
+  margin: 0;
+  text-align: center;
   font-family: inherit;
   outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.proposal-notion-article-num::-webkit-inner-spin-button,
+.proposal-notion-article-num::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .proposal-notion-adder {
