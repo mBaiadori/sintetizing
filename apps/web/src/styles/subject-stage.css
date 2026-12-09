@@ -404,7 +404,7 @@
   display: flex;
   flex-direction: column;
   padding: 12px 16px 16px;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .workshop-sheet__body .workshop-panel {
@@ -431,6 +431,15 @@
 .workshop-sheet__body .workshop-chat-form {
   margin-top: auto;
   flex-shrink: 0;
+}
+
+.material-symbols-rounded.gov-icon-xs,
+.pick-icon.gov-icon-xs {
+  font-size: 14px;
+}
+
+.material-symbols-rounded.gov-icon-sm {
+  font-size: 16px;
 }
 
 /* Documento Oficial (.stze) — única superfície com borda e elevação dedicada */
@@ -652,4 +661,280 @@
     margin: 0 auto;
     padding: 16px 24px;
   }
+}
+
+/* ── Investments: banking-app balance card & segmented tabs ── */
+
+.inv-balance-card {
+  margin: 12px 16px 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.inv-balance-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inv-balance-card__balance-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inv-balance-card__label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  letter-spacing: 0.02em;
+}
+
+.inv-balance-card__amount {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--md-sys-color-on-surface);
+}
+
+.inv-balance-card__unit {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.inv-balance-card__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.inv-balance-card__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.inv-balance-card__metric-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.inv-balance-card__metric-value {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+}
+
+.inv-balance-card__metric--pending .inv-balance-card__metric-value {
+  color: var(--md-sys-color-primary);
+}
+
+.inv-segmented-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 4px 16px 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+.inv-segmented-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 9px;
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.inv-segmented-tab:hover:not(.inv-segmented-tab--active) {
+  color: var(--md-sys-color-on-surface);
+}
+
+.inv-segmented-tab--active {
+  background-color: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.inv-segmented-tab__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.inv-segmented-tab--active .inv-segmented-tab__count {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+/* ── Investments: portfolio consolidated drawer ── */
+
+.inv-portfolio-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.inv-portfolio-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.inv-portfolio-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  min-width: 0;
+}
+
+.inv-portfolio-stat__label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.inv-portfolio-stat__value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inv-share-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inv-share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.inv-share-row__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.inv-share-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inv-share-row__name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inv-share-row__sub {
+  font-size: 0.75rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.inv-share-row__pct {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--md-sys-color-primary);
+  flex-shrink: 0;
+}
+
+.inv-segmented-tabs--inline {
+  margin: 0;
+}
+
+/* ── Investments: operation colors (blue for contribution, light gray for redemption) ── */
+
+.inv-op-amount {
+  font-weight: 700;
+}
+
+.inv-op-amount--contribution {
+  color: var(--md-sys-color-primary);
+}
+
+.inv-op-amount--redemption {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.inv-op-chip--contribution {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.inv-op-chip--redemption {
+  background-color: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.inv-segmented-tab--contribution {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.inv-segmented-tab--redemption {
+  background-color: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface-variant);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }

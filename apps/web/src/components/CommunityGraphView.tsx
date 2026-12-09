@@ -10,6 +10,8 @@ import {
   WheelEvent as ReactWheelEvent,
 } from 'react';
 import { formatDateMs, GENERAL_CATEGORY_ID, getPickLockNotice, shortHex } from '../utils/format.js';
+import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
+import { useViewportMode } from '../hooks/useViewportMode.js';
 import {
   ArmTone,
   buildGraphScene,
@@ -414,6 +416,14 @@ export function CommunityGraphView({
     }
     return scene.branches.filter((b) => b.proposal.scope === selectedSubjectNode.subject.scope);
   }, [scene, selectedSubjectNode]);
+
+  const viewportMode = useViewportMode();
+  const isMobileInspectorOpen =
+    viewportMode === 'mobile' && (selectedBranch !== null || selectedSubjectNode !== null);
+  useDrawerHistory(isMobileInspectorOpen, () => {
+    setSelectedProposalId(null);
+    setSelectedSubjectScope(null);
+  });
 
   const toggleSubjectExpand = (scope: string) => {
     setExpandedSubjectScopes((prev) => {

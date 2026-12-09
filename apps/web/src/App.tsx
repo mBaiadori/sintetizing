@@ -29,6 +29,7 @@ import { GovernanceStageView } from './components/GovernanceStageView.js';
 import { InvestmentsView } from './components/InvestmentsView.js';
 import { LocalStorageView } from './components/LocalStorageView.js';
 import { MaterialIcon } from './components/MaterialIcon.js';
+import { MembersView } from './components/MembersView.js';
 import type { AppViewMode } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
@@ -249,13 +250,15 @@ export function App() {
             ? 'files'
             : route.kind === 'investments'
               ? 'investments'
-              : route.kind === 'community-settings' || route.kind === 'add-community'
-                ? 'communities'
-                : route.kind === 'profile'
-                  ? 'profile'
-                  : route.kind === 'storage'
-                    ? 'storage'
-                    : 'feed';
+              : route.kind === 'members'
+                ? 'members'
+                : route.kind === 'community-settings' || route.kind === 'add-community'
+                  ? 'communities'
+                  : route.kind === 'profile'
+                    ? 'profile'
+                    : route.kind === 'storage'
+                      ? 'storage'
+                      : 'feed';
 
   const communitiesTab: CommunitiesTab =
     route.kind === 'add-community'
@@ -303,6 +306,9 @@ export function App() {
         break;
       case 'files':
         document.title = `Arquivos${commSuffix} — Sintetize`;
+        break;
+      case 'members':
+        document.title = `Membros${commSuffix} — Sintetize`;
         break;
       default:
         document.title = communityTitle
@@ -559,14 +565,10 @@ export function App() {
     if (!activeCommunityId) {
       return;
     }
-    navigateAndClose({
-      kind: 'workspace',
-      communityId: activeCommunityId,
-      categoryId,
-      subjectScope: null,
-      proposalId: null,
-      newSubject: true,
-    });
+    setNewSubjectTitle('');
+    setNewSubjectBody('');
+    setNewSubjectError(null);
+    setNewSubjectModalCategoryId(categoryId);
   };
 
   const handleCreateCategorySubmit = async (e: FormEvent) => {
@@ -654,6 +656,8 @@ export function App() {
     (projection?.investmentLedger.investments.length ?? 0) > 0,
   );
   const pendingInvestmentCount = projection?.investmentLedger.pendingCount ?? 0;
+  const pendingGovernanceCount =
+    projection?.configVersions.filter((v) => v.status === 'PENDING').length ?? 0;
   const visibleStatusMessage = !dismissedStatus ? explorer.statusMessage : null;
   const visibleErrorMessage = !dismissedError ? explorer.errorMessage : null;
 
@@ -700,8 +704,8 @@ export function App() {
           myPubHex={myPubHex}
           selectedCommunity={explorer.selectedCommunity}
           projection={projection}
-          generatedInviteCode={explorer.generatedInviteCode}
           initialTab={communitiesTab}
+          initialDrawer={route.kind === 'community-settings' ? route.drawer : undefined}
           sidebarCollapsed={sidebarCollapsed}
           busy={explorer.busy}
           onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
@@ -712,8 +716,6 @@ export function App() {
           }}
           onProposeConfigVersion={explorer.proposeConfigVersion}
           onSupportConfigVersion={explorer.supportConfigVersion}
-          onGenerateInvite={() => explorer.generateInvite()}
-          onEndorseInvite={explorer.endorseInvite}
           onLeaveCommunity={explorer.leaveCommunity}
           onCreateSnapshot={explorer.createSnapshot}
         />
@@ -923,14 +925,6 @@ export function App() {
           onOpenSubject={handleSelectSubjectFromTree}
           onRequestNewSubject={handleRequestNewSubject}
           onRequestNewCategory={() => setShowNewCategoryForm(true)}
-          onOpenCommunitySettings={() => {
-            if (explorer.selectedCommunityId) {
-              navigateAndClose({
-                kind: 'community-settings',
-                communityId: explorer.selectedCommunityId,
-              });
-            }
-          }}
         />
       )}
 
@@ -1036,6 +1030,22 @@ export function App() {
         />
       )}
 
+      {activeView === 'members' && explorer.selectedCommunity && !routeCommunityMissing && (
+        <MembersView
+          communityId={explorer.selectedCommunity.communityId}
+          myPubHex={myPubHex}
+          communityTitle={communityTitle ?? explorer.selectedCommunity.title}
+          projection={projection}
+          generatedInviteCode={explorer.generatedInviteCode}
+          initialInvitesOpen={route.kind === 'members' && route.drawer === 'invites'}
+          sidebarCollapsed={sidebarCollapsed}
+          busy={explorer.busy}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onGenerateInvite={() => explorer.generateInvite()}
+          onEndorseInvite={explorer.endorseInvite}
+        />
+      )}
+
       {activeView === 'investments' && explorer.selectedCommunity && !routeCommunityMissing && (
         <InvestmentsView
           myPubHex={myPubHex}
@@ -1127,6 +1137,7 @@ export function App() {
                 pendingSupportCount,
                 invtEnabled,
                 pendingInvestmentCount,
+                pendingGovernanceCount,
                 onNavigate: navigateAndClose,
                 onOpenSettings: () => {
                   setRelaysDraft(explorer.selectedCommunity?.relays.join('\n') ?? '');

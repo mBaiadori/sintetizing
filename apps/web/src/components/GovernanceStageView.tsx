@@ -1,10 +1,9 @@
 import type { CommunityConfigVersion, CommunityProjection } from '@sintetizing/domain';
-import { decodeInviteCode } from '@sintetizing/network';
 import type { CommunityRecord } from '@sintetizing/storage';
 import { InvitePolicy, InvitePolicyValue } from '@sintetizing/wire';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
 import type { ProposeConfigVersionInput } from '../hooks/useExplorer.js';
-import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
 import { EpochSnapshotsDrawerContent } from './EpochSnapshotsDrawerContent.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { PickButton } from './PickButton.js';
@@ -14,21 +13,19 @@ export interface GovernanceStageViewProps {
   readonly myPubHex: string;
   readonly selectedCommunity: CommunityRecord;
   readonly projection: CommunityProjection | null;
-  readonly generatedInviteCode: string | null;
   readonly initialTab: 'overview' | 'members' | 'relays';
+  readonly initialDrawer?: 'snapshots' | undefined;
   readonly sidebarCollapsed: boolean;
   readonly busy: boolean;
   readonly onToggleSidebar: () => void;
   readonly onBackToHome: () => void;
   readonly onProposeConfigVersion: (input: ProposeConfigVersionInput) => Promise<void>;
   readonly onSupportConfigVersion: (targetDocIdHex: string) => Promise<void>;
-  readonly onGenerateInvite: () => Promise<void>;
-  readonly onEndorseInvite: (inviteCode: string) => Promise<void>;
   readonly onLeaveCommunity: () => Promise<void>;
   readonly onCreateSnapshot: () => Promise<void>;
 }
 
-type GovernanceDrawerMode = 'closed' | 'members' | 'propose' | 'snapshots';
+type GovernanceDrawerMode = 'closed' | 'propose' | 'snapshots';
 
 function getVersionStatusLabel(ver: CommunityConfigVersion): string | null {
   if (ver.status === 'ACTIVE') return 'Vigente';
@@ -44,45 +41,37 @@ function parseOptionalQuorum(raw: string): number | null {
   return parsed;
 }
 
-function copyText(text: string): void {
-  if (typeof navigator !== 'undefined' && navigator.clipboard) {
-    void navigator.clipboard.writeText(text);
-  }
-}
-
 function formatPolicyLabel(policy: InvitePolicyValue): string {
   return policy === InvitePolicy.FOUNDER_ONLY ? 'Somente fundador' : 'Qualquer membro ativo';
 }
 
 /**
  * Tela de Governança estruturada como uma categoria de assunto:
- * cabeçalho do estatuto + lista de versões + detalhe de versão + gavetas de Membros e Relays.
+ * cabeçalho do estatuto + lista de versões + detalhe de versão + gaveta de Épocas/Snapshots.
  */
 export function GovernanceStageView({
   myPubHex,
   selectedCommunity,
   projection,
-  generatedInviteCode,
   initialTab,
+  initialDrawer,
   sidebarCollapsed,
   busy,
   onToggleSidebar,
   onBackToHome,
   onProposeConfigVersion,
   onSupportConfigVersion,
-  onGenerateInvite,
-  onEndorseInvite,
   onLeaveCommunity,
   onCreateSnapshot,
 }: GovernanceStageViewProps) {
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [showCompare, setShowCompare] = useState(false);
-  const [drawerMode, setDrawerMode] = useState<GovernanceDrawerMode>(() =>
-    initialTab === 'members' ? 'members' : 'closed',
+  const [drawerMode, setDrawerMode] = useState<GovernanceDrawerMode>(
+    () => initialDrawer ?? 'closed',
   );
+  useDrawerHistory(drawerMode !== 'closed', () => setDrawerMode('closed'));
 
-  const [endorseInput, setEndorseInput] = useState('');
-  const [memberSearchQuery, setMemberSearchQuery] = useState('');
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   const [v2Title, setV2Title] = useState('');
   const [v2Body, setV2Body] = useState('');
@@ -98,13 +87,12 @@ export function GovernanceStageView({
   useEffect(() => {
     setSelectedVersionId(null);
     setShowCompare(false);
-    setMemberSearchQuery('');
+    setConfirmLeave(false);
   }, [selectedCommunity]);
 
   useEffect(() => {
-    if (initialTab === 'members') setDrawerMode('members');
-    else setDrawerMode('closed');
-  }, [initialTab]);
+    setDrawerMode(initialDrawer ?? 'closed');
+  }, [initialDrawer, initialTab]);
 
   const prefillProposalForm = (base?: CommunityConfigVersion | null) => {
     const src = base ?? projection?.activeConfig;
@@ -148,7 +136,6 @@ export function GovernanceStageView({
 
   const activeConfig = projection?.activeConfig ?? null;
   const activeMembersCount = projection?.activeMemberCount ?? 0;
-  const membersCount = projection?.members.length ?? 0;
   const snapshotsCount = projection?.snapshots.length ?? 0;
   const pendingSnapshotsCount = useMemo(
     () => (projection?.snapshots ?? []).filter((s) => s.status === 'PENDING').length,
@@ -158,13 +145,6 @@ export function GovernanceStageView({
     () => versionsSorted.filter((v) => v.status === 'PENDING').length,
     [versionsSorted],
   );
-
-  const handleEndorseSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!endorseInput.trim()) return;
-    await onEndorseInvite(endorseInput);
-    setEndorseInput('');
-  };
 
   const handleSubmitNewVersion = async (e: FormEvent) => {
     e.preventDefault();
@@ -320,35 +300,6 @@ export function GovernanceStageView({
     );
   };
 
-  const inviteRules = projection?.inviteRules;
-  const myMember = projection?.members.find((m) => m.pubHex === myPubHex) ?? null;
-  const isMyMemberActive = myMember?.status === 'ACTIVE';
-  const isFounderOnly = activeConfig?.invitePolicy === InvitePolicy.FOUNDER_ONLY;
-  const isFounderBlocked = Boolean(isFounderOnly && !myMember?.isFounder);
-  const isInCooldown = inviteRules?.cooldownInviterPubs.includes(myPubHex) ?? false;
-  const canGenerateInvite = Boolean(
-    projection && isMyMemberActive && !isFounderBlocked && !isInCooldown,
-  );
-  const cooldownNames = (inviteRules?.cooldownInviterPubs ?? []).map(
-    (hex) => projection?.members.find((m) => m.pubHex === hex)?.displayName ?? shortHex(hex),
-  );
-  const generatedHasEndorsement = (() => {
-    if (!generatedInviteCode) return false;
-    try {
-      return decodeInviteCode(generatedInviteCode).endorsementBytes !== undefined;
-    } catch {
-      return false;
-    }
-  })();
-
-  const normalizedMemberSearch = memberSearchQuery.trim().toLowerCase();
-  const filteredMembers = (projection?.members ?? []).filter((member) => {
-    if (!normalizedMemberSearch) return true;
-    const nameMatch = member.displayName?.toLowerCase().includes(normalizedMemberSearch);
-    const hexMatch = member.pubHex.toLowerCase().includes(normalizedMemberSearch);
-    return Boolean(nameMatch || hexMatch);
-  });
-
   return (
     <div className="subject-stage">
       {!selectedVersion && (
@@ -391,7 +342,6 @@ export function GovernanceStageView({
                   </span>
                 </button>
               )}
-              <span className="chip">Governança</span>
             </div>
           </header>
 
@@ -510,6 +460,19 @@ export function GovernanceStageView({
             })}
           </section>
         )}
+        {!selectedVersion && (
+          <div className="mt-6 flex justify-end border-t border-outline-variant/60 pt-4">
+            <button
+              type="button"
+              className="btn btn--sm btn--danger"
+              onClick={() => setConfirmLeave(true)}
+              disabled={busy}
+            >
+              <MaterialIcon name="logout" />
+              <span>Sair da comunidade</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {selectedVersion ? (
@@ -574,7 +537,7 @@ export function GovernanceStageView({
           />
         </div>
       ) : (
-        <div className="workshop-corner-docks" aria-label="Membros, épocas e snapshots">
+        <div className="workshop-corner-docks" aria-label="Épocas e snapshots">
           <button
             type="button"
             className="workshop-corner-btn"
@@ -586,16 +549,6 @@ export function GovernanceStageView({
             {pendingSnapshotsCount > 0 && (
               <span className="workshop-corner-btn__badge">{pendingSnapshotsCount}</span>
             )}
-          </button>
-          <button
-            type="button"
-            className="workshop-corner-btn"
-            aria-label={`Membros e convites (${membersCount})`}
-            title="Membros e convites"
-            onClick={() => setDrawerMode('members')}
-          >
-            <MaterialIcon name="groups" />
-            {membersCount > 0 && <span className="workshop-corner-btn__badge">{membersCount}</span>}
           </button>
         </div>
       )}
@@ -612,31 +565,15 @@ export function GovernanceStageView({
             className="detail-drawer workshop-sheet"
             role="dialog"
             aria-modal="true"
-            aria-label={
-              drawerMode === 'members'
-                ? 'Membros e convites'
-                : drawerMode === 'snapshots'
-                  ? 'Épocas e snapshots'
-                  : 'Propor nova versão'
-            }
+            aria-label={drawerMode === 'snapshots' ? 'Épocas e snapshots' : 'Propor nova versão'}
           >
             <header className="detail-drawer__header">
               <div className="detail-drawer__context">
-                <MaterialIcon
-                  name={
-                    drawerMode === 'members'
-                      ? 'groups'
-                      : drawerMode === 'snapshots'
-                        ? 'history'
-                        : 'gavel'
-                  }
-                />
+                <MaterialIcon name={drawerMode === 'snapshots' ? 'history' : 'gavel'} />
                 <span className="detail-drawer__subject">
-                  {drawerMode === 'members'
-                    ? `Membros (${membersCount})`
-                    : drawerMode === 'snapshots'
-                      ? `Épocas & Snapshots (${snapshotsCount})`
-                      : 'Propor nova versão'}
+                  {drawerMode === 'snapshots'
+                    ? `Épocas & Snapshots (${snapshotsCount})`
+                    : 'Propor nova versão'}
                 </span>
               </div>
               <button
@@ -651,168 +588,6 @@ export function GovernanceStageView({
             </header>
 
             <div className="workshop-sheet__body overflow-y-auto">
-              {drawerMode === 'members' && (
-                <div className="stack">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--primary"
-                      onClick={() => void onGenerateInvite()}
-                      disabled={busy || !canGenerateInvite}
-                      title={
-                        isInCooldown
-                          ? 'Aguardando rotação: outro membro precisa convidar antes de você.'
-                          : isFounderBlocked
-                            ? 'A política atual permite convites somente do fundador.'
-                            : undefined
-                      }
-                    >
-                      <MaterialIcon name="link" />
-                      <span>Gerar convite</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--danger"
-                      onClick={() => void onLeaveCommunity()}
-                      disabled={busy}
-                    >
-                      <MaterialIcon name="logout" />
-                      <span>Sair da comunidade</span>
-                    </button>
-                  </div>
-
-                  {projection && inviteRules && (
-                    <div className="kv-strip">
-                      <div className="kv-box">
-                        <span className="md-label-medium">Segurança de convites</span>
-                        <strong className="md-title-medium">
-                          {isFounderOnly
-                            ? 'Somente fundador'
-                            : inviteRules.requiresEndorsement
-                              ? `Dupla confirmação (acima de ${inviteRules.bootstrapMaxMembers} membros)`
-                              : `Fase inicial (${activeMembersCount} de ${inviteRules.bootstrapMaxMembers}) · 1 assinatura`}
-                        </strong>
-                        {inviteRules.requiresEndorsement && (
-                          <span className="md-label-medium mt-1">
-                            Rotação: {inviteRules.rotationWindowSize} ingresso(s)
-                            {cooldownNames.length > 0
-                              ? ` · Em espera: ${cooldownNames.join(', ')}`
-                              : ''}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="kv-box">
-                        <span className="md-label-medium">Sua elegibilidade</span>
-                        <strong className="md-title-medium">
-                          {!isMyMemberActive
-                            ? 'Apenas membros ativos podem convidar'
-                            : isFounderBlocked
-                              ? 'Restrito ao fundador'
-                              : isInCooldown
-                                ? 'Em espera na rotação'
-                                : 'Elegível para apadrinhar'}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {generatedInviteCode && (
-                    <div className="mb-3 rounded-[var(--radius-md)] border border-outline-variant bg-surface p-4">
-                      <div className="card__header">
-                        <span className="md-title-medium">
-                          {generatedHasEndorsement
-                            ? 'Convite endossado (2 assinaturas) pronto'
-                            : inviteRules?.requiresEndorsement
-                              ? 'Convite gerado (1 de 2 assinaturas)'
-                              : 'Convite assinado pronto'}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn--sm btn--tonal"
-                          onClick={() => copyText(generatedInviteCode)}
-                        >
-                          <MaterialIcon name="content_copy" />
-                          <span>Copiar</span>
-                        </button>
-                      </div>
-                      <p className="mono m-0 line-clamp-2 break-all">{generatedInviteCode}</p>
-                    </div>
-                  )}
-
-                  {projection && isMyMemberActive && !isFounderOnly && (
-                    <form
-                      className="mb-3 rounded-[var(--radius-md)] border border-outline-variant bg-surface p-4"
-                      onSubmit={(e) => void handleEndorseSubmit(e)}
-                    >
-                      <div className="field mb-2.5!">
-                        <label htmlFor="gov-endorse-code">Endossar convite de outro membro</label>
-                        <textarea
-                          id="gov-endorse-code"
-                          className="textarea mono"
-                          value={endorseInput}
-                          onChange={(e) => setEndorseInput(e.target.value)}
-                          placeholder="Cole aqui o código de convite enviado pelo padrinho"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="btn btn--sm btn--tonal"
-                        disabled={busy || !endorseInput.trim()}
-                      >
-                        <MaterialIcon name="verified_user" />
-                        <span>Co-assinar convite</span>
-                      </button>
-                    </form>
-                  )}
-
-                  {projection && projection.members.length > 0 && (
-                    <>
-                      <input
-                        type="search"
-                        className="input"
-                        value={memberSearchQuery}
-                        onChange={(e) => setMemberSearchQuery(e.target.value)}
-                        placeholder="Buscar membro por nome ou chave..."
-                        aria-label="Buscar membro"
-                      />
-                      <div className="entity-list">
-                        {filteredMembers.map((member) => {
-                          const displayName = member.displayName ?? shortHex(member.pubHex);
-                          const isMe = member.pubHex === myPubHex;
-                          return (
-                            <div key={member.pubHex} className="entity-row">
-                              <div className="entity-row__main">
-                                <div className="member-avatar" aria-hidden="true">
-                                  {getInitials(displayName)}
-                                </div>
-                                <div>
-                                  <div className="btn-row">
-                                    <strong>
-                                      {displayName}
-                                      {isMe ? ' (você)' : ''}
-                                    </strong>
-                                    {member.isFounder && (
-                                      <span className="chip chip--stze">Fundador</span>
-                                    )}
-                                    {member.status === 'LEFT' && (
-                                      <span className="chip chip--left">Saiu</span>
-                                    )}
-                                  </div>
-                                  <span className="md-label-medium">
-                                    Desde {formatDateMs(member.joinedAtMs)}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-
               {drawerMode === 'snapshots' && (
                 <EpochSnapshotsDrawerContent
                   myPubHex={myPubHex}
@@ -953,6 +728,61 @@ export function GovernanceStageView({
               )}
             </div>
           </aside>
+        </div>
+      )}
+
+      {confirmLeave && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !busy) setConfirmLeave(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-[var(--radius-lg)] border border-outline-variant bg-surface p-5 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-community-title"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-error/10 text-error">
+                <MaterialIcon name="logout" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 id="leave-community-title" className="md-title-medium m-0 text-on-surface">
+                  Sair da comunidade
+                </h2>
+                <p className="mt-1.5 text-sm text-on-surface-variant">
+                  Tem certeza que deseja sair de{' '}
+                  <strong>{activeConfig?.title ?? selectedCommunity.title}</strong>? Você perderá o
+                  acesso de membro ativo e precisará de um novo convite para retornar.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                onClick={() => setConfirmLeave(false)}
+                disabled={busy}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm btn--danger"
+                onClick={() => {
+                  setConfirmLeave(false);
+                  void onLeaveCommunity();
+                }}
+                disabled={busy}
+              >
+                <MaterialIcon name="logout" />
+                <span>Confirmar saída</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

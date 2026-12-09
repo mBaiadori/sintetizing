@@ -36,9 +36,15 @@ export type AppRoute =
       readonly communityId: string;
     }
   | {
+      readonly kind: 'members';
+      readonly communityId: string;
+      readonly drawer?: 'invites';
+    }
+  | {
       readonly kind: 'community-settings';
       readonly communityId: string;
       readonly tab?: CommunitySettingsTab;
+      readonly drawer?: 'snapshots';
     }
   | { readonly kind: 'add-community' }
   | { readonly kind: 'profile' }
@@ -70,12 +76,20 @@ export function buildRouteHref(route: AppRoute): string {
       return `/c/${encodeURIComponent(route.communityId)}/investments`;
     case 'files':
       return `/c/${encodeURIComponent(route.communityId)}/files`;
-    case 'community-settings': {
-      const base = `/c/${encodeURIComponent(route.communityId)}/settings`;
-      if (route.tab && route.tab !== 'overview') {
-        return `${base}/${route.tab}`;
+    case 'members': {
+      const base = `/c/${encodeURIComponent(route.communityId)}/members`;
+      if (route.drawer === 'invites') {
+        return `${base}?drawer=invites`;
       }
       return base;
+    }
+    case 'community-settings': {
+      const base = `/c/${encodeURIComponent(route.communityId)}/settings`;
+      const path = route.tab && route.tab !== 'overview' ? `${base}/${route.tab}` : base;
+      if (route.drawer) {
+        return `${path}?drawer=${encodeURIComponent(route.drawer)}`;
+      }
+      return path;
     }
     case 'graph': {
       const base = `/c/${encodeURIComponent(route.communityId)}/graph`;
@@ -185,11 +199,24 @@ export function parseRoute(pathname: string, search: string): AppRoute {
       return { kind: 'files', communityId };
     }
 
+    if (section === 'members') {
+      const rawDrawer = params.get('drawer');
+      return rawDrawer === 'invites'
+        ? { kind: 'members', communityId, drawer: 'invites' }
+        : { kind: 'members', communityId };
+    }
+
     if (section === 'settings') {
       const rawTab = segments[3];
-      const tab: CommunitySettingsTab =
-        rawTab === 'members' || rawTab === 'relays' ? rawTab : 'overview';
-      return { kind: 'community-settings', communityId, tab };
+      if (rawTab === 'members') {
+        return { kind: 'members', communityId };
+      }
+      const rawDrawer = params.get('drawer');
+      const drawer = rawDrawer === 'snapshots' ? rawDrawer : undefined;
+      const tab: CommunitySettingsTab = rawTab === 'relays' ? 'relays' : 'overview';
+      return drawer
+        ? { kind: 'community-settings', communityId, tab, drawer }
+        : { kind: 'community-settings', communityId, tab };
     }
 
     if (section === 'graph') {

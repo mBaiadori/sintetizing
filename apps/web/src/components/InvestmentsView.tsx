@@ -4,6 +4,7 @@ import type {
   InvestmentView,
 } from '@sintetizing/domain';
 import { FormEvent, useMemo, useState } from 'react';
+import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
 import type { CreateInvestmentInput } from '../hooks/useExplorer.js';
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
@@ -23,7 +24,7 @@ export interface InvestmentsViewProps {
 }
 
 type InvestmentsTab = 'pending' | 'approved';
-type InvestmentsDrawerMode = 'closed' | 'portfolio' | 'timeline' | 'create';
+type InvestmentsDrawerMode = 'closed' | 'portfolio' | 'create';
 
 const EMPTY_LEDGER: InvestmentLedgerView = {
   enabled: false,
@@ -71,7 +72,6 @@ function statusLabel(status: InvestmentView['status']): string {
 
 export function InvestmentsView({
   myPubHex,
-  communityTitle,
   projection,
   sidebarCollapsed,
   busy,
@@ -117,6 +117,7 @@ export function InvestmentsView({
   );
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [drawerMode, setDrawerMode] = useState<InvestmentsDrawerMode>('closed');
+  useDrawerHistory(drawerMode !== 'closed', () => setDrawerMode('closed'));
   const [showArchived, setShowArchived] = useState(false);
 
   const [operation, setOperation] = useState<'CONTRIBUTION' | 'REDEMPTION'>('CONTRIBUTION');
@@ -205,19 +206,14 @@ export function InvestmentsView({
   const renderFlatRow = (item: InvestmentView) => {
     const isSupporting = item.supporterPubs.includes(myPubHex);
     const investorName = resolveName(item.investorPubHex);
-    const opBadge = item.operation === 'CONTRIBUTION' ? `+${item.units} un.` : `-${item.units} un.`;
+    const opValue =
+      item.operation === 'CONTRIBUTION'
+        ? `+${item.units.toLocaleString('pt-BR')}`
+        : `-${item.units.toLocaleString('pt-BR')}`;
 
     return (
       <article key={item.docIdHex} className="proposal-flat-row">
         <div className="proposal-flat-row__main">
-          <div className="proposal-flat-row__badges">
-            <span
-              className={item.operation === 'CONTRIBUTION' ? 'chip chip--memb' : 'chip chip--left'}
-            >
-              {opBadge}
-            </span>
-          </div>
-
           <h3 className="proposal-flat-row__title">
             <button
               type="button"
@@ -229,7 +225,19 @@ export function InvestmentsView({
           </h3>
 
           <div className="proposal-flat-row__meta">
-            {investorName} · {formatDateOnly(item.approvedAtMs ?? item.timestampMs)}
+            <span
+              className={
+                item.operation === 'CONTRIBUTION'
+                  ? 'inv-op-amount inv-op-amount--contribution gov-tabular'
+                  : 'inv-op-amount inv-op-amount--redemption gov-tabular'
+              }
+            >
+              {opValue}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {investorName} · {formatDateOnly(item.approvedAtMs ?? item.timestampMs)}
+            </span>
           </div>
         </div>
 
@@ -269,7 +277,11 @@ export function InvestmentsView({
         <header className="proposal-detail-header">
           <div className="proposal-flat-row__badges mb-1">
             <span
-              className={item.operation === 'CONTRIBUTION' ? 'chip chip--memb' : 'chip chip--left'}
+              className={
+                item.operation === 'CONTRIBUTION'
+                  ? 'chip inv-op-chip--contribution'
+                  : 'chip inv-op-chip--redemption'
+              }
             >
               {opLabel}
             </span>
@@ -341,33 +353,16 @@ export function InvestmentsView({
                 <h1 className="channel-title">Investimentos</h1>
               </div>
             </div>
-            <div className="channel-topbar__actions">
-              <span className="chip">{communityTitle}</span>
-            </div>
           </header>
 
-          <div className="subject-stage-header">
-            <div className="subject-stage-header__title-row">
-              <div className="subject-stage-header__heading-col">
-                <h2 className="subject-stage-header__title">
-                  {ledger.totalNetUnits} un. em portfólio
+          <section className="inv-balance-card" aria-label="Saldo de investimentos">
+            <div className="inv-balance-card__top">
+              <div className="inv-balance-card__balance-col">
+                <span className="inv-balance-card__label">Saldo em portfólio</span>
+                <h2 className="inv-balance-card__amount gov-tabular">
+                  {ledger.totalNetUnits.toLocaleString('pt-BR')}{' '}
+                  <span className="inv-balance-card__unit">un.</span>
                 </h2>
-                <p className="subject-stage-header__rule">
-                  <span>
-                    Sua parte: {myShare ? formatSharePct(myShare.sharePct, myShare.shareBps) : '0%'}{' '}
-                    · {ledger.investorCount} {ledger.investorCount === 1 ? 'sócio' : 'sócios'} ·
-                    Quórum {ledger.effectiveQuorumPct}%
-                  </span>
-                  {pendingInvestments.length > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="subject-stage-header__rule-picks gov-tabular">
-                        <span>{pendingInvestments.length}</span>
-                        <MaterialIcon name="pick" filled />
-                      </span>
-                    </>
-                  )}
-                </p>
               </div>
               {ledger.enabled && (
                 <button
@@ -382,7 +377,38 @@ export function InvestmentsView({
                 </button>
               )}
             </div>
-          </div>
+
+            <div className="inv-balance-card__metrics">
+              <div className="inv-balance-card__metric">
+                <span className="inv-balance-card__metric-label">Sua parte</span>
+                <span className="inv-balance-card__metric-value gov-tabular">
+                  {myShare ? formatSharePct(myShare.sharePct, myShare.shareBps) : '0%'}
+                </span>
+              </div>
+              <div className="inv-balance-card__metric">
+                <span className="inv-balance-card__metric-label">
+                  {ledger.investorCount === 1 ? 'Sócio' : 'Sócios'}
+                </span>
+                <span className="inv-balance-card__metric-value gov-tabular">
+                  {ledger.investorCount}
+                </span>
+              </div>
+              <div className="inv-balance-card__metric">
+                <span className="inv-balance-card__metric-label">Quórum</span>
+                <span className="inv-balance-card__metric-value gov-tabular">
+                  {ledger.effectiveQuorumPct}%
+                </span>
+              </div>
+              {pendingInvestments.length > 0 && (
+                <div className="inv-balance-card__metric inv-balance-card__metric--pending">
+                  <span className="inv-balance-card__metric-label">Pendentes</span>
+                  <span className="inv-balance-card__metric-value gov-tabular">
+                    {pendingInvestments.length}
+                  </span>
+                </div>
+              )}
+            </div>
+          </section>
 
           {!ledger.enabled && (
             <div className="banner banner--info mx-4 mt-2" role="status">
@@ -400,20 +426,22 @@ export function InvestmentsView({
             </div>
           )}
 
-          <div className="home-filter-pills" role="tablist" aria-label="Filtro de investimentos">
+          <div className="inv-segmented-tabs" role="tablist" aria-label="Filtro de investimentos">
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'pending'}
               className={
                 activeTab === 'pending'
-                  ? 'home-filter-pill home-filter-pill--active'
-                  : 'home-filter-pill'
+                  ? 'inv-segmented-tab inv-segmented-tab--active'
+                  : 'inv-segmented-tab'
               }
               onClick={() => setActiveTab('pending')}
             >
               <span>Em análise</span>
-              <span className="home-filter-pill__count">({pendingInvestments.length})</span>
+              <span className="inv-segmented-tab__count gov-tabular">
+                {pendingInvestments.length}
+              </span>
             </button>
             <button
               type="button"
@@ -421,13 +449,15 @@ export function InvestmentsView({
               aria-selected={activeTab === 'approved'}
               className={
                 activeTab === 'approved'
-                  ? 'home-filter-pill home-filter-pill--active'
-                  : 'home-filter-pill'
+                  ? 'inv-segmented-tab inv-segmented-tab--active'
+                  : 'inv-segmented-tab'
               }
               onClick={() => setActiveTab('approved')}
             >
               <span>Concretizados</span>
-              <span className="home-filter-pill__count">({approvedInvestments.length})</span>
+              <span className="inv-segmented-tab__count gov-tabular">
+                {approvedInvestments.length}
+              </span>
             </button>
           </div>
         </>
@@ -545,7 +575,7 @@ export function InvestmentsView({
           />
         </div>
       ) : (
-        <div className="workshop-corner-docks" aria-label="Portfólio e evolução">
+        <div className="workshop-corner-docks" aria-label="Portfólio por sócio">
           <button
             type="button"
             className="workshop-corner-btn"
@@ -558,18 +588,6 @@ export function InvestmentsView({
               <span className="workshop-corner-btn__badge">{ledger.shares.length}</span>
             )}
           </button>
-
-          {ledger.timeline.length > 0 && (
-            <button
-              type="button"
-              className="workshop-corner-btn"
-              aria-label="Evolução do portfólio"
-              title="Evolução do portfólio"
-              onClick={() => setDrawerMode('timeline')}
-            >
-              <MaterialIcon name="history" />
-            </button>
-          )}
         </div>
       )}
 
@@ -586,32 +604,20 @@ export function InvestmentsView({
             role="dialog"
             aria-modal="true"
             aria-label={
-              drawerMode === 'portfolio'
-                ? 'Portfólio por sócio'
-                : drawerMode === 'timeline'
-                  ? 'Evolução do portfólio'
-                  : 'Novo registro de investimento'
+              drawerMode === 'portfolio' ? 'Portfólio por sócio' : 'Novo registro de investimento'
             }
           >
             <header className="detail-drawer__header">
               <div className="detail-drawer__context">
                 <MaterialIcon
-                  name={
-                    drawerMode === 'portfolio'
-                      ? 'groups'
-                      : drawerMode === 'timeline'
-                        ? 'history'
-                        : 'account_balance_wallet'
-                  }
+                  name={drawerMode === 'portfolio' ? 'groups' : 'account_balance_wallet'}
                 />
                 <span className="detail-drawer__subject">
                   {drawerMode === 'portfolio'
                     ? 'Portfólio consolidado'
-                    : drawerMode === 'timeline'
-                      ? 'Evolução'
-                      : revisingTarget
-                        ? 'Propor revisão'
-                        : 'Novo registro'}
+                    : revisingTarget
+                      ? 'Propor revisão'
+                      : 'Novo registro'}
                 </span>
               </div>
               <button
@@ -626,24 +632,24 @@ export function InvestmentsView({
 
             <div className="workshop-sheet__body overflow-y-auto">
               {drawerMode === 'portfolio' && (
-                <div className="stack">
-                  <div className="kv-strip">
-                    <div className="kv-box">
-                      <span className="md-label-medium">Total aportado</span>
-                      <strong className="md-title-medium gov-tabular">
-                        {ledger.totalContributedUnits} un.
+                <div className="inv-portfolio-body">
+                  <div className="inv-portfolio-summary">
+                    <div className="inv-portfolio-stat">
+                      <span className="inv-portfolio-stat__label">Total aportado</span>
+                      <strong className="inv-portfolio-stat__value gov-tabular">
+                        {ledger.totalContributedUnits.toLocaleString('pt-BR')} un.
                       </strong>
                     </div>
-                    <div className="kv-box">
-                      <span className="md-label-medium">Total resgatado</span>
-                      <strong className="md-title-medium gov-tabular">
-                        {ledger.totalRedeemedUnits} un.
+                    <div className="inv-portfolio-stat">
+                      <span className="inv-portfolio-stat__label">Total resgatado</span>
+                      <strong className="inv-portfolio-stat__value gov-tabular">
+                        {ledger.totalRedeemedUnits.toLocaleString('pt-BR')} un.
                       </strong>
                     </div>
-                    <div className="kv-box">
-                      <span className="md-label-medium">Saldo líquido</span>
-                      <strong className="md-title-medium gov-tabular">
-                        {ledger.totalNetUnits} un.
+                    <div className="inv-portfolio-stat">
+                      <span className="inv-portfolio-stat__label">Saldo líquido</span>
+                      <strong className="inv-portfolio-stat__value gov-tabular">
+                        {ledger.totalNetUnits.toLocaleString('pt-BR')} un.
                       </strong>
                     </div>
                   </div>
@@ -651,32 +657,31 @@ export function InvestmentsView({
                   {ledger.shares.length === 0 ? (
                     <p className="md-body-medium">Nenhuma participação concretizada ainda.</p>
                   ) : (
-                    <div className="entity-list">
+                    <div className="inv-share-list">
                       {ledger.shares.map((share) => {
                         const name = resolveName(share.investorPubHex);
                         const isMe = share.investorPubHex === myPubHex;
                         return (
-                          <div key={share.investorPubHex} className="entity-row">
-                            <div className="entity-row__main justify-between pr-1">
-                              <div className="entity-row__main">
-                                <div className="member-avatar" aria-hidden="true">
-                                  {getInitials(name)}
-                                </div>
-                                <div>
-                                  <strong>
-                                    {name}
-                                    {isMe ? ' (você)' : ''}
-                                  </strong>
-                                  <div className="md-label-medium gov-tabular">
-                                    {share.netUnits} un. ({share.contributedUnits} aportadas ·{' '}
-                                    {share.redeemedUnits} resgatadas)
-                                  </div>
-                                </div>
+                          <div key={share.investorPubHex} className="inv-share-row">
+                            <div className="inv-share-row__left">
+                              <div className="member-avatar" aria-hidden="true">
+                                {getInitials(name)}
                               </div>
-                              <strong className="md-title-medium gov-tabular">
-                                {formatSharePct(share.sharePct, share.shareBps)}
-                              </strong>
+                              <div className="inv-share-row__info">
+                                <strong className="inv-share-row__name">
+                                  {name}
+                                  {isMe ? ' (você)' : ''}
+                                </strong>
+                                <span className="inv-share-row__sub gov-tabular">
+                                  {share.netUnits.toLocaleString('pt-BR')} un. (
+                                  {share.contributedUnits} aportadas · {share.redeemedUnits}{' '}
+                                  resgatadas)
+                                </span>
+                              </div>
                             </div>
+                            <strong className="inv-share-row__pct gov-tabular">
+                              {formatSharePct(share.sharePct, share.shareBps)}
+                            </strong>
                           </div>
                         );
                       })}
@@ -685,54 +690,39 @@ export function InvestmentsView({
                 </div>
               )}
 
-              {drawerMode === 'timeline' && (
-                <div className="entity-list">
-                  {ledger.timeline.map((pt) => (
-                    <div key={pt.docIdHex} className="entity-row">
-                      <div className="entity-row__main justify-between">
-                        <div>
-                          <strong>{pt.title}</strong>
-                          <div className="md-label-medium">
-                            {resolveName(pt.investorPubHex)} · {formatDateOnly(pt.approvedAtMs)}
-                          </div>
-                        </div>
-                        <span className="gov-tabular">
-                          {pt.operation === 'CONTRIBUTION' ? `+${pt.units}` : `-${pt.units}`} un.
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               {drawerMode === 'create' && (
                 <form className="stack" onSubmit={(e) => void handleSubmit(e)}>
-                  <div className="row-2">
-                    <div className="field">
-                      <label htmlFor="invt-op">Operação</label>
-                      <select
-                        id="invt-op"
-                        className="select"
-                        value={operation}
-                        onChange={(e) =>
-                          setOperation(e.target.value as 'CONTRIBUTION' | 'REDEMPTION')
+                  <div className="field">
+                    <span className="md-label-medium">Operação</span>
+                    <div
+                      className="inv-segmented-tabs inv-segmented-tabs--inline"
+                      role="group"
+                      aria-label="Operação"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={operation === 'CONTRIBUTION'}
+                        className={
+                          operation === 'CONTRIBUTION'
+                            ? 'inv-segmented-tab inv-segmented-tab--contribution'
+                            : 'inv-segmented-tab'
                         }
+                        onClick={() => setOperation('CONTRIBUTION')}
                       >
-                        <option value="CONTRIBUTION">Aporte (+)</option>
-                        <option value="REDEMPTION">Resgate (-)</option>
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label htmlFor="invt-units">Unidades</label>
-                      <input
-                        id="invt-units"
-                        className="input"
-                        type="number"
-                        min={1}
-                        required
-                        value={unitsInput}
-                        onChange={(e) => setUnitsInput(e.target.value)}
-                      />
+                        Aporte (+)
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={operation === 'REDEMPTION'}
+                        className={
+                          operation === 'REDEMPTION'
+                            ? 'inv-segmented-tab inv-segmented-tab--redemption'
+                            : 'inv-segmented-tab'
+                        }
+                        onClick={() => setOperation('REDEMPTION')}
+                      >
+                        Resgate (-)
+                      </button>
                     </div>
                   </div>
 
@@ -751,20 +741,16 @@ export function InvestmentsView({
 
                   <div className="row-2">
                     <div className="field">
-                      <label htmlFor="invt-investor">Titular</label>
-                      <select
-                        id="invt-investor"
-                        className="select"
-                        value={investorPubHex}
-                        onChange={(e) => setInvestorPubHex(e.target.value)}
-                      >
-                        {members.map((m) => (
-                          <option key={m.pubHex} value={m.pubHex}>
-                            {m.displayName ?? shortHex(m.pubHex)}
-                            {m.pubHex === myPubHex ? ' (você)' : ''}
-                          </option>
-                        ))}
-                      </select>
+                      <label htmlFor="invt-units">Unidades</label>
+                      <input
+                        id="invt-units"
+                        className="input"
+                        type="number"
+                        min={1}
+                        required
+                        value={unitsInput}
+                        onChange={(e) => setUnitsInput(e.target.value)}
+                      />
                     </div>
                     <div className="field">
                       <label htmlFor="invt-deadline">Prazo em dias (opcional)</label>

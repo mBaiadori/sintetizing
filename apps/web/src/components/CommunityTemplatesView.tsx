@@ -10,6 +10,7 @@ import {
   TemplateCategorySummaryView,
 } from '@sintetizing/domain';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
 import type {
   CreateProposalTemplateInput,
   CreateTemplateCategoryInput,
@@ -163,6 +164,8 @@ export function CommunityTemplatesView({
     setShowUseModal(false);
     onSelectTemplate(null);
   }, [onSelectTemplate]);
+
+  useDrawerHistory(drawerMode === 'new-template' && activeTemplate === null, closeOverlay);
 
   const closeNewCategoryModal = useCallback(() => {
     setShowNewCatModal(false);

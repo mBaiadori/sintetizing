@@ -215,7 +215,7 @@ function computeUrgencyCue(params: {
     const closenessOffset = Math.min(0.99, missing / subject.requiredVotes);
     return {
       tone: 'primary',
-      label: missing === 1 ? 'Falta 1 pick para aprovar' : `Faltam ${missing} picks para aprovar`,
+      label: missing === 1 ? 'Falta 1 para aprovar' : `${missing} para aprovar`,
       sortPriority: 2 + closenessOffset,
     };
   }

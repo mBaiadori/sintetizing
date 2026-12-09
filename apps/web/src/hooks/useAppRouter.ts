@@ -20,7 +20,9 @@ export function useAppRouter() {
       return;
     }
     const onPopState = () => {
-      setRoute(readCurrentRoute());
+      const nextRoute = readCurrentRoute();
+      const nextHref = buildRouteHref(nextRoute);
+      setRoute((prev) => (buildRouteHref(prev) === nextHref ? prev : nextRoute));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);

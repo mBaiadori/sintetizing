@@ -12,6 +12,7 @@ export interface MobileBottomNavProps {
   readonly pendingSupportCount: number;
   readonly invtEnabled: boolean;
   readonly pendingInvestmentCount: number;
+  readonly pendingGovernanceCount?: number;
   readonly onNavigate: (route: AppRoute) => void;
   readonly onOpenSettings?: (() => void) | undefined;
 }
@@ -30,6 +31,7 @@ export function MobileBottomNav({
   pendingSupportCount,
   invtEnabled,
   pendingInvestmentCount,
+  pendingGovernanceCount = 0,
   onNavigate,
   onOpenSettings,
 }: MobileBottomNavProps) {
@@ -67,6 +69,11 @@ export function MobileBottomNav({
       ? { kind: 'investments', communityId: selectedCommunityId }
       : { kind: 'add-community' };
 
+  const membersRoute: AppRoute =
+    hasCommunity && selectedCommunityId
+      ? { kind: 'members', communityId: selectedCommunityId }
+      : { kind: 'add-community' };
+
   const governanceRoute: AppRoute =
     hasCommunity && selectedCommunityId
       ? { kind: 'community-settings', communityId: selectedCommunityId }
@@ -76,6 +83,7 @@ export function MobileBottomNav({
     activeView === 'feed' || activeView === 'subjects' || activeView === 'workspace';
   const isFilesActive = activeView === 'files';
   const isInvestmentsActive = activeView === 'investments';
+  const isMembersActive = activeView === 'members';
   const isGovernanceActive = activeView === 'communities';
   const showInvestmentsTab =
     Boolean(hasCommunity && selectedCommunityId) && (invtEnabled || isInvestmentsActive);
@@ -280,6 +288,21 @@ export function MobileBottomNav({
         )}
 
         <AppLink
+          to={membersRoute}
+          onNavigate={handleSheetNavigate}
+          className={
+            isMembersActive
+              ? 'mobile-bottom-nav__item mobile-bottom-nav__item--active gov-touch-target'
+              : 'mobile-bottom-nav__item gov-touch-target'
+          }
+          aria-label="Membros"
+          title="Membros"
+          aria-current={isMembersActive ? 'page' : undefined}
+        >
+          <MaterialIcon name="groups" filled={isMembersActive} />
+        </AppLink>
+
+        <AppLink
           to={governanceRoute}
           onNavigate={handleSheetNavigate}
           className={
@@ -291,7 +314,17 @@ export function MobileBottomNav({
           title="Governança"
           aria-current={isGovernanceActive ? 'page' : undefined}
         >
-          <MaterialIcon name="gavel" filled={isGovernanceActive} />
+          <span className="mobile-bottom-nav__icon-wrap">
+            <MaterialIcon name="gavel" filled={isGovernanceActive} />
+            {pendingGovernanceCount > 0 && (
+              <span
+                className="mobile-bottom-nav__badge gov-tabular"
+                aria-label={`${pendingGovernanceCount} alteração(ões) de regra pendente(s)`}
+              >
+                {pendingGovernanceCount > 99 ? '99+' : pendingGovernanceCount}
+              </span>
+            )}
+          </span>
         </AppLink>
 
         <button

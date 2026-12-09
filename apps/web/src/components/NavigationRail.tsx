@@ -22,6 +22,7 @@ export type AppViewMode =
   | 'templates'
   | 'files'
   | 'investments'
+  | 'members'
   | 'communities'
   | 'profile'
   | 'storage';
@@ -577,6 +578,21 @@ export function NavigationRail({
                 )}
 
                 <AppLink
+                  to={{ kind: 'members', communityId: selectedCommunityId }}
+                  onNavigate={onNavigate}
+                  className={
+                    activeView === 'members'
+                      ? 'sidebar-feed-btn sidebar-feed-btn--active'
+                      : 'sidebar-feed-btn'
+                  }
+                  title="Membros, status na comunidade, picks, propostas e convites"
+                  aria-current={activeView === 'members' ? 'page' : undefined}
+                >
+                  <MaterialIcon name="groups" filled={activeView === 'members'} />
+                  <span className="tree-channel__title">Membros</span>
+                </AppLink>
+
+                <AppLink
                   to={{ kind: 'community-settings', communityId: selectedCommunityId }}
                   onNavigate={onNavigate}
                   className={
@@ -584,7 +600,7 @@ export function NavigationRail({
                       ? 'sidebar-feed-btn sidebar-feed-btn--active'
                       : 'sidebar-feed-btn'
                   }
-                  title="Regras, membros e sincronização da comunidade"
+                  title="Regras e sincronização da comunidade"
                   aria-current={
                     activeView === 'communities' && !isAddingCommunity ? 'page' : undefined
                   }

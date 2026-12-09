@@ -10,6 +10,7 @@ import type {
 } from '@sintetizing/domain';
 import type { StoredChatFileRecord } from '@sintetizing/storage';
 import { useEffect, useMemo, useState } from 'react';
+import { useDrawerHistory } from '../../hooks/useDrawerHistory.js';
 import type {
   CreateProposalInput,
   PublishSharedDraftInput,
@@ -89,6 +90,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     pickHistory,
   } = props;
   const [workshopDrawer, setWorkshopDrawer] = useState<WorkshopDrawerMode>('closed');
+  useDrawerHistory(workshopDrawer !== 'closed', () => setWorkshopDrawer('closed'));
   const [showDiff, setShowDiff] = useState(false);
   const [composer, setComposer] = useState<{ open: boolean; base: ProposalSummaryView | null }>({
     open: false,

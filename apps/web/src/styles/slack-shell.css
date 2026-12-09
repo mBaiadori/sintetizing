@@ -38,7 +38,7 @@
 .slack-fab {
   position: fixed;
   right: 16px;
-  bottom: calc(var(--gov-bottom-nav-height) + 16px);
+  bottom: calc(var(--gov-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
   z-index: 25;
   display: inline-flex;
   align-items: center;

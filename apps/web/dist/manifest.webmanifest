@@ -4,8 +4,8 @@
   "description": "Plataforma Local-First de síntese e consenso coletivo.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F7F9FC",
-  "theme_color": "#365B77",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "lang": "pt-BR",
   "icons": [
     {

@@ -1,5 +1,6 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import type { ReactNode } from 'react';
+import { useDrawerHistory } from '../../hooks/useDrawerHistory.js';
 import { useViewportMode } from '../../hooks/useViewportMode.js';
 import { cn } from '../../utils/cn.js';
 import { MaterialIcon } from '../MaterialIcon.js';
@@ -47,6 +48,8 @@ export function Drawer({
     }
     onOpenChange(nextOpen);
   };
+
+  useDrawerHistory(open, () => handleOpenChange(false));
 
   return (
     <RadixDialog.Root open={open} onOpenChange={handleOpenChange}>

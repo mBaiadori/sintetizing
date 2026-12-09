@@ -28,7 +28,6 @@ export interface CommunityHomeViewProps {
   readonly onOpenSubject: (categoryId: string, scope: string) => void;
   readonly onRequestNewSubject: (categoryId: string) => void;
   readonly onRequestNewCategory: () => void;
-  readonly onOpenCommunitySettings: () => void;
 }
 
 interface CategoryGroup {
@@ -250,7 +249,6 @@ export function CommunityHomeView({
   onOpenSubject,
   onRequestNewSubject,
   onRequestNewCategory,
-  onOpenCommunitySettings,
 }: CommunityHomeViewProps) {
   const communityId = projection?.communityId ?? '';
   const seenMap = useMemo(() => loadSeenSubjectsMap(communityId), [communityId]);
@@ -286,9 +284,28 @@ export function CommunityHomeView({
   }, [evaluatedItems]);
 
   const needsReviewCount = tabCounts['needs-review'];
-  const [activeTab, setActiveTab] = useState<HomeFilterTab>(() =>
-    needsReviewCount > 0 ? 'needs-review' : 'open',
-  );
+  const [activeTab, setActiveTabState] = useState<HomeFilterTab>(() => {
+    if (communityId && typeof window !== 'undefined') {
+      const saved = window.sessionStorage.getItem(`sintetize:home-tab:${communityId}`);
+      if (
+        saved === 'needs-review' ||
+        saved === 'new-proposals' ||
+        saved === 'open' ||
+        saved === 'approved' ||
+        saved === 'all'
+      ) {
+        return saved;
+      }
+    }
+    return needsReviewCount > 0 ? 'needs-review' : 'open';
+  });
+
+  const setActiveTab = (tab: HomeFilterTab) => {
+    setActiveTabState(tab);
+    if (communityId && typeof window !== 'undefined') {
+      window.sessionStorage.setItem(`sintetize:home-tab:${communityId}`, tab);
+    }
+  };
   const [autoCommunityId, setAutoCommunityId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -298,17 +315,26 @@ export function CommunityHomeView({
 
   useEffect(() => {
     if (!communityId || !projection || autoCommunityId === communityId) return;
-    setActiveTab(needsReviewCount > 0 ? 'needs-review' : 'open');
+    const saved =
+      typeof window !== 'undefined'
+        ? window.sessionStorage.getItem(`sintetize:home-tab:${communityId}`)
+        : null;
+    if (
+      saved === 'needs-review' ||
+      saved === 'new-proposals' ||
+      saved === 'open' ||
+      saved === 'approved' ||
+      saved === 'all'
+    ) {
+      setActiveTabState(saved);
+    } else {
+      setActiveTabState(needsReviewCount > 0 ? 'needs-review' : 'open');
+    }
     setSearchOpen(false);
     setSearchQuery('');
     setExpandedCats(loadExpandedCats(communityId));
     setAutoCommunityId(communityId);
   }, [autoCommunityId, communityId, needsReviewCount, projection]);
-
-  const pendingConfigsCount = useMemo(
-    () => projection?.configVersions.filter((v) => v.status === 'PENDING').length ?? 0,
-    [projection],
-  );
 
   const visibleItems = useMemo(
     () => filterAndSortHomeSubjects(evaluatedItems, activeTab, searchQuery),
@@ -414,23 +440,6 @@ export function CommunityHomeView({
           </div>
         )}
 
-        {pendingConfigsCount > 0 && (
-          <button type="button" className="feed-governance-alert" onClick={onOpenCommunitySettings}>
-            <span className="feed-governance-alert__main">
-              <MaterialIcon name="gavel" />
-              <span>
-                {pendingConfigsCount === 1
-                  ? 'Alteração de regra pendente'
-                  : `${pendingConfigsCount} alterações de regra pendentes`}
-              </span>
-            </span>
-            <span className="feed-governance-alert__cta">
-              <span>Ver</span>
-              <MaterialIcon name="chevron_right" />
-            </span>
-          </button>
-        )}
-
         <div className="home-filter-pills" role="tablist" aria-label="Filtros de assuntos">
           {FILTER_TABS.map((tab) => {
             const count = tabCounts[tab.id];
@@ -461,24 +470,13 @@ export function CommunityHomeView({
                 >
                   {count}
                 </span>
+                {activeTab === tab.id && (
+                  <span className="home-filter-pill__label">{tab.label}</span>
+                )}
               </button>
             );
           })}
         </div>
-
-        {(() => {
-          const currentTab = FILTER_TABS.find((t) => t.id === activeTab) ?? FILTER_TABS[0];
-          if (!currentTab) return null;
-          return (
-            <div className="home-filter-caption" aria-live="polite">
-              <strong className="home-filter-caption__name">{currentTab.label}</strong>
-              <span className="home-filter-caption__sep" aria-hidden="true">
-                ·
-              </span>
-              <span className="home-filter-caption__desc">{currentTab.description}</span>
-            </div>
-          );
-        })()}
 
         {!projection ? (
           <div className="empty-state">
