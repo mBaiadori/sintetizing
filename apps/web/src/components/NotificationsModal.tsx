@@ -131,17 +131,6 @@ export function NotificationsModal({
               />
               <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
             </div>
-            {(push.isSubscribed || push.permission === 'granted') && communityId && (
-              <Button
-                variant="outlined"
-                size="sm"
-                disabled={push.busy}
-                onClick={() => void push.sendTestNotification()}
-              >
-                <MaterialIcon name="send" className="text-[16px]" />
-                <span>Testar envio</span>
-              </Button>
-            )}
           </div>
 
           {push.isIosNeedsInstall && (

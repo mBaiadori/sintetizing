@@ -12,6 +12,7 @@ export interface TemplatePickerSheetProps {
   readonly templateCategories: readonly TemplateCategorySummaryView[];
   readonly templates: readonly ProposalTemplateSummaryView[];
   readonly appliedTemplateId: string | null;
+  readonly subjectDocIdHex?: string | undefined;
   readonly onClose: () => void;
   readonly onApplyTemplate: (template: ProposalTemplateSummaryView, clearExamples: boolean) => void;
   readonly onClearTemplate?: (() => void) | undefined;
@@ -32,6 +33,7 @@ export function TemplatePickerSheet({
   templateCategories,
   templates,
   appliedTemplateId,
+  subjectDocIdHex,
   onClose,
   onApplyTemplate,
   onClearTemplate,
@@ -63,8 +65,14 @@ export function TemplatePickerSheet({
     return null;
   }
 
+  const subjectTemplates = subjectDocIdHex
+    ? templates.filter((t) => t.originSubjectHashHex === subjectDocIdHex)
+    : [];
+  const subjectTemplateIds = new Set(subjectTemplates.map((t) => t.docIdHex));
+  const remainingTemplates = templates.filter((t) => !subjectTemplateIds.has(t.docIdHex));
+
   const categorizedIds = new Set(templateCategories.map((c) => c.docIdHex));
-  const uncategorized = templates.filter((t) => !categorizedIds.has(t.categoryId));
+  const uncategorized = remainingTemplates.filter((t) => !categorizedIds.has(t.categoryId));
 
   const renderTemplateItem = (tpl: ProposalTemplateSummaryView) => {
     const isExpanded = expandedId === tpl.docIdHex;
@@ -98,6 +106,11 @@ export function TemplatePickerSheet({
 
         {isExpanded && (
           <div className="template-sheet__dropdown">
+            {tpl.originSubjectTitle && tpl.originSubjectHashHex !== subjectDocIdHex && (
+              <p className="template-sheet__desc">
+                Originado do assunto: <strong>{tpl.originSubjectTitle}</strong>
+              </p>
+            )}
             {tpl.body.trim() && <p className="template-sheet__desc">{tpl.body.trim()}</p>}
 
             {tpl.fields.length > 0 && (
@@ -178,8 +191,15 @@ export function TemplatePickerSheet({
         </header>
 
         <div className="template-sheet__body">
+          {subjectTemplates.length > 0 && (
+            <section className="template-sheet__group">
+              <h3 className="template-sheet__group-title">Deste assunto</h3>
+              <div className="template-sheet__list">{subjectTemplates.map(renderTemplateItem)}</div>
+            </section>
+          )}
+
           {templateCategories.map((cat) => {
-            const catTemplates = templates.filter((t) => t.categoryId === cat.docIdHex);
+            const catTemplates = remainingTemplates.filter((t) => t.categoryId === cat.docIdHex);
             if (catTemplates.length === 0) {
               return null;
             }

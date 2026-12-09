@@ -162,12 +162,15 @@ export interface ProposalTemplateSummaryView {
   readonly supporterPubs: readonly string[];
   readonly isTopInCategory: boolean;
   readonly isBuiltIn: boolean;
+  readonly originSubjectHashHex: string | null;
+  readonly originSubjectTitle: string | null;
 }
 
 export interface SubjectSummaryView {
   readonly scope: string;
   readonly docIdHex: string;
   readonly categoryHashHex: string | null;
+  readonly templateHashHex: string | null;
   readonly title: string;
   readonly body: string;
   readonly deliberationMode: DeliberationModeKind;

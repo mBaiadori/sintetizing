@@ -92,6 +92,8 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.ADVANCED_PARAM]: 'ADVANCED_PARAM',
   [Tag.KEPT_MERKLE_ROOT]: 'KEPT_MERKLE_ROOT',
   [Tag.PRUNED_MERKLE_ROOT]: 'PRUNED_MERKLE_ROOT',
+  [Tag.TEMPLATE_HASH]: 'TEMPLATE_HASH',
+  [Tag.SUBJECT_HASH]: 'SUBJECT_HASH',
 };
 
 function shortHex(hex: string): string {
@@ -113,6 +115,8 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.PARENT_HASH:
     case Tag.PARENT_COMMUNITY_HASH:
     case Tag.CATEGORY_HASH:
+    case Tag.TEMPLATE_HASH:
+    case Tag.SUBJECT_HASH:
     case Tag.CUTOFF_HASH:
     case Tag.ACTIVE_CMNT_HASH:
     case Tag.KEPT_MERKLE_ROOT:

@@ -20,6 +20,7 @@ export interface ProposalDocumentEditorProps {
   readonly subject: SubjectSummaryView;
   readonly baseProposal: ProposalSummaryView | null;
   readonly appliedTemplate: ProposalTemplateSummaryView | null;
+  readonly suggestedTemplate?: ProposalTemplateSummaryView | null | undefined;
   readonly title: string;
   readonly deadlineInput: string;
   readonly fields: readonly ProposalFieldView[];
@@ -28,6 +29,9 @@ export interface ProposalDocumentEditorProps {
   readonly onChangeTitle: (value: string) => void;
   readonly onChangeDeadlineInput: (value: string) => void;
   readonly onChangeFields: (fields: readonly ProposalFieldView[]) => void;
+  readonly onAcceptSuggestedTemplate?: (() => void) | undefined;
+  readonly onDismissSuggestedTemplate?: (() => void) | undefined;
+  readonly onClearTemplate?: (() => void) | undefined;
 }
 
 interface AutoResizeTextareaProps {
@@ -102,6 +106,7 @@ export function ProposalDocumentEditor({
   subject,
   baseProposal,
   appliedTemplate,
+  suggestedTemplate = null,
   title,
   deadlineInput,
   fields,
@@ -110,6 +115,9 @@ export function ProposalDocumentEditor({
   onChangeTitle,
   onChangeDeadlineInput,
   onChangeFields,
+  onAcceptSuggestedTemplate,
+  onDismissSuggestedTemplate,
+  onClearTemplate,
 }: ProposalDocumentEditorProps) {
   const docRef = useRef<HTMLElement | null>(null);
   const errorRef = useRef<HTMLDivElement | null>(null);
@@ -240,6 +248,43 @@ export function ProposalDocumentEditor({
 
   return (
     <div className="stack gap-2.5">
+      {suggestedTemplate && !appliedTemplate && !baseProposal && onAcceptSuggestedTemplate && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border-subtle bg-surface-container/60 px-3 py-1.5 text-xs text-on-surface"
+          role="region"
+          aria-label="Formato sugerido do assunto"
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <MaterialIcon name="edit_note" className="shrink-0 text-[16px] text-primary" />
+            <span className="truncate">
+              Formato sugerido: <strong>{suggestedTemplate.title}</strong>
+            </span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              className="btn btn--tonal btn--sm"
+              disabled={busy}
+              onClick={onAcceptSuggestedTemplate}
+            >
+              Usar formato
+            </button>
+            {onDismissSuggestedTemplate && (
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={busy}
+                onClick={onDismissSuggestedTemplate}
+                title="Continuar em tema livre"
+                aria-label="Continuar em tema livre"
+              >
+                <MaterialIcon name="close" className="gov-icon-xs" />
+              </button>
+            )}
+          </span>
+        </div>
+      )}
+
       {error && (
         <div ref={errorRef} className="banner banner--error" role="alert">
           <MaterialIcon name="warning" />
@@ -275,6 +320,18 @@ export function ProposalDocumentEditor({
                 >
                   <MaterialIcon name="edit_note" className="gov-icon-xs" />
                   <span>Modelo: {appliedTemplate.title}</span>
+                  {onClearTemplate && (
+                    <button
+                      type="button"
+                      className="ml-0.5 inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-current opacity-70 hover:opacity-100"
+                      disabled={busy}
+                      onClick={onClearTemplate}
+                      title="Voltar para tema livre"
+                      aria-label="Voltar para tema livre"
+                    >
+                      <MaterialIcon name="close" className="gov-icon-xs" />
+                    </button>
+                  )}
                 </span>
               )}
             </div>
@@ -414,7 +471,7 @@ export function ProposalDocumentEditor({
         <div className="proposal-fields-view proposal-notion-blocks">
           {fields.length === 0 && (
             <p className="proposal-notion-empty">
-              Adicione um bloco abaixo para compor sua proposta.
+              Descrição opcional — adicione blocos abaixo se quiser detalhar.
             </p>
           )}
 
@@ -505,7 +562,11 @@ export function ProposalDocumentEditor({
                       dataPrimaryInput={true}
                       className="proposal-field-card__text proposal-notion-card__text"
                       ariaLabel="Conteúdo do texto"
-                      placeholder="Escreva aqui..."
+                      placeholder={
+                        !appliedTemplate && field.label.trim().toLowerCase() === 'descrição'
+                          ? 'Descrição (opcional)...'
+                          : 'Escreva aqui...'
+                      }
                       value={field.text}
                       disabled={busy}
                       onChange={(text) => updateFieldAt(idx, { ...field, text })}

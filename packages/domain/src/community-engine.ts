@@ -335,6 +335,7 @@ function buildContentViews(
   // 1. Assuntos primeiro (para que propostas herdem o modo e prazo padrão do assunto)
   const rawSubjects: SubjectSummaryView[] = [];
   const subjectByScope = new Map<string, SubjectSummaryView>();
+  const subjectTitleByDocIdHex = new Map<string, string>();
   const subjectCountByCategory = new Map<string, number>();
   const subjectCountByAuthorEpoch = new Map<string, number>();
 
@@ -364,8 +365,10 @@ function buildContentViews(
     const modeBlock = env.doc.blocks.find((b) => b.tag === Tag.DELIBERATION_MODE);
     const deadlineBlock = env.doc.blocks.find((b) => b.tag === Tag.DEADLINE);
     const categoryBlock = env.doc.blocks.find((b) => b.tag === Tag.CATEGORY_HASH);
+    const templateBlock = env.doc.blocks.find((b) => b.tag === Tag.TEMPLATE_HASH);
 
     const categoryHashHex = categoryBlock ? bytesToHex(categoryBlock.value) : null;
+    const templateHashHex = templateBlock ? bytesToHex(templateBlock.value) : null;
     if (categoryHashHex) {
       subjectCountByCategory.set(
         categoryHashHex,
@@ -394,6 +397,7 @@ function buildContentViews(
       scope: env.scope,
       docIdHex: env.docIdHex,
       categoryHashHex,
+      templateHashHex,
       title: titleBlock ? readUtf8Block(titleBlock) : 'Assunto',
       body: bodyBlock ? readUtf8Block(bodyBlock) : '',
       deliberationMode,
@@ -408,6 +412,7 @@ function buildContentViews(
 
     rawSubjects.push(subjectView);
     subjectByScope.set(env.scope, subjectView);
+    subjectTitleByDocIdHex.set(env.docIdHex, subjectView.title);
   }
 
   // 2. Propostas com avaliação histórica de .cmnt, corte de prazo e blocos estruturados
@@ -702,8 +707,13 @@ function buildContentViews(
     const authorNameBlock = env.doc.blocks.find((b) => b.tag === Tag.AUTHOR_NAME);
     const parentBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_HASH);
     const categoryBlock = env.doc.blocks.find((b) => b.tag === Tag.CATEGORY_HASH);
+    const subjectHashBlock = env.doc.blocks.find((b) => b.tag === Tag.SUBJECT_HASH);
 
     const categoryHashHex = categoryBlock ? bytesToHex(categoryBlock.value) : null;
+    const originSubjectHashHex = subjectHashBlock ? bytesToHex(subjectHashBlock.value) : null;
+    const originSubjectTitle = originSubjectHashHex
+      ? (subjectTitleByDocIdHex.get(originSubjectHashHex) ?? null)
+      : null;
     const categoryId =
       categoryHashHex ?? parseTemplateCategoryFromScope(communityId, env.scope) ?? defaultCatId;
 
@@ -727,6 +737,8 @@ function buildContentViews(
       supporterPubs,
       isTopInCategory: false,
       isBuiltIn: false,
+      originSubjectHashHex,
+      originSubjectTitle,
     });
   }
 

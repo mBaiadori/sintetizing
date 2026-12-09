@@ -215,6 +215,14 @@ export function validateBlock(block: TLVBlock): void {
       assertExactBytes(value, 32, 'CATEGORY_HASH (23)');
       break;
 
+    case Tag.TEMPLATE_HASH:
+      assertExactBytes(value, 32, 'TEMPLATE_HASH (52)');
+      break;
+
+    case Tag.SUBJECT_HASH:
+      assertExactBytes(value, 32, 'SUBJECT_HASH (53)');
+      break;
+
     case Tag.DELIBERATION_MODE:
       readDeliberationModeBlock(block);
       break;
@@ -647,11 +655,40 @@ export function createConfigKindBlock(kind: ConfigKindValue): TLVBlock {
   return { tag: Tag.CONFIG_KIND, value: new Uint8Array([kind]) };
 }
 
-export function createCategoryHashBlock(hash: Uint8Array): TLVBlock {
+function createFixedHashBlock(tag: number, hash: Uint8Array, label: string): TLVBlock {
   if (hash.length !== 32) {
-    throw new Error(`CATEGORY_HASH deve ter 32 bytes. Recebido: ${hash.length}.`);
+    throw new Error(`${label} deve ter 32 bytes. Recebido: ${hash.length}.`);
   }
-  return { tag: Tag.CATEGORY_HASH, value: new Uint8Array(hash) };
+  return { tag, value: new Uint8Array(hash) };
+}
+
+function readFixedHashBlock(block: TLVBlock, label: string): Uint8Array {
+  assertExactBytes(block.value, 32, label);
+  return new Uint8Array(block.value);
+}
+
+export function createCategoryHashBlock(hash: Uint8Array): TLVBlock {
+  return createFixedHashBlock(Tag.CATEGORY_HASH, hash, 'CATEGORY_HASH (23)');
+}
+
+/** Cria bloco TLV opcional associando um modelo (`PROPOSAL_TEMPLATE`) sugerido a um Assunto. */
+export function createTemplateHashBlock(hash: Uint8Array): TLVBlock {
+  return createFixedHashBlock(Tag.TEMPLATE_HASH, hash, 'TEMPLATE_HASH (52)');
+}
+
+/** Lê os 32 bytes da tag opcional `TEMPLATE_HASH (52)`. */
+export function readTemplateHashBlock(block: TLVBlock): Uint8Array {
+  return readFixedHashBlock(block, 'TEMPLATE_HASH (52)');
+}
+
+/** Cria bloco TLV opcional vinculando um `PROPOSAL_TEMPLATE` ao Assunto de origem. */
+export function createSubjectHashBlock(hash: Uint8Array): TLVBlock {
+  return createFixedHashBlock(Tag.SUBJECT_HASH, hash, 'SUBJECT_HASH (53)');
+}
+
+/** Lê os 32 bytes da tag opcional `SUBJECT_HASH (53)`. */
+export function readSubjectHashBlock(block: TLVBlock): Uint8Array {
+  return readFixedHashBlock(block, 'SUBJECT_HASH (53)');
 }
 
 function createUint16RangeBlock(

@@ -66,6 +66,8 @@ import {
   createQuorumPctBlock,
   createScopeBlock,
   createSignedInvite,
+  createSubjectHashBlock,
+  createTemplateHashBlock,
   createTimestampBlock,
   createTitleBlock,
   decodeChatFile,
@@ -147,6 +149,7 @@ export interface CreateProposalTemplateInput {
   readonly title: string;
   readonly body: string;
   readonly parentHashHex?: string | undefined;
+  readonly subjectHashHex?: string | undefined;
   readonly fields?: readonly ProposalFieldView[] | undefined;
 }
 
@@ -156,6 +159,7 @@ export interface CreateSubjectInput {
   readonly deliberationMode: 'QUORUM' | 'OPEN';
   readonly deadlineUnixSeconds?: number | undefined;
   readonly categoryHashHex?: string | undefined;
+  readonly templateHashHex?: string | undefined;
 }
 
 export interface CreateProposalInput {
@@ -1172,6 +1176,9 @@ export function useExplorer(options?: UseExplorerOptions) {
           ...(input.categoryHashHex
             ? [createCategoryHashBlock(hexToBytes(input.categoryHashHex))]
             : []),
+          ...(input.templateHashHex
+            ? [createTemplateHashBlock(hexToBytes(input.templateHashHex))]
+            : []),
           createTitleBlock(input.title.trim()),
           createBodyBlock(input.body.trim() || 'Abertura de assunto'),
           createDeliberationModeBlock(modeValue),
@@ -1340,6 +1347,9 @@ export function useExplorer(options?: UseExplorerOptions) {
         const blocks: TLVBlock[] = [
           createScopeBlock(tplScope),
           createCategoryHashBlock(hexToBytes(input.categoryId)),
+          ...(input.subjectHashHex
+            ? [createSubjectHashBlock(hexToBytes(input.subjectHashHex))]
+            : []),
           ...(input.parentHashHex ? [createParentHashBlock(hexToBytes(input.parentHashHex))] : []),
           createTitleBlock(input.title.trim()),
           ...(fallbackSummary.length > 0 ? [createBodyBlock(fallbackSummary)] : []),

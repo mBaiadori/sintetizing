@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sintetize-pwa-v3';
+const CACHE_NAME = 'sintetize-pwa-v4';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -31,7 +31,14 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) {
     return;
   }
-  if (url.pathname.startsWith('/push') || url.pathname.startsWith('/media')) {
+  if (
+    url.pathname.startsWith('/push') ||
+    url.pathname.startsWith('/media') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/packages/')
+  ) {
     return;
   }
 

@@ -715,8 +715,15 @@ export function validateProposalDocument(params: {
   readonly fields: readonly ProposalFieldView[];
   readonly deadlineUnixSeconds?: number | undefined;
   readonly checkFutureDeadline?: boolean | undefined;
+  readonly allowTitleOnly?: boolean | undefined;
 }): string | null {
-  const { title, fields, deadlineUnixSeconds, checkFutureDeadline = false } = params;
+  const {
+    title,
+    fields,
+    deadlineUnixSeconds,
+    checkFutureDeadline = false,
+    allowTitleOnly = false,
+  } = params;
   if (title.trim().length < 5) {
     return 'O título da proposta deve ter pelo menos 5 caracteres.';
   }
@@ -727,14 +734,14 @@ export function validateProposalDocument(params: {
   ) {
     return 'O prazo limite informado precisa estar no futuro.';
   }
-  if (fields.length === 0) {
+  if (!allowTitleOnly && fields.length === 0) {
     return 'Adicione pelo menos 1 campo ao documento da proposta.';
   }
   for (const f of fields) {
     if (f.kind === 'SUBTITLE' && !f.label.trim()) {
       return 'Todo subtítulo precisa ter um texto.';
     }
-    if (f.kind === 'TEXT' && !f.text.trim()) {
+    if (f.kind === 'TEXT' && !allowTitleOnly && !f.text.trim()) {
       return `O bloco de texto "${f.label || 'sem rótulo'}" não pode ficar vazio.`;
     }
     if (f.kind === 'VALUE' && (!f.label.trim() || !f.unit.trim())) {

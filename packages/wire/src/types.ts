@@ -125,6 +125,8 @@ export const Tag = {
   ADVANCED_PARAM: 46,
   KEPT_MERKLE_ROOT: 48,
   PRUNED_MERKLE_ROOT: 49,
+  TEMPLATE_HASH: 52,
+  SUBJECT_HASH: 53,
 } as const;
 
 export const MEDIA_MIME_MAX_BYTES = {

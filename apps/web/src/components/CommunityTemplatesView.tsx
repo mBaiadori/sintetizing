@@ -115,21 +115,37 @@ export function CommunityTemplatesView({
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [originFilter, setOriginFilter] = useState<'all' | 'general' | 'subject'>('all');
+
+  const rawCategoryTemplates = useMemo(
+    () => allTemplates.filter((t) => t.categoryId === activeCategoryId),
+    [activeCategoryId, allTemplates],
+  );
+  const hasSubjectTemplatesInCat = useMemo(
+    () => rawCategoryTemplates.some((t) => t.originSubjectHashHex !== null),
+    [rawCategoryTemplates],
+  );
 
   const categoryTemplates = useMemo(() => {
-    const list = allTemplates.filter((t) => t.categoryId === activeCategoryId);
+    const byOrigin =
+      originFilter === 'general'
+        ? rawCategoryTemplates.filter((t) => t.originSubjectHashHex === null)
+        : originFilter === 'subject'
+          ? rawCategoryTemplates.filter((t) => t.originSubjectHashHex !== null)
+          : rawCategoryTemplates;
     const q = searchQuery.trim().toLowerCase();
     if (!q) {
-      return list;
+      return byOrigin;
     }
-    return list.filter(
+    return byOrigin.filter(
       (tpl) =>
         tpl.title.toLowerCase().includes(q) ||
         tpl.body.toLowerCase().includes(q) ||
+        (tpl.originSubjectTitle ?? '').toLowerCase().includes(q) ||
         (tpl.authorName ?? '').toLowerCase().includes(q) ||
         tpl.fields.some((f) => f.label.toLowerCase().includes(q)),
     );
-  }, [activeCategoryId, allTemplates, searchQuery]);
+  }, [originFilter, rawCategoryTemplates, searchQuery]);
 
   const activeTemplate = selectedTemplateId
     ? (allTemplates.find((t) => t.docIdHex === selectedTemplateId) ?? null)
@@ -386,6 +402,31 @@ export function CommunityTemplatesView({
             {activeCategory?.body && (
               <p className="m-0 px-0.5 text-xs text-on-surface-variant">{activeCategory.body}</p>
             )}
+
+            {hasSubjectTemplatesInCat && (
+              <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Filtrar origem">
+                {(
+                  [
+                    { id: 'all', label: 'Todos' },
+                    { id: 'general', label: 'Gerais da categoria' },
+                    { id: 'subject', label: 'De assuntos' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={
+                      originFilter === opt.id
+                        ? 'proposal-notion-preset-chip proposal-notion-preset-chip--active'
+                        : 'proposal-notion-preset-chip'
+                    }
+                    onClick={() => setOriginFilter(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {categoryTemplates.length === 0 ? (
@@ -451,6 +492,7 @@ export function CommunityTemplatesView({
                         <span className="proposal-list-row__meta gov-tabular">
                           {tpl.authorName || 'Membro'} · {tpl.fields.length}{' '}
                           {tpl.fields.length === 1 ? 'campo' : 'campos'}
+                          {tpl.originSubjectTitle && ` · Do assunto: ${tpl.originSubjectTitle}`}
                           {!tpl.isBuiltIn && ` · ${formatDateMs(tpl.timestampMs)}`}
                         </span>
                       </div>
@@ -590,6 +632,9 @@ export function CommunityTemplatesView({
               <div className="detail-drawer__pane">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline">{activeCategory?.title ?? 'Modelo'}</Badge>
+                  {activeTemplate.originSubjectTitle && (
+                    <Badge variant="neutral">Assunto: {activeTemplate.originSubjectTitle}</Badge>
+                  )}
                   {activeTemplate.isTopInCategory && (
                     <Badge variant="consensus">Preferido nesta categoria</Badge>
                   )}

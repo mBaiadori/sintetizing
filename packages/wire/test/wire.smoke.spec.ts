@@ -44,6 +44,8 @@ import {
   createQuorumPctBlock,
   createScopeBlock,
   createSignedInvite,
+  createSubjectHashBlock,
+  createTemplateHashBlock,
   createTimestampBlock,
   createTitleBlock,
   decodeChatFile,
@@ -81,6 +83,8 @@ import {
   readMediaOrphanDaysBlock,
   readMediaServerUrlBlock,
   readPrunedMerkleRootBlock,
+  readSubjectHashBlock,
+  readTemplateHashBlock,
   readTimestampBlock,
   Tag,
   unpackAndVerifyDocument,
@@ -718,6 +722,59 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
     );
     const pickTplDoc = await unpackAndVerifyDocument(pickTplBytes);
     expect(getDocumentUniverse(pickTplDoc)).toBe('memb');
+
+    const subjWithTplBytes = await packDocument(
+      {
+        docType: DocType.CONFIG,
+        authorPub: founder.pub,
+        seq: 11,
+        blocks: [
+          createScopeBlock(`${communityId}/reforma-fachada`),
+          createConfigKindBlock(ConfigKind.SUBJECT),
+          createTitleBlock('Reforma da Fachada'),
+          createBodyBlock('Abertura de assunto com modelo sugerido.'),
+          createDeliberationModeBlock(DeliberationMode.QUORUM),
+          createTemplateHashBlock(tplV2Id),
+          createTimestampBlock(nowMs + 4000),
+        ],
+      },
+      founder.priv,
+    );
+    const subjWithTplDoc = await unpackAndVerifyDocument(subjWithTplBytes);
+    const readTplHash = readTemplateHashBlock(
+      subjWithTplDoc.blocks.find((b) => b.tag === Tag.TEMPLATE_HASH)!,
+    );
+    expect(Buffer.from(readTplHash).toString('hex')).toBe(Buffer.from(tplV2Id).toString('hex'));
+
+    const subjId = calculateDocId(subjWithTplBytes);
+    const tplFromSubjBytes = await packDocument(
+      {
+        docType: DocType.PROPOSAL_TEMPLATE,
+        authorPub: alice.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(tplScope),
+          createCategoryHashBlock(tplCatId),
+          createSubjectHashBlock(subjId),
+          createTitleBlock('Modelo Reforma Fachada'),
+          createFieldTextBlock({
+            fieldId: 'tpl-fachada-1',
+            label: 'Escopo',
+            text: 'Ex.: Descreva a etapa.',
+          }),
+          createTimestampBlock(nowMs + 5000),
+        ],
+      },
+      alice.priv,
+    );
+    const tplFromSubjDoc = await unpackAndVerifyDocument(tplFromSubjBytes);
+    const readSubjHash = readSubjectHashBlock(
+      tplFromSubjDoc.blocks.find((b) => b.tag === Tag.SUBJECT_HASH)!,
+    );
+    expect(Buffer.from(readSubjHash).toString('hex')).toBe(Buffer.from(subjId).toString('hex'));
+
+    expect(() => createTemplateHashBlock(new Uint8Array(16))).toThrow();
+    expect(() => createSubjectHashBlock(new Uint8Array(16))).toThrow();
   });
 
   it('empacota e valida sociedade com investimentos .invt aprovados, revisão e resgate', async () => {

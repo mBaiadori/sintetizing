@@ -176,8 +176,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
   const [newCatTitle, setNewCatTitle] = useState('');
   const [newCatBody, setNewCatBody] = useState('');
   const [newSubjectModalCategoryId, setNewSubjectModalCategoryId] = useState<string | null>(null);
+  const [confirmNewSubject, setConfirmNewSubject] = useState(false);
   const [newSubjectTitle, setNewSubjectTitle] = useState('');
   const [newSubjectBody, setNewSubjectBody] = useState('');
+  const [newSubjectTemplateHashHex, setNewSubjectTemplateHashHex] = useState('');
   const [newSubjectError, setNewSubjectError] = useState<string | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [openSettingsSection, setOpenSettingsSection] = useState<'relay' | 'media' | 'push' | null>(
@@ -197,8 +199,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
 
   const closeNewSubjectModal = useCallback(() => {
     setNewSubjectModalCategoryId(null);
+    setConfirmNewSubject(false);
     setNewSubjectTitle('');
     setNewSubjectBody('');
+    setNewSubjectTemplateHashHex('');
     setNewSubjectError(null);
   }, []);
 
@@ -209,11 +213,17 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
       setNewSubjectError('O título do assunto precisa ter pelo menos 5 caracteres.');
       return;
     }
+    setNewSubjectError(null);
+    if (!confirmNewSubject) {
+      setConfirmNewSubject(true);
+      return;
+    }
     const catId = newSubjectModalCategoryId;
     const createdScope = await explorer.createSubject({
       title: trimmedTitle,
       body: newSubjectBody.trim() || 'Abertura de assunto',
       categoryHashHex: catId && catId !== GENERAL_CATEGORY_ID ? catId : undefined,
+      templateHashHex: newSubjectTemplateHashHex || undefined,
       deliberationMode: 'QUORUM',
     });
     if (createdScope) {
@@ -1314,6 +1324,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
               }
             }}
             onCreateProposal={explorer.createProposal}
+            onCreateProposalTemplate={explorer.createProposalTemplate}
             onSendChatMessage={explorer.sendChatMessage}
             onPublishSharedDraft={explorer.publishSharedDraft}
             onDeleteSharedDraft={explorer.deleteSharedDraft}
@@ -1816,64 +1827,123 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
               className="flex flex-col gap-3"
               onSubmit={(e) => void handleCreateSubjectModalSubmit(e)}
             >
-              <Field label="Categoria">
-                <SelectMenu
-                  value={newSubjectModalCategoryId}
-                  options={[
-                    { value: GENERAL_CATEGORY_ID, label: 'Geral' },
-                    ...(projection?.categories.map((cat) => ({
-                      value: cat.docIdHex,
-                      label: cat.title,
-                    })) ?? []),
-                  ]}
-                  onChange={(catId) => {
-                    setNewSubjectModalCategoryId(catId);
-                    if (activeCommunityId) {
-                      saveLastCategoryId(activeCommunityId, catId);
-                    }
-                  }}
-                  icon="category"
-                  variant="pill"
-                  ariaLabel="Selecionar categoria do assunto"
-                />
-              </Field>
               {newSubjectError && (
                 <p className="text-xs font-medium text-removal" role="alert">
                   {newSubjectError}
                 </p>
               )}
-              <Field label="Título do assunto (mín. 5 caracteres)" htmlFor="new-subj-title">
-                <Input
-                  id="new-subj-title"
-                  minLength={5}
-                  required
-                  autoFocus={viewportMode !== 'mobile'}
-                  value={newSubjectTitle}
-                  onChange={(e) => {
-                    setNewSubjectTitle(e.target.value);
-                    if (newSubjectError) setNewSubjectError(null);
-                  }}
-                  placeholder="Ex.: Iluminação da praça central"
-                />
-              </Field>
-              <Field label="Descrição (opcional)" htmlFor="new-subj-body">
-                <Textarea
-                  id="new-subj-body"
-                  rows={3}
-                  value={newSubjectBody}
-                  onChange={(e) => setNewSubjectBody(e.target.value)}
-                  placeholder="Contexto inicial para a discussão..."
-                />
-              </Field>
-              <div className="mt-1 flex flex-wrap gap-2">
-                <Button type="submit" variant="primary" disabled={explorer.busy}>
-                  <MaterialIcon name="send" />
-                  <span>Criar assunto</span>
-                </Button>
-                <Button type="button" variant="outlined" onClick={closeNewSubjectModal}>
-                  Cancelar
-                </Button>
-              </div>
+              {!confirmNewSubject ? (
+                <>
+                  <Field label="Categoria">
+                    <SelectMenu
+                      value={newSubjectModalCategoryId}
+                      options={[
+                        { value: GENERAL_CATEGORY_ID, label: 'Geral' },
+                        ...(projection?.categories.map((cat) => ({
+                          value: cat.docIdHex,
+                          label: cat.title,
+                        })) ?? []),
+                      ]}
+                      onChange={(catId) => {
+                        setNewSubjectModalCategoryId(catId);
+                        if (activeCommunityId) {
+                          saveLastCategoryId(activeCommunityId, catId);
+                        }
+                      }}
+                      icon="category"
+                      variant="pill"
+                      ariaLabel="Selecionar categoria do assunto"
+                    />
+                  </Field>
+                  <Field label="Título do assunto (mín. 5 caracteres)" htmlFor="new-subj-title">
+                    <Input
+                      id="new-subj-title"
+                      minLength={5}
+                      required
+                      autoFocus={viewportMode !== 'mobile'}
+                      value={newSubjectTitle}
+                      onChange={(e) => {
+                        setNewSubjectTitle(e.target.value);
+                        if (newSubjectError) setNewSubjectError(null);
+                      }}
+                      placeholder="Ex.: Iluminação da praça central"
+                    />
+                  </Field>
+                  <Field label="Descrição (opcional)" htmlFor="new-subj-body">
+                    <Textarea
+                      id="new-subj-body"
+                      rows={3}
+                      value={newSubjectBody}
+                      onChange={(e) => setNewSubjectBody(e.target.value)}
+                      placeholder="Contexto inicial para a discussão..."
+                    />
+                  </Field>
+                  <Field label="Modelo de proposta (opcional)">
+                    <SelectMenu
+                      value={newSubjectTemplateHashHex}
+                      options={[
+                        { value: '', label: 'Tema livre (sem modelo padrão)' },
+                        ...(projection?.templates.map((tpl) => ({
+                          value: tpl.docIdHex,
+                          label: tpl.originSubjectTitle
+                            ? `${tpl.title} (${tpl.originSubjectTitle})`
+                            : tpl.title,
+                        })) ?? []),
+                      ]}
+                      onChange={setNewSubjectTemplateHashHex}
+                      icon="filter_list"
+                      variant="pill"
+                      ariaLabel="Selecionar modelo sugerido para o assunto"
+                    />
+                  </Field>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <Button type="submit" variant="primary" disabled={explorer.busy}>
+                      <MaterialIcon name="visibility" />
+                      <span>Revisar assunto</span>
+                    </Button>
+                    <Button type="button" variant="outlined" onClick={closeNewSubjectModal}>
+                      Cancelar
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="confirm-publish-box">
+                  <h3 className="md-title-small">Confirmar publicação do assunto</h3>
+                  <p className="md-body-small">
+                    Depois de criado, o assunto permanece no histórico da comunidade.
+                  </p>
+                  <ul className="confirm-publish-list">
+                    <li>
+                      <strong>Título:</strong> {newSubjectTitle.trim()}
+                    </li>
+                    {newSubjectBody.trim() && (
+                      <li>
+                        <strong>Descrição:</strong> {newSubjectBody.trim()}
+                      </li>
+                    )}
+                    {newSubjectTemplateHashHex && (
+                      <li>
+                        <strong>Modelo sugerido:</strong>{' '}
+                        {projection?.templates.find((t) => t.docIdHex === newSubjectTemplateHashHex)
+                          ?.title ?? 'Modelo selecionado'}
+                      </li>
+                    )}
+                  </ul>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="primary" disabled={explorer.busy}>
+                      <MaterialIcon name="send" />
+                      <span>Confirmar e publicar</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outlined"
+                      onClick={() => setConfirmNewSubject(false)}
+                    >
+                      Voltar para editar
+                    </Button>
+                  </div>
+                </div>
+              )}
             </form>
           )}
         </Dialog>

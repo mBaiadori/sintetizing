@@ -3,23 +3,26 @@ import {
   buildProposalDraftExportMarkdown,
   buildSubjectSynthesisExportMarkdown,
   computeProposalContentHash,
+  convertProposalFieldsToTemplateExamples,
   type ImportedProposalData,
   instantiateTemplateFields,
   type MemberView,
   type PickHistoryEntry,
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
+  resolveSubjectSuggestedTemplate,
   type SharedDraftView,
   type SubjectSummaryView,
   type SubjectWorkshopView,
   type TemplateCategorySummaryView,
 } from '@sintetizing/domain';
 import type { StoredChatFileRecord } from '@sintetizing/storage';
-import { useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useComposerHistory } from '../../hooks/useComposerHistory.js';
 import { useDrawerHistory } from '../../hooks/useDrawerHistory.js';
 import type {
   CreateProposalInput,
+  CreateProposalTemplateInput,
   PublishSharedDraftInput,
   SendChatMessageInput,
 } from '../../hooks/useExplorer.js';
@@ -42,8 +45,10 @@ import {
   unixSecondsToLocalInput,
   validateProposalDocument,
 } from '../ProposalDocumentFields.js';
+import { SelectMenu } from '../SelectMenu.js';
 import { SubjectWorkshopPanel } from '../SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
+import { Button, Dialog, Field, Input } from '../ui/index.js';
 import { type AiAssistantModalMode, ProposalAiAssistantModal } from './ProposalAiAssistantModal.js';
 import { ProposalDocumentEditor } from './ProposalDocumentEditor.js';
 import { ProposalRankedList } from './ProposalRankedList.js';
@@ -73,6 +78,8 @@ export interface SubjectStageViewProps {
   readonly onBackToHome: () => void;
   readonly onSelectProposal: (docIdHex: string | null) => void;
   readonly onCreateProposal: (input: CreateProposalInput) => Promise<string | null>;
+  readonly onCreateProposalTemplate?:
+    ((input: CreateProposalTemplateInput) => Promise<string | null>) | undefined;
   readonly onSendChatMessage: (input: SendChatMessageInput) => Promise<string | null>;
   readonly onPublishSharedDraft: (input: PublishSharedDraftInput) => Promise<string | null>;
   readonly onDeleteSharedDraft: (subjectScope: string, draftId: string) => Promise<void>;
@@ -133,10 +140,22 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   useDrawerHistory(aiModalMode !== null, () => setAiModalMode(null));
   const [templateSheetOpen, setTemplateSheetOpen] = useState(false);
   useDrawerHistory(templateSheetOpen, () => setTemplateSheetOpen(false));
+  const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
+  const [templateOfferDismissed, setTemplateOfferDismissed] = useState(false);
+  const [templateModalSource, setTemplateModalSource] = useState<ProposalSummaryView | null>(null);
+  const [newTplTitle, setNewTplTitle] = useState('');
+  const [newTplCategoryId, setNewTplCategoryId] = useState('');
+  const [newTplUseExamples, setNewTplUseExamples] = useState(true);
+  const [newTplError, setNewTplError] = useState<string | null>(null);
   const [visitNew, setVisitNew] = useState<{ key: string; ids: ReadonlySet<string> }>(() => ({
     key: '',
     ids: new Set(),
   }));
+
+  const suggestedTemplate = useMemo(
+    () => resolveSubjectSuggestedTemplate(subject, props.templates),
+    [props.templates, subject],
+  );
 
   const subjectProposals = useMemo(
     () =>
@@ -247,6 +266,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     });
     setComposerError(null);
     setDuplicateProposalMatch(null);
+    setConfirmPublishOpen(false);
+    setTemplateOfferDismissed(false);
   };
 
   const closeComposer = () => {
@@ -254,6 +275,46 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setTemplateSheetOpen(false);
     setComposerError(null);
     setDuplicateProposalMatch(null);
+    setConfirmPublishOpen(false);
+    setTemplateOfferDismissed(false);
+  };
+
+  const openCreateTemplateModal = (proposal: ProposalSummaryView) => {
+    setTemplateModalSource(proposal);
+    setNewTplTitle(`${proposal.title} (Modelo)`);
+    setNewTplCategoryId(props.templateCategories[0]?.docIdHex ?? '');
+    setNewTplUseExamples(true);
+    setNewTplError(null);
+  };
+
+  const handleCreateTemplateFromProposal = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!templateModalSource || !props.onCreateProposalTemplate) {
+      return;
+    }
+    const trimmed = newTplTitle.trim();
+    if (trimmed.length < 5) {
+      setNewTplError('O nome do modelo deve ter pelo menos 5 caracteres.');
+      return;
+    }
+    if (!newTplCategoryId) {
+      setNewTplError('Selecione uma categoria de modelo.');
+      return;
+    }
+    setNewTplError(null);
+    const tplFields = newTplUseExamples
+      ? convertProposalFieldsToTemplateExamples(templateModalSource.fields)
+      : instantiateTemplateFields(templateModalSource.fields, false);
+    const createdId = await props.onCreateProposalTemplate({
+      categoryId: newTplCategoryId,
+      title: trimmed,
+      body: `Modelo criado a partir de "${templateModalSource.title}"`,
+      subjectHashHex: subject.docIdHex,
+      fields: tplFields,
+    });
+    if (createdId) {
+      setTemplateModalSource(null);
+    }
   };
 
   const buildAiTextPrompt = () => {
@@ -264,7 +325,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         workshop: props.workshop ?? null,
       });
     }
-    if (aiModalMode === 'proposal' || composer.open) {
+    if (aiModalMode === 'proposal' || composer.open || subjectProposals.length === 0) {
       return buildProposalDraftExportMarkdown({
         subject,
         currentTitle: composerTitle,
@@ -326,25 +387,31 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setDuplicateProposalMatch(null);
   };
 
-  const handlePublishComposer = async () => {
+  const validateComposerForPublish = () => {
     const deadlineUnixSeconds = localInputToUnixSeconds(composerDeadlineInput);
+    const isFreeform = appliedTemplate === null;
+    const effectiveFields = isFreeform
+      ? composerFields.filter((f) => !(f.kind === 'TEXT' && !f.text.trim()))
+      : composerFields;
+
     const validationErr = validateProposalDocument({
       title: composerTitle,
-      fields: composerFields,
+      fields: effectiveFields,
       deadlineUnixSeconds,
       checkFutureDeadline: true,
+      allowTitleOnly: isFreeform,
     });
     if (validationErr) {
       setComposerError(validationErr);
       setDuplicateProposalMatch(null);
-      return;
+      return null;
     }
 
     const effectiveDeadline = deadlineUnixSeconds ?? subject.deadlineUnixSeconds ?? null;
     const candidateHash = computeProposalContentHash({
       scope: subject.scope,
       title: composerTitle.trim(),
-      fields: composerFields,
+      fields: effectiveFields,
       deadlineUnixSeconds: effectiveDeadline,
     });
     const existingDup =
@@ -354,14 +421,30 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       setComposerError(
         'Já existe uma proposta idêntica aberta neste assunto. Apoie a proposta existente em vez de duplicar.',
       );
-      return;
+      return null;
     }
 
     setComposerError(null);
     setDuplicateProposalMatch(null);
-    const firstText = composerFields.find((f) => f.kind === 'TEXT');
-    const summaryBody =
-      firstText && firstText.kind === 'TEXT' ? firstText.text.slice(0, 300) : composerTitle.trim();
+    return { deadlineUnixSeconds, effectiveFields };
+  };
+
+  const handleRequestPublishComposer = () => {
+    if (!validateComposerForPublish()) {
+      return;
+    }
+    setConfirmPublishOpen(true);
+  };
+
+  const handlePublishComposer = async () => {
+    const validated = validateComposerForPublish();
+    if (!validated) {
+      setConfirmPublishOpen(false);
+      return;
+    }
+    const { deadlineUnixSeconds, effectiveFields } = validated;
+    const firstText = effectiveFields.find((f) => f.kind === 'TEXT');
+    const summaryBody = firstText && firstText.kind === 'TEXT' ? firstText.text.slice(0, 300) : '';
 
     const createdId = await props.onCreateProposal({
       subjectScope: subject.scope,
@@ -369,10 +452,11 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       body: summaryBody,
       ...(composer.base ? { parentHashHex: composer.base.docIdHex } : {}),
       ...(deadlineUnixSeconds !== undefined ? { deadlineUnixSeconds } : {}),
-      fields: composerFields,
+      fields: effectiveFields,
     });
 
     if (!createdId) {
+      setConfirmPublishOpen(false);
       setComposerError('Não foi possível publicar a proposta. Tente novamente.');
       return;
     }
@@ -548,11 +632,34 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               subject={subject}
               baseProposal={composer.base}
               appliedTemplate={appliedTemplate}
+              suggestedTemplate={!templateOfferDismissed ? suggestedTemplate : null}
               title={composerTitle}
               deadlineInput={composerDeadlineInput}
               fields={composerFields}
               error={composerError}
               busy={busy}
+              onAcceptSuggestedTemplate={
+                suggestedTemplate
+                  ? () => {
+                      composerHistory.commit((prev) => ({
+                        ...prev,
+                        fields: instantiateTemplateFields(suggestedTemplate.fields, true),
+                        appliedTemplate: suggestedTemplate,
+                      }));
+                      setTemplateOfferDismissed(true);
+                      setComposerError(null);
+                    }
+                  : undefined
+              }
+              onDismissSuggestedTemplate={() => setTemplateOfferDismissed(true)}
+              onClearTemplate={() => {
+                composerHistory.commit((prev) => ({
+                  ...prev,
+                  fields: [createDefaultField('TEXT')],
+                  appliedTemplate: null,
+                }));
+                setComposerError(null);
+              }}
               onChangeTitle={(next) => {
                 composerHistory.commit((prev) => ({ ...prev, title: next }), 'title');
                 if (composerError) setComposerError(null);
@@ -692,7 +799,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               disabled={busy}
               aria-label="Publicar proposta"
               title="Publicar proposta"
-              onClick={() => void handlePublishComposer()}
+              onClick={handleRequestPublishComposer}
             >
               <MaterialIcon name="send" />
             </button>
@@ -725,6 +832,19 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           >
             <MaterialIcon name="fork_right" />
           </button>
+
+          {props.onCreateProposalTemplate && selectedProposal.fields.length > 0 && (
+            <button
+              type="button"
+              className="workshop-corner-btn"
+              aria-label="Criar modelo a partir desta proposta"
+              title="Criar modelo desta proposta"
+              disabled={busy}
+              onClick={() => openCreateTemplateModal(selectedProposal)}
+            >
+              <MaterialIcon name="edit_note" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -782,14 +902,14 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           <button
             type="button"
             className={
-              aiModalMode === 'subject'
+              aiModalMode === 'subject' || (aiModalMode === 'proposal' && !composer.open)
                 ? 'workshop-corner-btn workshop-corner-btn--active'
                 : 'workshop-corner-btn'
             }
             disabled={busy}
             aria-label="Usar IA"
             title="Usar IA"
-            onClick={() => setAiModalMode('subject')}
+            onClick={() => setAiModalMode(subjectProposals.length === 0 ? 'proposal' : 'subject')}
           >
             <MaterialIcon name="auto_awesome" />
           </button>
@@ -896,6 +1016,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         templateCategories={props.templateCategories}
         templates={props.templates}
         appliedTemplateId={appliedTemplate?.docIdHex ?? null}
+        subjectDocIdHex={subject.docIdHex}
         onClose={() => setTemplateSheetOpen(false)}
         onApplyTemplate={(template, clearExamples) => {
           composerHistory.commit((prev) => ({
@@ -914,6 +1035,124 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           setComposerError(null);
         }}
       />
+
+      <Dialog
+        open={templateModalSource !== null}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            setTemplateModalSource(null);
+            setNewTplError(null);
+          }
+        }}
+        title="Criar modelo desta proposta"
+        closeLabel="Fechar modal"
+      >
+        {templateModalSource && (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => void handleCreateTemplateFromProposal(e)}
+          >
+            <p className="m-0 text-xs text-on-surface-variant">
+              Estrutura com {templateModalSource.fields.length}{' '}
+              {templateModalSource.fields.length === 1 ? 'campo' : 'campos'} · Vinculado ao assunto
+              “{subject.title}”
+            </p>
+            {newTplError && (
+              <p className="text-xs font-medium text-removal" role="alert">
+                {newTplError}
+              </p>
+            )}
+            <Field label="Nome do modelo (mín. 5 caracteres)" htmlFor="proposal-to-tpl-title">
+              <Input
+                id="proposal-to-tpl-title"
+                minLength={5}
+                required
+                value={newTplTitle}
+                onChange={(e) => {
+                  setNewTplTitle(e.target.value);
+                  if (newTplError) setNewTplError(null);
+                }}
+              />
+            </Field>
+            <Field label="Categoria de modelos">
+              <SelectMenu
+                value={newTplCategoryId}
+                options={props.templateCategories.map((c) => ({
+                  value: c.docIdHex,
+                  label: c.title,
+                }))}
+                onChange={setNewTplCategoryId}
+                icon="category"
+                variant="pill"
+                ariaLabel="Selecionar categoria do modelo"
+              />
+            </Field>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-on-surface">
+              <input
+                type="checkbox"
+                checked={newTplUseExamples}
+                onChange={(e) => setNewTplUseExamples(e.target.checked)}
+              />
+              <span>Substituir valores preenchidos por exemplos didáticos</span>
+            </label>
+            <div className="mt-1 flex flex-wrap gap-2">
+              <Button type="submit" variant="primary" disabled={busy}>
+                <MaterialIcon name="send" />
+                <span>Publicar modelo</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outlined"
+                disabled={busy}
+                onClick={() => setTemplateModalSource(null)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={confirmPublishOpen}
+        onOpenChange={(open) => {
+          if (!busy) {
+            setConfirmPublishOpen(open);
+          }
+        }}
+        title="Confirmar publicação da proposta"
+        closeLabel="Fechar modal"
+      >
+        <div className="flex flex-col gap-3">
+          <p className="m-0 text-sm text-on-surface-variant">
+            Depois de publicada, a proposta entra em votação e permanece no histórico do assunto.
+          </p>
+          {composerTitle.trim() && (
+            <p className="m-0 text-sm text-on-surface">
+              <strong>Título:</strong> {composerTitle.trim()}
+            </p>
+          )}
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              disabled={busy}
+              onClick={() => void handlePublishComposer()}
+            >
+              <MaterialIcon name="send" />
+              <span>Confirmar e publicar</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outlined"
+              disabled={busy}
+              onClick={() => setConfirmPublishOpen(false)}
+            >
+              Voltar para editar
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

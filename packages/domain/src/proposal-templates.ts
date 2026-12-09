@@ -1,6 +1,7 @@
 import type {
   ProposalFieldView,
   ProposalTemplateSummaryView,
+  SubjectSummaryView,
   TemplateCategorySummaryView,
 } from './types.js';
 
@@ -68,6 +69,8 @@ export const BUILTIN_PROPOSAL_TEMPLATES: readonly ProposalTemplateSummaryView[] 
     supporterPubs: [],
     isTopInCategory: false,
     isBuiltIn: true,
+    originSubjectHashHex: null,
+    originSubjectTitle: null,
     fields: [
       {
         kind: 'SUBTITLE',
@@ -123,6 +126,8 @@ export const BUILTIN_PROPOSAL_TEMPLATES: readonly ProposalTemplateSummaryView[] 
     supporterPubs: [],
     isTopInCategory: false,
     isBuiltIn: true,
+    originSubjectHashHex: null,
+    originSubjectTitle: null,
     fields: [
       {
         kind: 'TEXT',
@@ -167,6 +172,8 @@ export const BUILTIN_PROPOSAL_TEMPLATES: readonly ProposalTemplateSummaryView[] 
     supporterPubs: [],
     isTopInCategory: false,
     isBuiltIn: true,
+    originSubjectHashHex: null,
+    originSubjectTitle: null,
     fields: [
       {
         kind: 'TEXT',
@@ -211,6 +218,8 @@ export const BUILTIN_PROPOSAL_TEMPLATES: readonly ProposalTemplateSummaryView[] 
     supporterPubs: [],
     isTopInCategory: false,
     isBuiltIn: true,
+    originSubjectHashHex: null,
+    originSubjectTitle: null,
     fields: [
       {
         kind: 'TEXT',
@@ -297,6 +306,24 @@ export function instantiateTemplateFields(
         };
     }
   });
+}
+
+/**
+ * Seleciona o modelo sugerido para um assunto (priorizando modelos originados
+ * no próprio assunto e ranqueados por PICK, seguidos pelo modelo vinculado na abertura).
+ */
+export function resolveSubjectSuggestedTemplate(
+  subject: Pick<SubjectSummaryView, 'docIdHex' | 'templateHashHex'>,
+  templates: readonly ProposalTemplateSummaryView[],
+): ProposalTemplateSummaryView | null {
+  const fromSubject = templates.find((t) => t.originSubjectHashHex === subject.docIdHex);
+  if (fromSubject) {
+    return fromSubject;
+  }
+  if (subject.templateHashHex) {
+    return templates.find((t) => t.docIdHex === subject.templateHashHex) ?? null;
+  }
+  return null;
 }
 
 /**
