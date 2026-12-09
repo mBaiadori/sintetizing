@@ -2,7 +2,6 @@ import {
   instantiateTemplateFields,
   type MemberView,
   type PickHistoryEntry,
-  type ProposalFieldView,
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
   type SharedDraftView,
@@ -12,6 +11,7 @@ import {
 } from '@sintetizing/domain';
 import type { StoredChatFileRecord } from '@sintetizing/storage';
 import { useEffect, useMemo, useState } from 'react';
+import { useComposerHistory } from '../../hooks/useComposerHistory.js';
 import { useDrawerHistory } from '../../hooks/useDrawerHistory.js';
 import type {
   CreateProposalInput,
@@ -106,12 +106,18 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     open: false,
     base: null,
   });
-  const [composerTitle, setComposerTitle] = useState('');
-  const [composerDeadlineInput, setComposerDeadlineInput] = useState('');
-  const [composerFields, setComposerFields] = useState<readonly ProposalFieldView[]>(() => [
-    createDefaultField('TEXT'),
-  ]);
-  const [appliedTemplate, setAppliedTemplate] = useState<ProposalTemplateSummaryView | null>(null);
+  const composerHistory = useComposerHistory({
+    title: '',
+    deadlineInput: '',
+    fields: [createDefaultField('TEXT')],
+    appliedTemplate: null,
+  });
+  const {
+    title: composerTitle,
+    deadlineInput: composerDeadlineInput,
+    fields: composerFields,
+    appliedTemplate,
+  } = composerHistory.present;
   const [composerError, setComposerError] = useState<string | null>(null);
   const [templateSheetOpen, setTemplateSheetOpen] = useState(false);
   useDrawerHistory(templateSheetOpen, () => setTemplateSheetOpen(false));
@@ -218,16 +224,17 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setShowDiff(false);
     setTemplateSheetOpen(false);
     setComposer({ open: true, base });
-    setComposerTitle(base?.title ?? '');
-    setComposerDeadlineInput(
-      unixSecondsToLocalInput(base?.deadlineUnixSeconds ?? subject.deadlineUnixSeconds),
-    );
-    setComposerFields(
-      base && base.fields.length > 0
-        ? instantiateTemplateFields(base.fields, false)
-        : [createDefaultField('TEXT')],
-    );
-    setAppliedTemplate(base ? inferProposalTemplate(base.fields, props.templates) : null);
+    composerHistory.reset({
+      title: base?.title ?? '',
+      deadlineInput: unixSecondsToLocalInput(
+        base?.deadlineUnixSeconds ?? subject.deadlineUnixSeconds,
+      ),
+      fields:
+        base && base.fields.length > 0
+          ? instantiateTemplateFields(base.fields, false)
+          : [createDefaultField('TEXT')],
+      appliedTemplate: base ? inferProposalTemplate(base.fields, props.templates) : null,
+    });
     setComposerError(null);
   };
 
@@ -427,15 +434,21 @@ export function SubjectStageView(props: SubjectStageViewProps) {
             error={composerError}
             busy={busy}
             onChangeTitle={(next) => {
-              setComposerTitle(next);
+              composerHistory.commit((prev) => ({ ...prev, title: next }), 'title');
               if (composerError) setComposerError(null);
             }}
             onChangeDeadlineInput={(next) => {
-              setComposerDeadlineInput(next);
+              composerHistory.commit((prev) => ({ ...prev, deadlineInput: next }));
               if (composerError) setComposerError(null);
             }}
             onChangeFields={(next) => {
-              setComposerFields(next);
+              const sameStructure =
+                next.length === composerFields.length &&
+                next.every((f, i) => f.fieldId === composerFields[i]?.fieldId);
+              composerHistory.commit(
+                (prev) => ({ ...prev, fields: next }),
+                sameStructure ? 'field-edit' : undefined,
+              );
               if (composerError) setComposerError(null);
             }}
           />
@@ -475,47 +488,77 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       </div>
 
       {composer.open ? (
-        <div className="workshop-corner-docks" aria-label="Ações da nova proposta">
-          <button
-            type="button"
-            className="workshop-corner-btn workshop-corner-btn--danger"
-            disabled={busy}
-            aria-label="Descartar proposta"
-            title="Descartar"
-            onClick={closeComposer}
+        <>
+          <div
+            className="workshop-corner-docks workshop-corner-docks--left"
+            aria-label="Desfazer e refazer"
           >
-            <MaterialIcon name="delete" />
-          </button>
-
-          {!composer.base && props.templates.length > 0 && (
             <button
               type="button"
-              className={
-                templateSheetOpen
-                  ? 'workshop-corner-btn workshop-corner-btn--active'
-                  : 'workshop-corner-btn'
-              }
-              disabled={busy}
-              aria-label="Modelos de proposta"
-              aria-expanded={templateSheetOpen}
-              title="Modelos"
-              onClick={() => setTemplateSheetOpen((prev) => !prev)}
+              className="workshop-corner-btn"
+              disabled={busy || !composerHistory.canUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={composerHistory.undo}
+              aria-label="Desfazer"
+              title="Desfazer"
             >
-              <MaterialIcon name="edit_note" />
+              <MaterialIcon name="undo" />
             </button>
-          )}
+            <button
+              type="button"
+              className="workshop-corner-btn"
+              disabled={busy || !composerHistory.canRedo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={composerHistory.redo}
+              aria-label="Refazer"
+              title="Refazer"
+            >
+              <MaterialIcon name="redo" />
+            </button>
+          </div>
 
-          <button
-            type="button"
-            className="workshop-corner-btn workshop-corner-btn--primary"
-            disabled={busy}
-            aria-label="Publicar proposta"
-            title="Publicar proposta"
-            onClick={() => void handlePublishComposer()}
-          >
-            <MaterialIcon name="send" />
-          </button>
-        </div>
+          <div className="workshop-corner-docks" aria-label="Ações da nova proposta">
+            <button
+              type="button"
+              className="workshop-corner-btn workshop-corner-btn--danger"
+              disabled={busy}
+              aria-label="Descartar proposta"
+              title="Descartar"
+              onClick={closeComposer}
+            >
+              <MaterialIcon name="delete" />
+            </button>
+
+            {!composer.base && props.templates.length > 0 && (
+              <button
+                type="button"
+                className={
+                  templateSheetOpen
+                    ? 'workshop-corner-btn workshop-corner-btn--active'
+                    : 'workshop-corner-btn'
+                }
+                disabled={busy}
+                aria-label="Modelos de proposta"
+                aria-expanded={templateSheetOpen}
+                title="Modelos"
+                onClick={() => setTemplateSheetOpen((prev) => !prev)}
+              >
+                <MaterialIcon name="edit_note" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="workshop-corner-btn workshop-corner-btn--primary"
+              disabled={busy}
+              aria-label="Publicar proposta"
+              title="Publicar proposta"
+              onClick={() => void handlePublishComposer()}
+            >
+              <MaterialIcon name="send" />
+            </button>
+          </div>
+        </>
       ) : selectedProposal ? (
         <div className="workshop-corner-docks" aria-label="Ações da proposta">
           <button
@@ -680,13 +723,19 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         appliedTemplateId={appliedTemplate?.docIdHex ?? null}
         onClose={() => setTemplateSheetOpen(false)}
         onApplyTemplate={(template, clearExamples) => {
-          setComposerFields(instantiateTemplateFields(template.fields, clearExamples));
-          setAppliedTemplate(template);
+          composerHistory.commit((prev) => ({
+            ...prev,
+            fields: instantiateTemplateFields(template.fields, clearExamples),
+            appliedTemplate: template,
+          }));
           setComposerError(null);
         }}
         onClearTemplate={() => {
-          setComposerFields([createDefaultField('TEXT')]);
-          setAppliedTemplate(null);
+          composerHistory.commit((prev) => ({
+            ...prev,
+            fields: [createDefaultField('TEXT')],
+            appliedTemplate: null,
+          }));
           setComposerError(null);
         }}
       />

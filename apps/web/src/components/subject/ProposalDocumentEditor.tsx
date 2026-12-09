@@ -12,6 +12,7 @@ import {
   createDefaultField,
   localInputToUnixSeconds,
   ProposalMediaFieldEditor,
+  unixSecondsToLocalInput,
   ValueAmountInput,
 } from '../ProposalDocumentFields.js';
 
@@ -203,6 +204,21 @@ export function ProposalDocumentEditor({
   };
 
   const deadlineSec = localInputToUnixSeconds(deadlineInput) ?? null;
+
+  const applyDeadlinePresetDays = (days: number) => {
+    const target = new Date();
+    target.setDate(target.getDate() + days);
+    if (days === 0) {
+      target.setHours(23, 59, 0, 0);
+      if (target.getTime() <= Date.now()) {
+        target.setTime(Date.now() + 2 * 60 * 60 * 1000);
+      }
+    } else {
+      target.setHours(18, 0, 0, 0);
+    }
+    onChangeDeadlineInput(unixSecondsToLocalInput(Math.floor(target.getTime() / 1000)));
+    setEditingDeadline(false);
+  };
   const showOriginLabels = baseProposal !== null || appliedTemplate !== null;
   const shouldAutoFocusTitle =
     baseProposal === null &&
@@ -280,55 +296,107 @@ export function ProposalDocumentEditor({
 
             <span aria-hidden="true">·</span>
 
-            {editingDeadline ? (
-              <span className="proposal-notion-deadline-edit">
+            <button
+              type="button"
+              className={
+                editingDeadline || deadlineSec !== null
+                  ? 'proposal-notion-meta-btn proposal-notion-meta-btn--active'
+                  : 'proposal-notion-meta-btn'
+              }
+              aria-expanded={editingDeadline}
+              disabled={busy}
+              onClick={() => setEditingDeadline((prev) => !prev)}
+            >
+              <MaterialIcon name="schedule" className="gov-icon-xs" />
+              <span>
+                {deadlineSec !== null
+                  ? `Prazo ${formatDeadlineShort(deadlineSec)}`
+                  : 'Definir prazo'}
+              </span>
+            </button>
+          </div>
+
+          {editingDeadline && (
+            <div
+              className="proposal-notion-deadline-panel"
+              role="region"
+              aria-label="Definir prazo"
+            >
+              <div className="proposal-notion-deadline-presets">
+                <button
+                  type="button"
+                  className="proposal-notion-preset-chip"
+                  disabled={busy}
+                  onClick={() => applyDeadlinePresetDays(0)}
+                >
+                  Hoje
+                </button>
+                <button
+                  type="button"
+                  className="proposal-notion-preset-chip"
+                  disabled={busy}
+                  onClick={() => applyDeadlinePresetDays(3)}
+                >
+                  +3 dias
+                </button>
+                <button
+                  type="button"
+                  className="proposal-notion-preset-chip"
+                  disabled={busy}
+                  onClick={() => applyDeadlinePresetDays(7)}
+                >
+                  +7 dias
+                </button>
+                <button
+                  type="button"
+                  className="proposal-notion-preset-chip"
+                  disabled={busy}
+                  onClick={() => applyDeadlinePresetDays(15)}
+                >
+                  +15 dias
+                </button>
+                <button
+                  type="button"
+                  className="proposal-notion-preset-chip"
+                  disabled={busy}
+                  onClick={() => applyDeadlinePresetDays(30)}
+                >
+                  +30 dias
+                </button>
+              </div>
+
+              <div className="proposal-notion-deadline-row">
                 <input
                   type="datetime-local"
-                  aria-label="Prazo limite da proposta"
-                  className="proposal-notion-deadline-input"
+                  aria-label="Data e hora do prazo"
+                  className="input proposal-notion-deadline-field"
                   value={deadlineInput}
                   disabled={busy}
-                  autoFocus
                   onChange={(e) => onChangeDeadlineInput(e.target.value)}
                 />
                 {deadlineInput && (
                   <button
                     type="button"
-                    className="proposal-notion-deadline-clear"
-                    aria-label="Remover prazo"
-                    title="Remover prazo"
+                    className="btn btn--outlined btn--sm"
+                    disabled={busy}
                     onClick={() => {
                       onChangeDeadlineInput('');
                       setEditingDeadline(false);
                     }}
                   >
-                    <MaterialIcon name="close" className="gov-icon-xs" />
+                    Remover
                   </button>
                 )}
                 <button
                   type="button"
-                  className="proposal-notion-deadline-done"
+                  className="btn btn--tonal btn--sm"
                   onClick={() => setEditingDeadline(false)}
                 >
-                  OK
+                  Concluir
                 </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="proposal-notion-meta-btn"
-                disabled={busy}
-                onClick={() => setEditingDeadline(true)}
-              >
-                <MaterialIcon name="schedule" className="gov-icon-xs" />
-                <span>
-                  {deadlineSec !== null
-                    ? `Prazo ${formatDeadlineShort(deadlineSec)}`
-                    : 'Definir prazo'}
-                </span>
-              </button>
-            )}
-          </div>
+              </div>
+            </div>
+          )}
         </header>
 
         <div className="proposal-fields-view proposal-notion-blocks">
@@ -416,15 +484,11 @@ export function ProposalDocumentEditor({
 
                 {field.kind === 'TEXT' && (
                   <section className="proposal-field-card proposal-notion-card">
-                    <input
-                      type="text"
-                      className="proposal-field-card__label proposal-notion-card__label"
-                      aria-label="Rótulo do bloco de texto"
-                      placeholder="Rótulo opcional (ex.: Justificativa)"
-                      value={field.label}
-                      disabled={busy}
-                      onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
-                    />
+                    {field.label.trim().length > 0 &&
+                      field.label.trim().toLowerCase() !== 'descrição' &&
+                      field.label.trim().toLowerCase() !== 'texto' && (
+                        <h3 className="proposal-field-card__label">{field.label}</h3>
+                      )}
                     <AutoResizeTextarea
                       dataPrimaryInput={true}
                       className="proposal-field-card__text proposal-notion-card__text"

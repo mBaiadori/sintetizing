@@ -314,6 +314,18 @@
   }
 }
 
+.workshop-corner-docks--left {
+  right: auto;
+  left: 16px;
+}
+
+@media (min-width: 900px) {
+  .workshop-corner-docks--left {
+    right: auto;
+    left: 24px;
+  }
+}
+
 .workshop-corner-btn {
   position: relative;
   display: inline-flex;
@@ -1081,44 +1093,61 @@
   color: var(--md-sys-color-on-surface);
 }
 
-.proposal-notion-deadline-edit {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border-radius: var(--md-sys-shape-corner-small);
+.proposal-notion-meta-btn--active {
   background-color: var(--md-sys-color-surface-container);
+  color: var(--gov-primary);
 }
 
-.proposal-notion-deadline-input {
-  border: none;
-  background: transparent;
+.proposal-notion-deadline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background-color: var(--md-sys-color-surface-container-low);
+}
+
+.proposal-notion-deadline-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.proposal-notion-preset-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--gov-border-subtle);
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--surface-paper);
   color: var(--md-sys-color-on-surface);
   font-family: inherit;
   font-size: 0.78125rem;
-  outline: none;
-}
-
-.proposal-notion-deadline-clear,
-.proposal-notion-deadline-done {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: inherit;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 5px;
-  border-radius: 6px;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
 }
 
-.proposal-notion-deadline-clear:hover,
-.proposal-notion-deadline-done:hover {
-  background-color: var(--md-sys-color-surface-container-high);
-  color: var(--md-sys-color-on-surface);
+.proposal-notion-preset-chip:hover:not(:disabled) {
+  background-color: var(--md-sys-color-primary-container);
+  border-color: transparent;
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.proposal-notion-deadline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.proposal-notion-deadline-field {
+  flex: 1;
+  min-width: 190px;
+  min-height: 38px;
+  font-size: 0.875rem;
 }
 
 .proposal-notion-blocks {
