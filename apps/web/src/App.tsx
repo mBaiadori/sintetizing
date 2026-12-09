@@ -44,6 +44,7 @@ import {
 } from './hooks/useExplorer.js';
 import { usePushNotifications } from './hooks/usePushNotifications.js';
 import { isCompactViewport, useViewportMode } from './hooks/useViewportMode.js';
+import { HIDE_TEST_TOOLS } from './utils/env.js';
 import { GENERAL_CATEGORY_ID } from './utils/format.js';
 import {
   getMediaServerOverride,
@@ -75,13 +76,16 @@ const PLAYGROUND_SESSION_KEY = 'sintetize.playground.active';
 export function App() {
   const { navigate } = useAppRouter();
   const [playgroundMode, setPlaygroundMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') {
+    if (HIDE_TEST_TOOLS || typeof window === 'undefined') {
       return false;
     }
     return window.sessionStorage.getItem(PLAYGROUND_SESSION_KEY) === '1';
   });
 
   const enterPlayground = useCallback(() => {
+    if (HIDE_TEST_TOOLS) {
+      return;
+    }
     if (typeof window !== 'undefined') {
       window.sessionStorage.setItem(PLAYGROUND_SESSION_KEY, '1');
     }
@@ -635,32 +639,38 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
               <MaterialIcon name="verified_user" />
               <span>Gerar identidade local</span>
             </Button>
-            <button
-              type="button"
-              className="btn btn--tonal"
-              disabled={explorer.busy}
-              onClick={() =>
-                void explorer.seedLargeDataset('large', displayNameInput.trim() || undefined)
-              }
-            >
-              <MaterialIcon name="dataset" />
-              <span>
-                {explorer.busy && explorer.seedProgress
-                  ? 'Gerando seed...'
-                  : 'Popular Seed de Grande Porte'}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="btn btn--outlined"
-              disabled={explorer.busy}
-              onClick={onEnterPlayground}
-            >
-              <MaterialIcon name="science" />
-              <span>Experimentar Playground (com Bots)</span>
-            </button>
+            {!HIDE_TEST_TOOLS && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--tonal"
+                  disabled={explorer.busy}
+                  onClick={() =>
+                    void explorer.seedLargeDataset('large', displayNameInput.trim() || undefined)
+                  }
+                >
+                  <MaterialIcon name="dataset" />
+                  <span>
+                    {explorer.busy && explorer.seedProgress
+                      ? 'Gerando seed...'
+                      : 'Popular Seed de Grande Porte'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--outlined"
+                  disabled={explorer.busy}
+                  onClick={onEnterPlayground}
+                >
+                  <MaterialIcon name="science" />
+                  <span>Experimentar Playground (com Bots)</span>
+                </button>
+              </>
+            )}
           </div>
-          {explorer.seedProgress && <p className="md-body-medium mt-3">{explorer.seedProgress}</p>}
+          {!HIDE_TEST_TOOLS && explorer.seedProgress && (
+            <p className="md-body-medium mt-3">{explorer.seedProgress}</p>
+          )}
         </form>
       </div>
     );

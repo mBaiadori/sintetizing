@@ -11,6 +11,7 @@ import type {
 } from '@sintetizing/storage';
 import { decodeChatFile, getDocTypeName, type DocUniverse } from '@sintetizing/wire';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { HIDE_TEST_TOOLS } from '../utils/env.js';
 import { formatDateMs, shortHex } from '../utils/format.js';
 import { SEED_SCALE_CONFIGS, SeedScale } from '../utils/seed-generator.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
@@ -636,81 +637,101 @@ export function LocalStorageView({
             </section>
           )}
 
-          {/* Ferramentas de teste e reset local */}
-          <details
-            className="progressive-details mt-6"
-            onToggle={(e) => setSeedToolsOpen(e.currentTarget.open)}
-          >
-            <summary>
-              <span className="btn-row">
-                <MaterialIcon name="science" />
-                <span>Ferramentas de teste e reset local</span>
-              </span>
-              <MaterialIcon name={seedToolsOpen ? 'expand_less' : 'expand_more'} />
-            </summary>
-
-            <div className="progressive-details__body">
-              <p className="md-body-medium">
-                Gere comunidades, membros, categorias, assuntos, propostas e picks locais para
-                testar desempenho e navegação.
-              </p>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-on-surface-variant">Escala do Seed</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <SelectMenu
-                    value={seedScale}
-                    options={(Object.keys(SEED_SCALE_CONFIGS) as SeedScale[]).map((key) => ({
-                      value: key,
-                      label: SEED_SCALE_CONFIGS[key].label,
-                    }))}
-                    onChange={(val) => setSeedScale(val as SeedScale)}
-                    icon="sort"
-                    variant="pill"
-                    ariaLabel="Selecionar escala do seed"
-                  />
-                </div>
-                <span className="text-xs text-on-surface-variant">
-                  {SEED_SCALE_CONFIGS[seedScale].description}
-                </span>
-              </div>
-
-              {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
-
-              <div className="flex flex-wrap gap-2.5">
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void onSeedDataset(seedScale)}
-                >
-                  <MaterialIcon name="dataset" className="text-[18px]" />
-                  <span>
-                    {busy && seedProgress
-                      ? 'Gerando seed...'
-                      : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
-                  </span>
-                </Button>
-
-                {onEnterPlayground && (
-                  <Button variant="outlined" size="sm" disabled={busy} onClick={onEnterPlayground}>
-                    <MaterialIcon name="science" className="text-[18px]" />
-                    <span>Abrir Modo Playground (Sandbox)</span>
-                  </Button>
-                )}
-
-                <Button
-                  variant="danger"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => setConfirmResetOpen(true)}
-                >
-                  <MaterialIcon name="delete_forever" className="text-[18px]" />
-                  <span>Resetar todos os dados</span>
-                </Button>
-              </div>
+          {HIDE_TEST_TOOLS ? (
+            <div className="mt-6">
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirmResetOpen(true)}
+              >
+                <MaterialIcon name="delete_forever" className="text-[18px]" />
+                <span>Resetar todos os dados</span>
+              </Button>
             </div>
-          </details>
+          ) : (
+            <details
+              className="progressive-details mt-6"
+              onToggle={(e) => setSeedToolsOpen(e.currentTarget.open)}
+            >
+              <summary>
+                <span className="btn-row">
+                  <MaterialIcon name="science" />
+                  <span>Ferramentas de teste e reset local</span>
+                </span>
+                <MaterialIcon name={seedToolsOpen ? 'expand_less' : 'expand_more'} />
+              </summary>
+
+              <div className="progressive-details__body">
+                <p className="md-body-medium">
+                  Gere comunidades, membros, categorias, assuntos, propostas e picks locais para
+                  testar desempenho e navegação.
+                </p>
+
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-on-surface-variant">
+                    Escala do Seed
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SelectMenu
+                      value={seedScale}
+                      options={(Object.keys(SEED_SCALE_CONFIGS) as SeedScale[]).map((key) => ({
+                        value: key,
+                        label: SEED_SCALE_CONFIGS[key].label,
+                      }))}
+                      onChange={(val) => setSeedScale(val as SeedScale)}
+                      icon="sort"
+                      variant="pill"
+                      ariaLabel="Selecionar escala do seed"
+                    />
+                  </div>
+                  <span className="text-xs text-on-surface-variant">
+                    {SEED_SCALE_CONFIGS[seedScale].description}
+                  </span>
+                </div>
+
+                {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
+
+                <div className="flex flex-wrap gap-2.5">
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void onSeedDataset(seedScale)}
+                  >
+                    <MaterialIcon name="dataset" className="text-[18px]" />
+                    <span>
+                      {busy && seedProgress
+                        ? 'Gerando seed...'
+                        : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
+                    </span>
+                  </Button>
+
+                  {onEnterPlayground && (
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      disabled={busy}
+                      onClick={onEnterPlayground}
+                    >
+                      <MaterialIcon name="science" className="text-[18px]" />
+                      <span>Abrir Modo Playground (Sandbox)</span>
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setConfirmResetOpen(true)}
+                  >
+                    <MaterialIcon name="delete_forever" className="text-[18px]" />
+                    <span>Resetar todos os dados</span>
+                  </Button>
+                </div>
+              </div>
+            </details>
+          )}
         </div>
       </div>
 

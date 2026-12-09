@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sintetize-pwa-v2';
+const CACHE_NAME = 'sintetize-pwa-v3';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -31,16 +31,48 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) {
     return;
   }
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok) {
-          const clone = response.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+  if (url.pathname.startsWith('/push') || url.pathname.startsWith('/media')) {
+    return;
+  }
+
+  // Hashed Vite assets are immutable: serve from cache immediately when available.
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) {
+          return cached;
         }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((hit) => hit ?? caches.match('/index.html'))),
+        return fetch(event.request).then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        });
+      }),
+    );
+    return;
+  }
+
+  // App shell & static files: Stale-While-Revalidate so PWA opens instantaneously.
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => cached ?? caches.match('/index.html'));
+
+      if (cached) {
+        event.waitUntil(networkFetch);
+        return cached;
+      }
+      return networkFetch;
+    }),
   );
 });
 
