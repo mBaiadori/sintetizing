@@ -51,6 +51,7 @@ export interface NavigationRailProps {
   readonly onToggleCollapse: () => void;
   readonly onWidthChange: (width: number) => void;
   readonly onResync: () => void;
+  readonly onOpenSettings?: (() => void) | undefined;
   readonly onNavigate: (route: AppRoute) => void;
   readonly onSelectCommunity?: (communityId: string) => void;
   readonly onRequestNewCategory: () => void;
@@ -108,6 +109,7 @@ export function NavigationRail({
   onToggleCollapse,
   onWidthChange,
   onResync,
+  onOpenSettings,
   onNavigate,
   onSelectCommunity,
   onRequestNewCategory,
@@ -1026,16 +1028,30 @@ export function NavigationRail({
               </span>
             </AppLink>
 
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onResync}
-              disabled={!hasCommunity || busy}
-              title="Sincronizar agora"
-              aria-label="Sincronizar agora"
-            >
-              <MaterialIcon name="refresh" />
-            </button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onOpenSettings}
+                  disabled={!hasCommunity}
+                  title="Configurações"
+                  aria-label="Configurações"
+                >
+                  <MaterialIcon name="tune" />
+                </button>
+              )}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onResync}
+                disabled={!hasCommunity || busy}
+                title="Sincronizar agora"
+                aria-label="Sincronizar agora"
+              >
+                <MaterialIcon name="refresh" />
+              </button>
+            </div>
           </div>
 
           <div

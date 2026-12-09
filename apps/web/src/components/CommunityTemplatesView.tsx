@@ -9,23 +9,24 @@ import {
   SubjectSummaryView,
   TemplateCategorySummaryView,
 } from '@sintetizing/domain';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   CreateProposalTemplateInput,
   CreateTemplateCategoryInput,
 } from '../hooks/useExplorer.js';
-import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { useViewportMode } from '../hooks/useViewportMode.js';
+import { formatDateMs, getInitials } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
-import { Button, Dialog, Field, Input, TabList } from './ui/index.js';
 import { ProposalDiffPanel } from './ProposalDiffPanel.js';
 import {
   createDefaultField,
   ProposalDocumentComposer,
   ProposalFieldsRenderer,
 } from './ProposalDocumentFields.js';
+import { SelectMenu } from './SelectMenu.js';
 import { SupportersCollapsible } from './SupportersCollapsible.js';
+import { Badge, Button, Dialog, Drawer, Field, Input, TabList } from './ui/index.js';
 
 export interface CommunityTemplatesViewProps {
   readonly myPubHex: string;
@@ -48,25 +49,6 @@ export interface CommunityTemplatesViewProps {
 }
 
 type DrawerMode = 'closed' | 'new-template' | 'fork' | 'diff';
-
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.matchMedia(query).matches : false,
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const mql = window.matchMedia(query);
-    setMatches(mql.matches);
-    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, [query]);
-
-  return matches;
-}
 
 function toDiffableProposal(tpl: ProposalTemplateSummaryView): ProposalSummaryView {
   return {
@@ -107,7 +89,7 @@ export function CommunityTemplatesView({
   onPickTemplate,
   onUseTemplateInSubject,
 }: CommunityTemplatesViewProps) {
-  const isMobileViewport = useMediaQuery('(max-width: 900px)');
+  const isMobileViewport = useViewportMode() === 'mobile';
 
   const categories: readonly TemplateCategorySummaryView[] =
     projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES;
@@ -123,7 +105,23 @@ export function CommunityTemplatesView({
 
   const activeCategory = categories.find((c) => c.docIdHex === activeCategoryId) ?? null;
 
-  const categoryTemplates = allTemplates.filter((t) => t.categoryId === activeCategoryId);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const categoryTemplates = useMemo(() => {
+    const list = allTemplates.filter((t) => t.categoryId === activeCategoryId);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return list;
+    }
+    return list.filter(
+      (tpl) =>
+        tpl.title.toLowerCase().includes(q) ||
+        tpl.body.toLowerCase().includes(q) ||
+        (tpl.authorName ?? '').toLowerCase().includes(q) ||
+        tpl.fields.some((f) => f.label.toLowerCase().includes(q)),
+    );
+  }, [activeCategoryId, allTemplates, searchQuery]);
 
   const activeTemplate = selectedTemplateId
     ? (allTemplates.find((t) => t.docIdHex === selectedTemplateId) ?? null)
@@ -165,25 +163,10 @@ export function CommunityTemplatesView({
     onSelectTemplate(null);
   }, [onSelectTemplate]);
 
-  useDrawerHistory(drawerMode === 'new-template' && activeTemplate === null, closeOverlay);
-
   const closeNewCategoryModal = useCallback(() => {
     setShowNewCatModal(false);
     setNewCatError(null);
   }, []);
-
-  useEffect(() => {
-    if (!isOverlayOpen) {
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeOverlay();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closeOverlay, isOverlayOpen]);
 
   const openNewTemplateDrawer = () => {
     onSelectTemplate(null);
@@ -243,19 +226,6 @@ export function CommunityTemplatesView({
     ? allTemplates.filter((t) => t.categoryId === activeTemplate.categoryId).map(toDiffableProposal)
     : [];
 
-  const topbarOverflowItems: OverflowMenuItem[] = [
-    {
-      id: 'new-category',
-      label: 'Nova categoria',
-      icon: 'category',
-      disabled: busy,
-      onSelect: () => {
-        setNewCatError(null);
-        setShowNewCatModal(true);
-      },
-    },
-  ];
-
   const drawerOverflowItems: OverflowMenuItem[] = activeTemplate
     ? [
         {
@@ -298,6 +268,16 @@ export function CommunityTemplatesView({
     );
   };
 
+  const subjectSelectOptions = (openSubjects.length > 0 ? openSubjects : subjects).map((subj) => ({
+    value: subj.scope,
+    label: subj.title,
+  }));
+
+  const drawerTitle =
+    drawerMode === 'new-template' && !activeTemplate
+      ? `Novo modelo em ${activeCategory?.title ?? 'Categoria'}`
+      : (activeTemplate?.title ?? 'Modelo');
+
   return (
     <div className="subview-frame">
       <header className="channel-topbar">
@@ -312,7 +292,7 @@ export function CommunityTemplatesView({
             <MaterialIcon name="menu" />
           </button>
           <div className="channel-title-wrap">
-            <MaterialIcon name="edit_note" />
+            <MaterialIcon name="edit_note" filled />
             <h1 className="channel-title" title={communityTitle}>
               Modelos
             </h1>
@@ -322,20 +302,65 @@ export function CommunityTemplatesView({
         <div className="channel-topbar__actions">
           <button
             type="button"
-            className="btn btn--primary btn--sm"
-            disabled={busy || !activeCategoryId}
-            onClick={openNewTemplateDrawer}
+            className="icon-btn"
+            disabled={busy}
+            onClick={() => {
+              setNewCatError(null);
+              setShowNewCatModal(true);
+            }}
+            aria-label="Nova categoria de modelo"
+            title="Nova categoria"
           >
-            <MaterialIcon name="add" />
-            <span>Novo modelo</span>
+            <MaterialIcon name="create_new_folder" />
           </button>
-          <OverflowMenu items={topbarOverflowItems} label="Mais opções de modelos" />
+
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() =>
+              setSearchOpen((prev) => {
+                if (prev) setSearchQuery('');
+                return !prev;
+              })
+            }
+            aria-label={searchOpen ? 'Fechar busca' : 'Buscar modelos'}
+            aria-expanded={searchOpen}
+            title={searchOpen ? 'Fechar busca' : 'Buscar modelos'}
+          >
+            <MaterialIcon name={searchOpen ? 'search_off' : 'search'} />
+          </button>
+
+          {!isMobileViewport && (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy || !activeCategoryId}
+              onClick={openNewTemplateDrawer}
+            >
+              <MaterialIcon name="add" className="text-[17px]" />
+              <span>Novo modelo</span>
+            </Button>
+          )}
         </div>
       </header>
 
-      <div className="subview-scroll">
-        <div className="subview-container stack">
-          <div className="stack-xs">
+      <div className="subview-scroll home-list-surface">
+        <div className="subview-container px-4 pb-6 md:px-6">
+          {searchOpen && (
+            <div className="home-search-bar">
+              <input
+                type="search"
+                className="home-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar modelo por nome, autor ou campo..."
+                aria-label="Buscar modelos"
+                autoFocus
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5 border-b border-border-subtle py-2.5">
             <TabList
               tabs={categories.map((cat) => ({
                 id: cat.docIdHex,
@@ -350,43 +375,54 @@ export function CommunityTemplatesView({
               ariaLabel="Categorias de modelos"
             />
 
-            {activeCategory?.body && <p className="md-body-small m-0">{activeCategory.body}</p>}
+            {activeCategory?.body && (
+              <p className="m-0 px-0.5 text-xs text-on-surface-variant">{activeCategory.body}</p>
+            )}
           </div>
 
           {categoryTemplates.length === 0 ? (
             <div className="empty-state">
-              <MaterialIcon name="edit_note" />
-              <h2 className="md-title-medium">Nenhum modelo nesta categoria ainda</h2>
+              <MaterialIcon name={searchQuery.trim() ? 'search' : 'edit_note'} />
+              <h2 className="md-title-medium">
+                {searchQuery.trim()
+                  ? 'Nenhum modelo encontrado'
+                  : 'Nenhum modelo nesta categoria ainda'}
+              </h2>
               <p className="md-body-medium">
-                Crie um formulário padrão com campos e exemplos para ajudar a comunidade a
-                estruturar propostas nesta categoria.
+                {searchQuery.trim()
+                  ? 'Tente outro termo ou limpe a busca atual.'
+                  : 'Crie um formulário padrão com campos e exemplos para ajudar a comunidade a estruturar propostas nesta categoria.'}
               </p>
-              <button type="button" className="btn btn--primary" onClick={openNewTemplateDrawer}>
-                <MaterialIcon name="add" />
-                <span>Criar primeiro modelo</span>
-              </button>
+              {searchQuery.trim() ? (
+                <Button variant="outlined" onClick={() => setSearchQuery('')}>
+                  <MaterialIcon name="close" />
+                  <span>Limpar busca</span>
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={openNewTemplateDrawer}>
+                  <MaterialIcon name="add" />
+                  <span>Criar primeiro modelo</span>
+                </Button>
+              )}
             </div>
           ) : (
-            <div className="entity-list" role="list">
+            <div className="flex flex-col" role="list">
               {categoryTemplates.map((tpl) => {
                 const isMyPick = tpl.supporterPubs.includes(myPubHex);
                 const isSelected = tpl.docIdHex === activeTemplate?.docIdHex;
-                const rowClass = [
-                  'proposal-list-row',
-                  isMyPick ? 'proposal-list-row--picked' : '',
-                  isSelected ? 'proposal-list-row--selected' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ');
-
-                const statusBadge = tpl.isTopInCategory ? (
-                  <span className="chip chip--memb">Preferido</span>
-                ) : tpl.isBuiltIn ? (
-                  <span className="chip">Inicial</span>
-                ) : null;
 
                 return (
-                  <article key={tpl.docIdHex} className={rowClass} role="listitem">
+                  <article
+                    key={tpl.docIdHex}
+                    role="listitem"
+                    className={[
+                      'proposal-list-row border-b border-outline-variant/50',
+                      isMyPick ? 'proposal-list-row--picked' : '',
+                      isSelected ? 'proposal-list-row--selected' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
                     <button
                       type="button"
                       className="proposal-list-row__main"
@@ -397,7 +433,10 @@ export function CommunityTemplatesView({
                     >
                       <div className="proposal-list-row__head">
                         <span className="proposal-list-row__title">{tpl.title}</span>
-                        {statusBadge}
+                        {tpl.isTopInCategory && <Badge variant="consensus">Preferido</Badge>}
+                        {!tpl.isTopInCategory && tpl.isBuiltIn && (
+                          <Badge variant="neutral">Inicial</Badge>
+                        )}
                       </div>
 
                       <div className="proposal-list-row__sub">
@@ -418,360 +457,283 @@ export function CommunityTemplatesView({
         </div>
       </div>
 
-      {isOverlayOpen && (
-        <div
-          className="detail-drawer-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              closeOverlay();
-            }
-          }}
+      {isMobileViewport && (
+        <button
+          type="button"
+          className="slack-fab"
+          disabled={busy || !activeCategoryId}
+          onClick={openNewTemplateDrawer}
+          title="Novo modelo"
+          aria-label="Novo modelo"
         >
-          <aside
-            className="detail-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label={
-              activeTemplate
-                ? activeTemplate.title
-                : `Novo modelo em ${activeCategory?.title ?? 'Categoria'}`
-            }
-          >
-            {drawerMode === 'new-template' && !activeTemplate ? (
-              <>
-                <header className="detail-drawer__header">
-                  <div className="detail-drawer__context">
-                    <MaterialIcon name="edit_note" />
-                    <span className="detail-drawer__subject">
-                      Novo modelo em {activeCategory?.title ?? 'Categoria'}
-                    </span>
-                  </div>
+          <MaterialIcon name="add" />
+        </button>
+      )}
+
+      <Drawer
+        open={isOverlayOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeOverlay();
+          }
+        }}
+        title={drawerTitle}
+        size={drawerMode === 'fork' || drawerMode === 'diff' ? 'xl' : 'lg'}
+        closeLabel="Fechar painel do modelo"
+        headerExtra={
+          activeTemplate ? (
+            <div className="flex items-center gap-1.5">
+              {!isMobileViewport && (
+                <>
+                  {renderVotePill(activeTemplate)}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={subjects.length === 0}
+                    onClick={() => setShowUseModal(true)}
+                    title={
+                      subjects.length === 0
+                        ? 'Crie um assunto primeiro para usar o modelo'
+                        : 'Abrir criador de proposta com este modelo'
+                    }
+                  >
+                    <MaterialIcon name="description" className="text-[17px]" />
+                    <span>Usar em proposta</span>
+                  </Button>
+                </>
+              )}
+              <OverflowMenu items={drawerOverflowItems} label="Mais ações do modelo" />
+            </div>
+          ) : undefined
+        }
+        footer={
+          activeTemplate && isMobileViewport ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {renderVotePill(activeTemplate)}
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={subjects.length === 0}
+                onClick={() => setShowUseModal(true)}
+              >
+                <MaterialIcon name="description" className="text-[17px]" />
+                <span>Usar em proposta</span>
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {drawerMode === 'new-template' && !activeTemplate ? (
+          <div className="detail-drawer__reading">
+            <p className="md-body-small mb-3">
+              Preencha os campos com exemplos ou instruções (ex.: “Ex.: Descreva o orçamento...”)
+              para orientar quem criar propostas usando este modelo.
+            </p>
+            <ProposalDocumentComposer
+              modeLabel="Novo Modelo"
+              submitLabel="publicar modelo"
+              submitIcon="send"
+              deliberationMode="OPEN"
+              quorumPct={null}
+              subjectScope={activeCategoryId}
+              parentHashHex={null}
+              draftId={`tpl:${activeCategoryId}`}
+              existingDrafts={[]}
+              title={tplTitle}
+              deadlineInput={tplDeadlinePlaceholder}
+              fields={tplFields}
+              busy={busy}
+              hideLocalDraftActions
+              hideDeadlineInput
+              titleLabel="Nome do modelo (mín. 5 caracteres)"
+              titlePlaceholder="Ex.: Reforma ou Manutenção Predial"
+              onChangeTitle={setTplTitle}
+              onChangeDeadlineInput={setTplDeadlinePlaceholder}
+              onChangeFields={setTplFields}
+              onSaveDraft={async () => {}}
+              onDeleteDraft={async () => {}}
+              onLoadDraft={() => {}}
+              onSubmitPublish={async (payload) => {
+                const createdId = await onCreateProposalTemplate({
+                  categoryId: activeCategoryId,
+                  title: payload.title,
+                  body: payload.body,
+                  fields: payload.fields,
+                });
+                if (createdId) {
+                  setDrawerMode('closed');
+                  onSelectTemplate(createdId);
+                  return true;
+                }
+                return false;
+              }}
+              onCancel={closeOverlay}
+            />
+          </div>
+        ) : (
+          activeTemplate && (
+            <div
+              className={
+                drawerMode === 'fork' || drawerMode === 'diff'
+                  ? 'detail-drawer__split'
+                  : 'detail-drawer__reading'
+              }
+            >
+              <div className="detail-drawer__pane">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{activeCategory?.title ?? 'Modelo'}</Badge>
+                  {activeTemplate.isTopInCategory && (
+                    <Badge variant="consensus">Preferido nesta categoria</Badge>
+                  )}
+                  {activeTemplate.isBuiltIn && <Badge variant="neutral">Modelo inicial</Badge>}
+                </div>
+
+                {activeTemplate.parentHashHex && (
                   <button
                     type="button"
-                    className="icon-btn"
-                    onClick={closeOverlay}
-                    aria-label="Fechar"
+                    className="proposal-detail__lineage"
+                    onClick={() => {
+                      setDrawerMode('closed');
+                      onSelectTemplate(activeTemplate.parentHashHex);
+                    }}
                   >
-                    <MaterialIcon name="close" />
+                    <MaterialIcon name="fork_right" />
+                    <span>
+                      Derivado de:{' '}
+                      <strong>
+                        {allTemplates.find((t) => t.docIdHex === activeTemplate.parentHashHex)
+                          ?.title ?? 'Versão anterior'}
+                      </strong>
+                    </span>
                   </button>
-                </header>
+                )}
 
-                <div className="detail-drawer__body">
-                  <div className="detail-drawer__reading">
-                    <p className="md-body-small mb-3">
-                      Preencha os campos com exemplos ou instruções (ex.: “Ex.: Descreva o
-                      orçamento...”) para orientar quem criar propostas usando este modelo.
-                    </p>
-                    <ProposalDocumentComposer
-                      modeLabel="Novo Modelo"
-                      submitLabel="publicar modelo"
-                      submitIcon="send"
-                      deliberationMode="OPEN"
-                      quorumPct={null}
-                      subjectScope={activeCategoryId}
-                      parentHashHex={null}
-                      draftId={`tpl:${activeCategoryId}`}
-                      existingDrafts={[]}
-                      title={tplTitle}
-                      deadlineInput={tplDeadlinePlaceholder}
-                      fields={tplFields}
-                      busy={busy}
-                      hideLocalDraftActions
-                      hideDeadlineInput
-                      titleLabel="Nome do modelo (mín. 5 caracteres)"
-                      titlePlaceholder="Ex.: Reforma ou Manutenção Predial"
-                      onChangeTitle={setTplTitle}
-                      onChangeDeadlineInput={setTplDeadlinePlaceholder}
-                      onChangeFields={setTplFields}
-                      onSaveDraft={async () => {}}
-                      onDeleteDraft={async () => {}}
-                      onLoadDraft={() => {}}
-                      onSubmitPublish={async (payload) => {
-                        const createdId = await onCreateProposalTemplate({
-                          categoryId: activeCategoryId,
-                          title: payload.title,
-                          body: payload.body,
-                          fields: payload.fields,
-                        });
-                        if (createdId) {
-                          setDrawerMode('closed');
-                          onSelectTemplate(createdId);
-                          return true;
-                        }
-                        return false;
-                      }}
-                      onCancel={closeOverlay}
-                    />
+                <div className="proposal-detail__meta">
+                  <span className="author-avatar author-avatar--sm" aria-hidden="true">
+                    {getInitials(activeTemplate.authorName || 'Membro', 'M')}
+                  </span>
+                  <div className="proposal-detail__author-line">
+                    <strong>{activeTemplate.authorName || 'Membro'}</strong>
+                    {!activeTemplate.isBuiltIn && (
+                      <span className="proposal-card__date">
+                        · {formatDateMs(activeTemplate.timestampMs)}
+                      </span>
+                    )}
                   </div>
                 </div>
-              </>
-            ) : (
-              activeTemplate && (
-                <>
-                  <header className="detail-drawer__header">
-                    <div className="detail-drawer__context">
-                      <span className="detail-drawer__subject">
-                        {activeCategory?.title ?? 'Modelo'}
-                      </span>
+
+                {activeTemplate.body && <p className="md-body-medium m-0">{activeTemplate.body}</p>}
+
+                <SupportersCollapsible
+                  supporterPubs={activeTemplate.supporterPubs}
+                  members={members}
+                  myPubHex={myPubHex}
+                />
+
+                <ProposalFieldsRenderer fields={activeTemplate.fields} />
+
+                <details className="progressive-details mt-2">
+                  <summary>
+                    <span>Detalhes técnicos</span>
+                    <MaterialIcon name="expand_more" />
+                  </summary>
+                  <div className="progressive-details__body">
+                    <div className="md-body-small">
+                      <strong>Identificador:</strong>{' '}
+                      <span className="mono break-all">{activeTemplate.docIdHex}</span>
                     </div>
-
-                    <div className="detail-drawer__header-actions">
-                      {!isMobileViewport && (
-                        <>
-                          {renderVotePill(activeTemplate)}
-
-                          <button
-                            type="button"
-                            className="btn btn--primary btn--sm"
-                            disabled={subjects.length === 0}
-                            onClick={() => setShowUseModal(true)}
-                            title={
-                              subjects.length === 0
-                                ? 'Crie um assunto primeiro para usar o modelo'
-                                : 'Abrir criador de proposta com este modelo'
-                            }
-                          >
-                            <MaterialIcon name="description" />
-                            <span>Usar em proposta</span>
-                          </button>
-                        </>
-                      )}
-
-                      <OverflowMenu items={drawerOverflowItems} label="Mais ações do modelo" />
-
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={closeOverlay}
-                        aria-label="Fechar detalhes do modelo"
-                      >
-                        <MaterialIcon name="close" />
-                      </button>
-                    </div>
-                  </header>
-
-                  <div className="detail-drawer__body">
-                    <div
-                      className={
-                        drawerMode === 'fork' || drawerMode === 'diff'
-                          ? 'detail-drawer__split'
-                          : 'detail-drawer__reading'
-                      }
-                    >
-                      <div className="detail-drawer__pane">
-                        {(activeTemplate.isTopInCategory || activeTemplate.isBuiltIn) && (
-                          <div className="btn-row mb-2.5">
-                            {activeTemplate.isTopInCategory && (
-                              <span className="chip chip--memb">Preferido nesta categoria</span>
-                            )}
-                            {activeTemplate.isBuiltIn && (
-                              <span className="chip">Modelo inicial</span>
-                            )}
-                          </div>
-                        )}
-
-                        {activeTemplate.parentHashHex && (
-                          <button
-                            type="button"
-                            className="proposal-detail__lineage"
-                            onClick={() => {
-                              setDrawerMode('closed');
-                              onSelectTemplate(activeTemplate.parentHashHex);
-                            }}
-                          >
-                            <MaterialIcon name="fork_right" />
-                            <span>
-                              Derivado de:{' '}
-                              <strong>
-                                {allTemplates.find(
-                                  (t) => t.docIdHex === activeTemplate.parentHashHex,
-                                )?.title ?? 'Versão anterior'}
-                              </strong>
-                            </span>
-                          </button>
-                        )}
-
-                        <h1 className="detail-drawer__title">{activeTemplate.title}</h1>
-
-                        <div className="proposal-detail__meta">
-                          <span className="author-avatar author-avatar--sm" aria-hidden="true">
-                            {getInitials(activeTemplate.authorName || 'Membro', 'M')}
-                          </span>
-                          <div className="proposal-detail__author-line">
-                            <strong>{activeTemplate.authorName || 'Membro'}</strong>
-                            {!activeTemplate.isBuiltIn && (
-                              <span className="proposal-card__date">
-                                · {formatDateMs(activeTemplate.timestampMs)}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {activeTemplate.body && (
-                          <p className="md-body-medium mb-3.5">{activeTemplate.body}</p>
-                        )}
-
-                        <SupportersCollapsible
-                          supporterPubs={activeTemplate.supporterPubs}
-                          members={members}
-                          myPubHex={myPubHex}
-                        />
-
-                        <ProposalFieldsRenderer fields={activeTemplate.fields} />
-
-                        <details className="progressive-details mt-[18px]">
-                          <summary>
-                            <span>Detalhes técnicos</span>
-                            <MaterialIcon name="expand_more" />
-                          </summary>
-                          <div className="progressive-details__body">
-                            <div className="md-body-small">
-                              <strong>Código:</strong>{' '}
-                              <span className="mono">{shortHex(activeTemplate.docIdHex)}</span>
-                            </div>
-                            <div className="md-body-small">
-                              <strong>Identificador completo:</strong>{' '}
-                              <span className="mono break-all">{activeTemplate.docIdHex}</span>
-                            </div>
-                            {activeTemplate.parentHashHex && (
-                              <div className="md-body-small">
-                                <strong>Modelo de origem:</strong>{' '}
-                                <span className="mono break-all">
-                                  {activeTemplate.parentHashHex}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </details>
+                    {activeTemplate.parentHashHex && (
+                      <div className="md-body-small">
+                        <strong>Modelo de origem:</strong>{' '}
+                        <span className="mono break-all">{activeTemplate.parentHashHex}</span>
                       </div>
+                    )}
+                  </div>
+                </details>
+              </div>
 
-                      {drawerMode === 'fork' && (
-                        <div className="detail-drawer__pane detail-drawer__pane--editor">
-                          <div className="composer-card__header">
-                            <div className="btn-row">
-                              <MaterialIcon name="fork_right" />
-                              <h2 className="md-title-medium">
-                                {activeTemplate.isBuiltIn
-                                  ? 'Personalizar modelo'
-                                  : 'Criar variação do modelo'}
-                              </h2>
-                            </div>
-                          </div>
-
-                          <ProposalDocumentComposer
-                            modeLabel={
-                              activeTemplate.isBuiltIn
-                                ? 'Modelo da comunidade'
-                                : 'Variação do modelo'
-                            }
-                            submitLabel="publicar modelo"
-                            submitIcon="fork_right"
-                            deliberationMode="OPEN"
-                            quorumPct={null}
-                            subjectScope={activeCategoryId}
-                            parentHashHex={
-                              activeTemplate.isBuiltIn ? null : activeTemplate.docIdHex
-                            }
-                            draftId={`tpl-fork:${activeTemplate.docIdHex}`}
-                            existingDrafts={[]}
-                            title={forkTitle}
-                            deadlineInput={forkDeadlinePlaceholder}
-                            fields={forkFields}
-                            busy={busy}
-                            hideLocalDraftActions
-                            hideDeadlineInput
-                            titleLabel="Nome do modelo (mín. 5 caracteres)"
-                            titlePlaceholder="Ex.: Modelo de Obra com Garantia"
-                            onChangeTitle={setForkTitle}
-                            onChangeDeadlineInput={setForkDeadlinePlaceholder}
-                            onChangeFields={setForkFields}
-                            onSaveDraft={async () => {}}
-                            onDeleteDraft={async () => {}}
-                            onLoadDraft={() => {}}
-                            onSubmitPublish={async (payload) => {
-                              const createdId = await onCreateProposalTemplate({
-                                categoryId: activeTemplate.categoryId,
-                                title: payload.title,
-                                body: payload.body,
-                                ...(!activeTemplate.isBuiltIn
-                                  ? { parentHashHex: activeTemplate.docIdHex }
-                                  : {}),
-                                fields: payload.fields,
-                              });
-                              if (createdId) {
-                                setDrawerMode('closed');
-                                onSelectTemplate(createdId);
-                                return true;
-                              }
-                              return false;
-                            }}
-                            onCancel={() => setDrawerMode('closed')}
-                          />
-                        </div>
-                      )}
-
-                      {drawerMode === 'diff' && (
-                        <div className="detail-drawer__pane detail-drawer__pane--editor">
-                          <div className="composer-card__header">
-                            <div className="btn-row">
-                              <MaterialIcon name="compare_arrows" />
-                              <h2 className="md-title-medium">Comparar versões</h2>
-                            </div>
-                          </div>
-
-                          <ProposalDiffPanel
-                            targetProposal={toDiffableProposal(activeTemplate)}
-                            candidates={diffCandidates}
-                            defaultBaseId={activeTemplate.parentHashHex}
-                            itemNoun="modelo"
-                          />
-                        </div>
-                      )}
+              {drawerMode === 'fork' && (
+                <div className="detail-drawer__pane detail-drawer__pane--editor">
+                  <div className="composer-card__header">
+                    <div className="btn-row">
+                      <MaterialIcon name="fork_right" />
+                      <h2 className="md-title-medium">
+                        {activeTemplate.isBuiltIn
+                          ? 'Personalizar modelo'
+                          : 'Criar variação do modelo'}
+                      </h2>
                     </div>
                   </div>
 
-                  <footer
-                    className="detail-drawer__mobile-bar"
-                    aria-label="Ações principais do modelo"
-                  >
-                    {renderVotePill(activeTemplate)}
-
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--sm"
-                      disabled={subjects.length === 0}
-                      onClick={() => setShowUseModal(true)}
-                      title={
-                        subjects.length === 0
-                          ? 'Crie um assunto primeiro para usar o modelo'
-                          : 'Abrir criador de proposta com este modelo'
+                  <ProposalDocumentComposer
+                    modeLabel={
+                      activeTemplate.isBuiltIn ? 'Modelo da comunidade' : 'Variação do modelo'
+                    }
+                    submitLabel="publicar modelo"
+                    submitIcon="fork_right"
+                    deliberationMode="OPEN"
+                    quorumPct={null}
+                    subjectScope={activeCategoryId}
+                    parentHashHex={activeTemplate.isBuiltIn ? null : activeTemplate.docIdHex}
+                    draftId={`tpl-fork:${activeTemplate.docIdHex}`}
+                    existingDrafts={[]}
+                    title={forkTitle}
+                    deadlineInput={forkDeadlinePlaceholder}
+                    fields={forkFields}
+                    busy={busy}
+                    hideLocalDraftActions
+                    hideDeadlineInput
+                    titleLabel="Nome do modelo (mín. 5 caracteres)"
+                    titlePlaceholder="Ex.: Modelo de Obra com Garantia"
+                    onChangeTitle={setForkTitle}
+                    onChangeDeadlineInput={setForkDeadlinePlaceholder}
+                    onChangeFields={setForkFields}
+                    onSaveDraft={async () => {}}
+                    onDeleteDraft={async () => {}}
+                    onLoadDraft={() => {}}
+                    onSubmitPublish={async (payload) => {
+                      const createdId = await onCreateProposalTemplate({
+                        categoryId: activeTemplate.categoryId,
+                        title: payload.title,
+                        body: payload.body,
+                        ...(!activeTemplate.isBuiltIn
+                          ? { parentHashHex: activeTemplate.docIdHex }
+                          : {}),
+                        fields: payload.fields,
+                      });
+                      if (createdId) {
+                        setDrawerMode('closed');
+                        onSelectTemplate(createdId);
+                        return true;
                       }
-                    >
-                      <MaterialIcon name="description" />
-                      <span>Usar em proposta</span>
-                    </button>
+                      return false;
+                    }}
+                    onCancel={() => setDrawerMode('closed')}
+                  />
+                </div>
+              )}
 
-                    <button
-                      type="button"
-                      className={
-                        drawerMode === 'fork'
-                          ? 'btn btn--tonal btn--sm'
-                          : 'btn btn--outlined btn--sm'
-                      }
-                      aria-pressed={drawerMode === 'fork'}
-                      disabled={busy}
-                      onClick={() => toggleForkSplit(activeTemplate)}
-                    >
-                      <MaterialIcon name="fork_right" />
-                      <span>Criar variação</span>
-                    </button>
-                  </footer>
-                </>
-              )
-            )}
-          </aside>
-        </div>
-      )}
+              {drawerMode === 'diff' && (
+                <div className="detail-drawer__pane detail-drawer__pane--editor">
+                  <div className="composer-card__header">
+                    <div className="btn-row">
+                      <MaterialIcon name="compare_arrows" />
+                      <h2 className="md-title-medium">Comparar versões</h2>
+                    </div>
+                  </div>
+
+                  <ProposalDiffPanel
+                    targetProposal={toDiffableProposal(activeTemplate)}
+                    candidates={diffCandidates}
+                    defaultBaseId={activeTemplate.parentHashHex}
+                    itemNoun="modelo"
+                  />
+                </div>
+              )}
+            </div>
+          )
+        )}
+      </Drawer>
 
       <Dialog
         open={showNewCatModal}
@@ -836,19 +798,15 @@ export function CommunityTemplatesView({
               <strong>{activeTemplate.title}</strong>:
             </p>
 
-            <Field label="Assunto de destino" htmlFor="use-tpl-subject">
-              <select
-                id="use-tpl-subject"
-                className="select"
+            <Field label="Assunto de destino">
+              <SelectMenu
                 value={targetSubjectScope}
-                onChange={(e) => setTargetSubjectScope(e.target.value)}
-              >
-                {(openSubjects.length > 0 ? openSubjects : subjects).map((subj) => (
-                  <option key={subj.scope} value={subj.scope}>
-                    {subj.title}
-                  </option>
-                ))}
-              </select>
+                options={subjectSelectOptions}
+                onChange={setTargetSubjectScope}
+                icon="category"
+                variant="pill"
+                ariaLabel="Selecionar assunto de destino"
+              />
             </Field>
 
             <div className="flex flex-wrap gap-2">

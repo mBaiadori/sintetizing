@@ -92,9 +92,11 @@
   .mobile-bottom-nav__sheet-backdrop {
     display: block;
     position: fixed;
-    inset: 0;
-    z-index: 42;
-    background: rgba(26, 28, 30, 0.36);
+    inset: 0 0 calc(var(--gov-bottom-nav-height) + env(safe-area-inset-bottom, 0px)) 0;
+    z-index: 30;
+    background: rgba(26, 28, 30, 0.24);
+    backdrop-filter: blur(2px);
+    animation: sheet-backdrop-fade 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .mobile-bottom-nav__sheet {
@@ -104,15 +106,16 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 0;
-    z-index: 43;
+    bottom: calc(var(--gov-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+    z-index: 31;
     background: var(--surface-paper);
-    border-top: 1px solid var(--gov-border-subtle);
+    border-top: 1px solid var(--md-sys-color-outline-variant);
     border-radius: 16px 16px 0 0;
-    padding: 12px 16px calc(18px + env(safe-area-inset-bottom, 0px));
-    box-shadow: 0 -8px 28px rgba(26, 28, 30, 0.14);
-    max-height: 75dvh;
+    padding: 14px 16px 16px;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+    max-height: calc(88dvh - var(--gov-bottom-nav-height) - env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
+    animation: sheet-slide-up 280ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .mobile-bottom-nav__sheet-header {
@@ -136,6 +139,12 @@
     gap: 2px;
   }
 
+  .mobile-bottom-nav__sheet-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
   .mobile-bottom-nav__sheet-item {
     width: 100%;
     min-height: 44px;
@@ -154,6 +163,26 @@
     gap: 12px;
     cursor: pointer;
     transition: background-color 120ms ease;
+  }
+
+  .mobile-bottom-nav__sheet-item-label {
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.25;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .mobile-bottom-nav__sheet-item-meta {
+    margin-left: auto;
+    max-width: 45%;
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--md-sys-color-on-surface-variant);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .mobile-bottom-nav__sheet-item .material-symbols-rounded {
@@ -191,7 +220,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .subview-frame:has(.floating-pill) .graph-controls-pill {
     bottom: calc(var(--gov-bottom-nav-height) + 72px + env(safe-area-inset-bottom, 0px));
   }
@@ -199,12 +228,6 @@
   .subview-frame:has(.workspace-dock-bottom) .graph-controls-pill {
     bottom: calc(var(--gov-bottom-nav-height) + 132px + env(safe-area-inset-bottom, 0px));
   }
-}
-
-.graph-meta-popover {
-  top: auto;
-  bottom: calc(100% + 10px);
-  right: 0;
 }
 
 .pick-btn {

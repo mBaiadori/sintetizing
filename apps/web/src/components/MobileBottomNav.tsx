@@ -8,6 +8,9 @@ export interface MobileBottomNavProps {
   readonly activeView: AppViewMode;
   readonly hasCommunity: boolean;
   readonly selectedCommunityId: string | null;
+  readonly selectedCommunityTitle?: string | null | undefined;
+  readonly identityName?: string | undefined;
+  readonly syncState?: 'idle' | 'syncing' | 'live' | undefined;
   readonly hasSelectedSubject?: boolean | undefined;
   readonly pendingSupportCount: number;
   readonly invtEnabled: boolean;
@@ -28,6 +31,8 @@ export function MobileBottomNav({
   activeView,
   hasCommunity,
   selectedCommunityId,
+  identityName,
+  syncState,
   pendingSupportCount,
   invtEnabled,
   pendingInvestmentCount,
@@ -109,18 +114,6 @@ export function MobileBottomNav({
             aria-modal="true"
             aria-label="Mais seções"
           >
-            <div className="mobile-bottom-nav__sheet-header">
-              <span className="mobile-bottom-nav__sheet-title">Mais</span>
-              <button
-                type="button"
-                className="icon-btn gov-touch-target"
-                onClick={() => setExploreOpen(false)}
-                aria-label="Fechar menu Mais"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            </div>
-
             <div className="mobile-bottom-nav__sheet-list">
               {hasCommunity && selectedCommunityId && (
                 <>
@@ -140,7 +133,7 @@ export function MobileBottomNav({
                     aria-current={activeView === 'graph' ? 'page' : undefined}
                   >
                     <MaterialIcon name="hub" filled={activeView === 'graph'} />
-                    <span>Grafo</span>
+                    <span className="mobile-bottom-nav__sheet-item-label">Grafo</span>
                   </AppLink>
 
                   <AppLink
@@ -159,7 +152,7 @@ export function MobileBottomNav({
                     aria-current={activeView === 'templates' ? 'page' : undefined}
                   >
                     <MaterialIcon name="edit_note" filled={activeView === 'templates'} />
-                    <span>Modelos</span>
+                    <span className="mobile-bottom-nav__sheet-item-label">Modelos</span>
                   </AppLink>
                 </>
               )}
@@ -175,7 +168,10 @@ export function MobileBottomNav({
                 aria-current={activeView === 'profile' ? 'page' : undefined}
               >
                 <MaterialIcon name="person" filled={activeView === 'profile'} />
-                <span>Meu Perfil</span>
+                <span className="mobile-bottom-nav__sheet-item-label">Meu Perfil</span>
+                {identityName && (
+                  <span className="mobile-bottom-nav__sheet-item-meta">{identityName}</span>
+                )}
               </AppLink>
 
               <AppLink
@@ -189,7 +185,7 @@ export function MobileBottomNav({
                 aria-current={activeView === 'storage' ? 'page' : undefined}
               >
                 <MaterialIcon name="dataset" filled={activeView === 'storage'} />
-                <span>Dados Locais</span>
+                <span className="mobile-bottom-nav__sheet-item-label">Dados Locais</span>
               </AppLink>
 
               {hasCommunity && selectedCommunityId && onOpenSettings && (
@@ -202,7 +198,28 @@ export function MobileBottomNav({
                   }}
                 >
                   <MaterialIcon name="tune" />
-                  <span>Configurações</span>
+                  <span className="mobile-bottom-nav__sheet-item-label">Configurações</span>
+                  {syncState && (
+                    <span className="mobile-bottom-nav__sheet-item-meta inline-flex items-center gap-1.5">
+                      <span
+                        className={
+                          syncState === 'live'
+                            ? 'h-2 w-2 rounded-full bg-consensus'
+                            : syncState === 'syncing'
+                              ? 'h-2 w-2 rounded-full bg-primary'
+                              : 'h-2 w-2 rounded-full bg-outline-variant'
+                        }
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {syncState === 'live'
+                          ? 'Conectado'
+                          : syncState === 'syncing'
+                            ? 'Sincronizando'
+                            : 'Offline'}
+                      </span>
+                    </span>
+                  )}
                 </button>
               )}
             </div>

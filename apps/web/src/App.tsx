@@ -34,7 +34,7 @@ import type { AppViewMode } from './components/NavigationRail.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
 import { SubjectStageView } from './components/subject/SubjectStageView.js';
-import { Button, Dialog, Field, Input, Textarea } from './components/ui/index.js';
+import { Badge, Button, Dialog, Field, Input, Textarea } from './components/ui/index.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
 import { buildProposalShareUrl, useExplorer } from './hooks/useExplorer.js';
 import { isCompactViewport, useViewportMode } from './hooks/useViewportMode.js';
@@ -97,6 +97,9 @@ export function App() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [relaysDraft, setRelaysDraft] = useState('');
   const [serverOverrideInput, setServerOverrideInput] = useState(() => getMediaServerOverride());
+  const [showCustomMediaOverride, setShowCustomMediaOverride] = useState(() =>
+    Boolean(getMediaServerOverride()),
+  );
   const [dismissedStatus, setDismissedStatus] = useState(false);
   const [dismissedError, setDismissedError] = useState(false);
 
@@ -393,6 +396,14 @@ export function App() {
       onNotifyStatus: explorer.notifyStatus,
     };
   }, [explorer.notifyStatus, explorer.uploadCommunityMedia, explorer.workshopsByScope, projection]);
+
+  const openSettingsModal = useCallback(() => {
+    const currentOverride = getMediaServerOverride();
+    setRelaysDraft(explorer.selectedCommunity?.relays.join('\n') ?? '');
+    setServerOverrideInput(currentOverride);
+    setShowCustomMediaOverride(Boolean(currentOverride));
+    setShowSettingsModal(true);
+  }, [explorer.selectedCommunity?.relays]);
 
   if (explorer.loading) {
     return (
@@ -786,74 +797,65 @@ export function App() {
         )}
 
       {activeView === 'profile' && (
-        <div className="subview-frame">
-          <header className="channel-topbar">
-            <div className="channel-topbar__left">
-              <button
-                type="button"
-                className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
-                onClick={() => setSidebarCollapsed((prev) => !prev)}
-                title="Mostrar barra lateral"
-                aria-label="Mostrar barra lateral"
-              >
-                <MaterialIcon name="menu" />
-              </button>
-              <div className="channel-title-wrap">
-                <MaterialIcon name="person" />
-                <h1 className="channel-title">Meu Perfil e Picks</h1>
-              </div>
-            </div>
-          </header>
-          <div className="subview-scroll">
-            <div className="subview-container">
-              <ProfileView
-                identity={explorer.identity}
-                selectedCommunityTitle={communityTitle}
-                projection={projection}
-                busy={explorer.busy}
-                seedProgress={explorer.seedProgress}
-                onOpenProposal={handleJumpToProposalFromProfile}
-                onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
-                onResetAllData={async () => {
-                  await explorer.resetAllData();
-                  navigate({ kind: 'root' }, { replace: true });
-                }}
-              />
-            </div>
-          </div>
-        </div>
+        <ProfileView
+          identity={explorer.identity}
+          selectedCommunityTitle={communityTitle}
+          projection={projection}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onOpenProposal={handleJumpToProposalFromProfile}
+          onOpenTemplate={(categoryId, templateId) => {
+            if (!explorer.selectedCommunityId) {
+              return;
+            }
+            navigateAndClose({
+              kind: 'templates',
+              communityId: explorer.selectedCommunityId,
+              categoryId,
+              templateId,
+            });
+          }}
+          onOpenInvestments={() => {
+            if (!explorer.selectedCommunityId) {
+              return;
+            }
+            navigateAndClose({
+              kind: 'investments',
+              communityId: explorer.selectedCommunityId,
+            });
+          }}
+          onOpenGovernance={() => {
+            if (!explorer.selectedCommunityId) {
+              return;
+            }
+            navigateAndClose({
+              kind: 'community-settings',
+              communityId: explorer.selectedCommunityId,
+            });
+          }}
+          onNotifyStatus={explorer.notifyStatus}
+        />
       )}
 
       {activeView === 'storage' && (
-        <div className="subview-frame">
-          <header className="channel-topbar">
-            <div className="channel-topbar__left">
-              <button
-                type="button"
-                className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
-                onClick={() => setSidebarCollapsed((prev) => !prev)}
-                title="Mostrar barra lateral"
-                aria-label="Mostrar barra lateral"
-              >
-                <MaterialIcon name="menu" />
-              </button>
-              <div className="channel-title-wrap">
-                <MaterialIcon name="dataset" />
-                <h1 className="channel-title">Dados Locais deste Nó</h1>
-              </div>
-            </div>
-          </header>
-          <div className="subview-scroll">
-            <div className="subview-container">
-              <LocalStorageView
-                identity={explorer.identity}
-                communities={explorer.communities}
-                loadAllPackets={explorer.listAllStoredPackets}
-                loadAllChatFiles={explorer.listAllChatFiles}
-              />
-            </div>
-          </div>
-        </div>
+        <LocalStorageView
+          identity={explorer.identity}
+          communities={explorer.communities}
+          activeProjection={projection}
+          sidebarCollapsed={sidebarCollapsed}
+          busy={explorer.busy}
+          seedProgress={explorer.seedProgress}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onOpenCommunity={(communityId) => navigateAndClose({ kind: 'feed', communityId })}
+          onNotifyStatus={explorer.notifyStatus}
+          onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+          onResetAllData={async () => {
+            await explorer.resetAllData();
+            navigate({ kind: 'root' }, { replace: true });
+          }}
+          loadAllPackets={explorer.listAllStoredPackets}
+          loadAllChatFiles={explorer.listAllChatFiles}
+        />
       )}
 
       {(activeView === 'feed' ||
@@ -1021,11 +1023,14 @@ export function App() {
           projection={projection}
           workshopsByScope={explorer.workshopsByScope}
           sidebarCollapsed={sidebarCollapsed}
+          busy={explorer.busy}
           onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
           onOpenProposal={(scope, proposalDocIdHex) =>
             jumpToWorkspaceScope(scope, proposalDocIdHex)
           }
           onOpenSubject={(scope) => jumpToWorkspaceScope(scope, null)}
+          onCreateProposal={explorer.createProposal}
+          onPublishSharedDraft={explorer.publishSharedDraft}
           onNotifyStatus={explorer.notifyStatus}
         />
       )}
@@ -1134,16 +1139,15 @@ export function App() {
                 hasCommunity: explorer.selectedCommunity !== null,
                 hasSelectedSubject: selectedSubject !== null,
                 selectedCommunityId: explorer.selectedCommunityId,
+                selectedCommunityTitle: communityTitle,
+                identityName: explorer.identity.displayName,
+                syncState: explorer.syncState,
                 pendingSupportCount,
                 invtEnabled,
                 pendingInvestmentCount,
                 pendingGovernanceCount,
                 onNavigate: navigateAndClose,
-                onOpenSettings: () => {
-                  setRelaysDraft(explorer.selectedCommunity?.relays.join('\n') ?? '');
-                  setServerOverrideInput(getMediaServerOverride());
-                  setShowSettingsModal(true);
-                },
+                onOpenSettings: openSettingsModal,
               }}
             >
               {mainContent}
@@ -1174,6 +1178,7 @@ export function App() {
                 onToggleCollapse: () => setSidebarCollapsed((prev) => !prev),
                 onWidthChange: handleSidebarWidthChange,
                 onResync: explorer.resync,
+                onOpenSettings: openSettingsModal,
                 onNavigate: navigateAndClose,
                 onRequestNewCategory: () => {
                   setShowNewCategoryForm(true);
@@ -1191,15 +1196,49 @@ export function App() {
           )}
         </Suspense>
 
-        {/* Modal de Configurações (Relays + Servidor de Imagens) */}
+        {/* Modal de Configurações (Relays + Servidor de Imagens + Atalhos) */}
         <Dialog
           open={showSettingsModal && explorer.selectedCommunity !== null}
           onOpenChange={setShowSettingsModal}
           title="Configurações"
+          description={communityTitle ? `Comunidade ativa: ${communityTitle}` : undefined}
           closeLabel="Fechar modal"
         >
           {explorer.selectedCommunity && (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      explorer.syncState === 'live'
+                        ? 'consensus'
+                        : explorer.syncState === 'syncing'
+                          ? 'primary'
+                          : 'neutral'
+                    }
+                  >
+                    {explorer.syncState === 'live'
+                      ? 'Conectado'
+                      : explorer.syncState === 'syncing'
+                        ? 'Sincronizando...'
+                        : 'Offline'}
+                  </Badge>
+                  <span className="text-xs text-on-surface-variant gov-tabular">
+                    {explorer.selectedCommunity.relays.length}{' '}
+                    {explorer.selectedCommunity.relays.length === 1 ? 'relay' : 'relays'}
+                  </span>
+                </div>
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  disabled={explorer.busy}
+                  onClick={() => void explorer.resync()}
+                >
+                  <MaterialIcon name="refresh" className="text-[17px]" />
+                  <span>Sincronizar agora</span>
+                </Button>
+              </div>
+
               <Field label="Relays Nostr (1 por linha)" htmlFor="settings-relays">
                 <Textarea
                   id="settings-relays"
@@ -1219,7 +1258,11 @@ export function App() {
                         .split(/[\n,]+/)
                         .map((s) => s.trim())
                         .filter(Boolean);
-                      void explorer.updateRelays(relays);
+                      void (async () => {
+                        await explorer.updateRelays(relays);
+                        explorer.notifyStatus('Lista de relays atualizada.');
+                        setShowSettingsModal(false);
+                      })();
                     }}
                   >
                     <MaterialIcon name="save" />
@@ -1235,52 +1278,82 @@ export function App() {
                 </div>
               </Field>
 
-              <hr className="my-1 border-0 border-t border-border-subtle" />
+              <hr className="my-0 border-0 border-t border-border-subtle" />
 
-              <Field
-                label="Servidor de imagens e arquivos (neste dispositivo)"
-                htmlFor="settings-media-server"
-                hint={
-                  <>
-                    {(() => {
-                      const activeMediaServerUrl = resolveMediaServerUrl(
-                        projection?.activeConfig?.mediaServerUrl ?? null,
-                      );
-                      return activeMediaServerUrl
-                        ? `Servidor ativo: ${activeMediaServerUrl}`
-                        : 'Nenhum servidor configurado no momento.';
-                    })()}{' '}
-                    Retenção de arquivos órfãos: {projection?.activeConfig?.mediaOrphanDays ?? 15}{' '}
-                    dias.
-                  </>
-                }
-              >
-                <Input
-                  id="settings-media-server"
-                  type="url"
-                  value={serverOverrideInput}
-                  onChange={(e) => setServerOverrideInput(e.target.value)}
-                  placeholder="https://media.suacomunidade.org"
-                />
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setMediaServerOverride(serverOverrideInput);
-                      explorer.notifyStatus(
-                        serverOverrideInput.trim()
-                          ? `Servidor de arquivos salvo: ${serverOverrideInput.trim()}`
-                          : 'Configuração local do servidor removida.',
-                      );
-                      setShowSettingsModal(false);
-                    }}
-                  >
-                    <MaterialIcon name="save" />
-                    <span>Salvar servidor</span>
-                  </Button>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-on-surface">
+                      Servidor de imagens e arquivos
+                    </span>
+                    <span className="block text-xs text-on-surface-variant">
+                      {(() => {
+                        const activeMediaServerUrl = resolveMediaServerUrl(
+                          projection?.activeConfig?.mediaServerUrl ?? null,
+                        );
+                        return activeMediaServerUrl
+                          ? `Ativo: ${activeMediaServerUrl}`
+                          : 'Nenhum servidor configurado.';
+                      })()}
+                    </span>
+                  </div>
+                  {!showCustomMediaOverride && (
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      onClick={() => setShowCustomMediaOverride(true)}
+                    >
+                      Personalizar
+                    </Button>
+                  )}
                 </div>
-              </Field>
+
+                {showCustomMediaOverride && (
+                  <Field
+                    label="Servidor personalizado neste dispositivo"
+                    htmlFor="settings-media-server"
+                    hint={`Retenção de arquivos órfãos da comunidade: ${projection?.activeConfig?.mediaOrphanDays ?? 15} dias.`}
+                  >
+                    <Input
+                      id="settings-media-server"
+                      type="url"
+                      value={serverOverrideInput}
+                      onChange={(e) => setServerOverrideInput(e.target.value)}
+                      placeholder="https://media.suacomunidade.org"
+                    />
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                          setMediaServerOverride(serverOverrideInput);
+                          explorer.notifyStatus(
+                            serverOverrideInput.trim()
+                              ? `Servidor de arquivos salvo: ${serverOverrideInput.trim()}`
+                              : 'Configuração local do servidor removida.',
+                          );
+                          setShowSettingsModal(false);
+                        }}
+                      >
+                        <MaterialIcon name="save" />
+                        <span>Salvar servidor</span>
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        onClick={() => {
+                          setServerOverrideInput('');
+                          setMediaServerOverride('');
+                          setShowCustomMediaOverride(false);
+                          explorer.notifyStatus('Usando servidor padrão da comunidade.');
+                        }}
+                      >
+                        Usar padrão
+                      </Button>
+                    </div>
+                  </Field>
+                )}
+              </div>
             </div>
           )}
         </Dialog>

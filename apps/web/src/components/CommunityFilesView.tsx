@@ -2,30 +2,41 @@ import {
   type CommunityExternalVideoView,
   type CommunityMediaFileView,
   type CommunityProjection,
+  detectExternalVideoProvider,
   projectCommunityFiles,
+  type ProposalFieldView,
   type SubjectWorkshopView,
 } from '@sintetizing/domain';
-import { useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import type { CreateProposalInput, PublishSharedDraftInput } from '../hooks/useExplorer.js';
 import { formatDateMs } from '../utils/format.js';
 import {
+  ACCEPTED_MEDIA_FILE_INPUT,
   fetchVerifiedMediaBytes,
   getExtensionForMime,
   resolveMediaServerUrl,
 } from '../utils/media-client.js';
+import { type UploadCommunityMediaFn, useMediaRuntime } from '../utils/media-context.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
-import { Button, Input, TabList } from './ui/index.js';
+import { SelectMenu, type SelectMenuOption } from './SelectMenu.js';
+import { Button, Drawer, Field, Input, TabList, Textarea } from './ui/index.js';
 
 type FilesFilterKind = 'all' | 'images' | 'documents' | 'videos';
+type AttachKind = 'media' | 'video';
+type DestinationKind = 'draft' | 'proposal';
 
 export interface CommunityFilesViewProps {
   readonly communityTitle: string;
   readonly projection: CommunityProjection | null;
   readonly workshopsByScope: Readonly<Record<string, SubjectWorkshopView>>;
   readonly sidebarCollapsed: boolean;
+  readonly busy: boolean;
   readonly onToggleSidebar: () => void;
   readonly onOpenProposal: (subjectScope: string, proposalDocIdHex: string) => void;
   readonly onOpenSubject: (subjectScope: string) => void;
+  readonly onCreateProposal: (input: CreateProposalInput) => Promise<string | null>;
+  readonly onPublishSharedDraft: (input: PublishSharedDraftInput) => Promise<string | null>;
   readonly onNotifyStatus: (msg: string) => void;
 }
 
@@ -174,11 +185,15 @@ export function CommunityFilesView({
   projection,
   workshopsByScope,
   sidebarCollapsed,
+  busy,
   onToggleSidebar,
   onOpenProposal,
   onOpenSubject,
+  onCreateProposal,
+  onPublishSharedDraft,
   onNotifyStatus,
 }: CommunityFilesViewProps) {
+  const { onUploadMedia } = useMediaRuntime();
   const [filter, setFilter] = useState<FilesFilterKind>('all');
   const [includeDrafts, setIncludeDrafts] = useState(true);
   const [query, setQuery] = useState('');
@@ -186,8 +201,145 @@ export function CommunityFilesView({
   const [downloadingSha, setDownloadingSha] = useState<string | null>(null);
   const [downloadErrors, setDownloadErrors] = useState<Readonly<Record<string, string>>>({});
 
+  const [addDrawerOpen, setAddDrawerOpen] = useState(false);
+  const [attachKind, setAttachKind] = useState<AttachKind>('media');
+  const [destinationKind, setDestinationKind] = useState<DestinationKind>('draft');
+  const [targetSubjectScope, setTargetSubjectScope] = useState('');
+  const [docTitle, setDocTitle] = useState('');
+  const [docBody, setDocBody] = useState('');
+  const [mediaLabel, setMediaLabel] = useState('');
+  const [uploadedMedia, setUploadedMedia] = useState<Awaited<
+    ReturnType<UploadCommunityMediaFn>
+  > | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [videoLabel, setVideoLabel] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
   const configuredMediaServerUrl = projection?.activeConfig?.mediaServerUrl ?? null;
   const activeMediaServerUrl = resolveMediaServerUrl(configuredMediaServerUrl);
+
+  const subjectOptions: readonly SelectMenuOption[] = useMemo(
+    () =>
+      (projection?.subjects ?? []).map((subj) => ({
+        value: subj.scope,
+        label: subj.title,
+      })),
+    [projection?.subjects],
+  );
+
+  const detectedVideoProvider = useMemo(
+    () => (videoUrl.trim() ? detectExternalVideoProvider(videoUrl) : null),
+    [videoUrl],
+  );
+
+  const openAddDrawer = () => {
+    setAttachKind('media');
+    setDestinationKind('draft');
+    setTargetSubjectScope(subjectOptions[0]?.value ?? '');
+    setDocTitle('');
+    setDocBody('');
+    setMediaLabel('');
+    setUploadedMedia(null);
+    setVideoUrl('');
+    setVideoLabel('');
+    setFormError(null);
+    setAddDrawerOpen(true);
+  };
+
+  const handleSelectFile = async (file: File | null) => {
+    if (!file || !onUploadMedia) {
+      return;
+    }
+    setUploadingMedia(true);
+    setFormError(null);
+    try {
+      const result = await onUploadMedia(file);
+      setUploadedMedia(result);
+      setMediaLabel((prev) => (prev.trim() ? prev : result.label));
+      setDocTitle((prev) => (prev.trim() ? prev : result.label));
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Erro ao enviar arquivo.');
+    } finally {
+      setUploadingMedia(false);
+    }
+  };
+
+  const handleSubmitAdd = async (event: FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+
+    if (!targetSubjectScope) {
+      setFormError('Selecione um assunto de destino.');
+      return;
+    }
+    const cleanTitle = docTitle.trim();
+    if (!cleanTitle) {
+      setFormError('Informe um título para o rascunho ou proposta.');
+      return;
+    }
+
+    let fields: ProposalFieldView[];
+    if (attachKind === 'media') {
+      if (!uploadedMedia) {
+        setFormError('Selecione e envie um arquivo antes de publicar.');
+        return;
+      }
+      fields = [
+        {
+          kind: 'MEDIA',
+          fieldId: 'anexo-1',
+          label: mediaLabel.trim() || uploadedMedia.label,
+          sha256: uploadedMedia.sha256,
+          mimeType: uploadedMedia.mimeType,
+          sizeBytes: uploadedMedia.sizeBytes,
+        },
+      ];
+    } else {
+      const cleanUrl = videoUrl.trim();
+      if (!cleanUrl || !detectedVideoProvider) {
+        setFormError(
+          'Informe um link de vídeo válido (YouTube, Vimeo, Odysee, Rumble ou PeerTube).',
+        );
+        return;
+      }
+      fields = [
+        {
+          kind: 'LINK',
+          fieldId: 'video-1',
+          label: videoLabel.trim() || `Vídeo (${detectedVideoProvider})`,
+          url: cleanUrl,
+        },
+      ];
+    }
+
+    setSubmitting(true);
+    try {
+      const result =
+        destinationKind === 'draft'
+          ? await onPublishSharedDraft({
+              subjectScope: targetSubjectScope,
+              draftId: crypto.randomUUID(),
+              title: cleanTitle,
+              body: docBody.trim(),
+              fields,
+            })
+          : await onCreateProposal({
+              subjectScope: targetSubjectScope,
+              title: cleanTitle,
+              body: docBody.trim(),
+              fields,
+            });
+      if (result) {
+        setAddDrawerOpen(false);
+      }
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Falha ao publicar anexo.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const filesIndex = useMemo(
     () =>
@@ -419,6 +571,12 @@ export function CommunityFilesView({
                 Anexe imagens, documentos ou links de vídeo em propostas para compor os arquivos da
                 comunidade.
               </p>
+              {!normalizedQuery && subjectOptions.length > 0 && (
+                <Button variant="primary" disabled={busy} onClick={openAddDrawer}>
+                  <MaterialIcon name="add" />
+                  <span>Adicionar arquivo</span>
+                </Button>
+              )}
             </div>
           ) : (
             <div className="entity-list" role="list">
@@ -588,6 +746,224 @@ export function CommunityFilesView({
           )}
         </div>
       </div>
+
+      <div className="workshop-corner-docks" aria-label="Adicionar arquivo">
+        <button
+          type="button"
+          className="workshop-corner-btn workshop-corner-btn--primary"
+          aria-label="Adicionar arquivo"
+          title="Adicionar arquivo"
+          disabled={busy || !projection}
+          onClick={openAddDrawer}
+        >
+          <MaterialIcon name="add" />
+        </button>
+      </div>
+
+      <Drawer
+        open={addDrawerOpen}
+        onOpenChange={setAddDrawerOpen}
+        title="Adicionar arquivo"
+        size="md"
+        preventClose={uploadingMedia || submitting}
+      >
+        {subjectOptions.length === 0 ? (
+          <div className="empty-state">
+            <MaterialIcon name="forum" />
+            <h2 className="md-title-medium">Nenhum assunto na comunidade</h2>
+            <p className="md-body-medium">
+              Os arquivos da comunidade ficam vinculados a propostas ou rascunhos. Crie um assunto
+              primeiro para poder anexar arquivos ou vídeos.
+            </p>
+          </div>
+        ) : (
+          <form className="flex flex-col gap-4" onSubmit={(e) => void handleSubmitAdd(e)}>
+            <TabList
+              tabs={[
+                { id: 'media', label: 'Arquivo' },
+                { id: 'video', label: 'Link de vídeo' },
+              ]}
+              activeId={attachKind}
+              onChange={(next) => {
+                setAttachKind(next);
+                setFormError(null);
+              }}
+              ariaLabel="Tipo de anexo"
+            />
+
+            <Field label="Assunto de destino">
+              <SelectMenu
+                value={targetSubjectScope}
+                options={subjectOptions}
+                onChange={setTargetSubjectScope}
+                icon="category"
+                variant="pill"
+                ariaLabel="Selecionar assunto de destino"
+              />
+            </Field>
+
+            <Field
+              label="Salvar em"
+              hint="O arquivo fica vinculado a um rascunho ou proposta deste assunto e disponível para reutilização em outras propostas."
+            >
+              <TabList
+                tabs={[
+                  { id: 'draft', label: 'Rascunho' },
+                  { id: 'proposal', label: 'Proposta' },
+                ]}
+                activeId={destinationKind}
+                onChange={setDestinationKind}
+                ariaLabel="Destino do anexo"
+              />
+            </Field>
+
+            {attachKind === 'media' ? (
+              <div className="flex flex-col gap-3">
+                <Field
+                  label="Arquivo (imagem ou documento)"
+                  hint={
+                    activeMediaServerUrl
+                      ? 'Imagens são convertidas para WebP; documentos até 2 MB.'
+                      : 'Configure um servidor de mídia nas regras da comunidade ou em Armazenamento.'
+                  }
+                >
+                  <label
+                    className={
+                      uploadingMedia || !onUploadMedia || !activeMediaServerUrl
+                        ? 'btn btn--outlined cursor-not-allowed justify-center opacity-55'
+                        : 'btn btn--primary cursor-pointer justify-center'
+                    }
+                  >
+                    <MaterialIcon name="upload_file" />
+                    <span>
+                      {uploadingMedia
+                        ? 'Comprimindo e enviando...'
+                        : uploadedMedia
+                          ? 'Substituir arquivo'
+                          : 'Selecionar arquivo'}
+                    </span>
+                    <input
+                      type="file"
+                      accept={ACCEPTED_MEDIA_FILE_INPUT}
+                      disabled={uploadingMedia || !onUploadMedia || !activeMediaServerUrl}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] ?? null;
+                        void handleSelectFile(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </Field>
+
+                {uploadedMedia && (
+                  <div className="kv-strip">
+                    <span className="md-label-medium gov-tabular">
+                      {formatFileTypeLabel(uploadedMedia.mimeType)} ·{' '}
+                      {formatBytesCompact(uploadedMedia.sizeBytes)}
+                    </span>
+                    <span className="md-body-small gov-tabular">
+                      #{uploadedMedia.sha256.slice(0, 12)}
+                      {uploadedMedia.deduplicated ? ' (já existente)' : ''}
+                    </span>
+                  </div>
+                )}
+
+                <Field label="Nome / legenda do arquivo" htmlFor="files-add-media-label">
+                  <Input
+                    id="files-add-media-label"
+                    value={mediaLabel}
+                    onChange={(e) => setMediaLabel(e.target.value)}
+                    placeholder="Ex.: Planta baixa atualizada.pdf"
+                  />
+                </Field>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <Field
+                  label="URL do vídeo"
+                  htmlFor="files-add-video-url"
+                  hint={
+                    detectedVideoProvider
+                      ? `Plataforma detectada: ${detectedVideoProvider}`
+                      : 'Suporta YouTube, Vimeo, Odysee, Rumble e PeerTube.'
+                  }
+                >
+                  <Input
+                    id="files-add-video-url"
+                    type="url"
+                    value={videoUrl}
+                    onChange={(e) => setVideoUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                  />
+                </Field>
+
+                <Field label="Título / legenda do vídeo" htmlFor="files-add-video-label">
+                  <Input
+                    id="files-add-video-label"
+                    value={videoLabel}
+                    onChange={(e) => setVideoLabel(e.target.value)}
+                    placeholder="Ex.: Gravação da assembleia"
+                  />
+                </Field>
+              </div>
+            )}
+
+            <Field
+              label={destinationKind === 'draft' ? 'Título do rascunho' : 'Título da proposta'}
+              htmlFor="files-add-doc-title"
+            >
+              <Input
+                id="files-add-doc-title"
+                required
+                value={docTitle}
+                onChange={(e) => setDocTitle(e.target.value)}
+                placeholder="Ex.: Documentação de referência"
+              />
+            </Field>
+
+            <Field label="Descrição (opcional)" htmlFor="files-add-doc-body">
+              <Textarea
+                id="files-add-doc-body"
+                value={docBody}
+                onChange={(e) => setDocBody(e.target.value)}
+                placeholder="Contexto sobre este arquivo..."
+              />
+            </Field>
+
+            {formError && (
+              <p className="text-xs font-medium text-removal" role="alert">
+                {formError}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={busy || submitting || uploadingMedia}
+              >
+                <MaterialIcon name="send" />
+                <span>
+                  {submitting
+                    ? 'Publicando...'
+                    : destinationKind === 'draft'
+                      ? 'Publicar rascunho'
+                      : 'Publicar proposta'}
+                </span>
+              </Button>
+              <Button
+                type="button"
+                variant="outlined"
+                disabled={uploadingMedia || submitting}
+                onClick={() => setAddDrawerOpen(false)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        )}
+      </Drawer>
     </div>
   );
 }

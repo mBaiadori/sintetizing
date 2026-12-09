@@ -1,19 +1,34 @@
-import { type InspectedDocument, inspectBinaryPacket } from '@sintetizing/domain';
+import {
+  type CommunityProjection,
+  type InspectedDocument,
+  inspectBinaryPacket,
+} from '@sintetizing/domain';
 import type {
   CommunityRecord,
   LocalIdentity,
   StoredChatFileRecord,
   StoredPacketRecord,
 } from '@sintetizing/storage';
-import { decodeChatFile, getDocTypeName } from '@sintetizing/wire';
+import { decodeChatFile, getDocTypeName, type DocUniverse } from '@sintetizing/wire';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatDateMs, shortHex, universeChipClass } from '../utils/format.js';
+import { formatDateMs, shortHex } from '../utils/format.js';
+import { SEED_SCALE_CONFIGS, SeedScale } from '../utils/seed-generator.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
-import { Button, Input, TabList } from './ui/index.js';
+import { SelectMenu } from './SelectMenu.js';
+import { Badge, Button, Dialog, Drawer, type BadgeProps } from './ui/index.js';
 
 export interface LocalStorageViewProps {
   readonly identity: LocalIdentity;
   readonly communities: readonly CommunityRecord[];
+  readonly activeProjection: CommunityProjection | null;
+  readonly sidebarCollapsed: boolean;
+  readonly busy: boolean;
+  readonly seedProgress: string | null;
+  readonly onToggleSidebar: () => void;
+  readonly onOpenCommunity: (communityId: string) => void;
+  readonly onNotifyStatus: (msg: string) => void;
+  readonly onSeedDataset: (scale: SeedScale) => Promise<void>;
+  readonly onResetAllData: () => Promise<void>;
   readonly loadAllPackets: () => Promise<StoredPacketRecord[]>;
   readonly loadAllChatFiles: () => Promise<StoredChatFileRecord[]>;
 }
@@ -31,17 +46,79 @@ function formatByteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+const UNIVERSE_LABELS: Readonly<Record<DocUniverse, string>> = {
+  cmnt: 'Regras',
+  memb: 'Membros',
+  stze: 'Propostas',
+  invt: 'Investimentos',
+  snap: 'Épocas',
+  chat: 'Conversa',
+};
+
+const DOC_TYPE_LABELS: Readonly<Record<string, string>> = {
+  CONFIG: 'Configuração / Estrutura',
+  PROPOSAL: 'Proposta',
+  PICK: 'Pick em proposta',
+  COMMUNITY_PICK: 'Pick em regras ou modelo',
+  EXECUTION: 'Execução',
+  MEMB_JOIN: 'Entrada de membro',
+  MEMB_LEAVE: 'Saída de membro',
+  SNAPSHOT: 'Snapshot de época',
+  CHAT_MESSAGE: 'Mensagem de chat',
+  CHAT_DRAFT: 'Rascunho compartilhado',
+  PROPOSAL_TEMPLATE: 'Modelo de proposta',
+  INVESTMENT: 'Registro de investimento',
+  INVESTMENT_PICK: 'Pick em investimento',
+};
+
+function getUniverseLabel(universe: DocUniverse): string {
+  return UNIVERSE_LABELS[universe];
+}
+
+function getDocTypeLabel(docType: number): string {
+  const rawName = getDocTypeName(docType);
+  return DOC_TYPE_LABELS[rawName] ?? rawName;
+}
+
+function getUniverseBadgeVariant(universe: DocUniverse): NonNullable<BadgeProps['variant']> {
+  switch (universe) {
+    case 'stze':
+      return 'primary';
+    case 'memb':
+    case 'invt':
+      return 'consensus';
+    case 'snap':
+      return 'warning';
+    case 'cmnt':
+    default:
+      return 'neutral';
+  }
+}
+
 export function LocalStorageView({
   identity,
   communities,
+  activeProjection,
+  sidebarCollapsed,
+  busy,
+  seedProgress,
+  onToggleSidebar,
+  onOpenCommunity,
+  onNotifyStatus,
+  onSeedDataset,
+  onResetAllData,
   loadAllPackets,
   loadAllChatFiles,
 }: LocalStorageViewProps) {
   const [activeTab, setActiveTab] = useState<LocalStorageTab>('packets');
-  const [identityOpen, setIdentityOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [seedScale, setSeedScale] = useState<SeedScale>('large');
+  const [seedToolsOpen, setSeedToolsOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [packets, setPackets] = useState<StoredPacketRecord[]>([]);
   const [chatFiles, setChatFiles] = useState<StoredChatFileRecord[]>([]);
-  const [expandedChatScope, setExpandedChatScope] = useState<string | null>(null);
+  const [selectedPacket, setSelectedPacket] = useState<StoredPacketRecord | null>(null);
+  const [selectedChatFile, setSelectedChatFile] = useState<StoredChatFileRecord | null>(null);
   const [decodedChatByScope, setDecodedChatByScope] = useState<
     Readonly<Record<string, readonly InspectedDocument[]>>
   >({});
@@ -51,7 +128,6 @@ export function LocalStorageView({
   const [universeFilter, setUniverseFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [visiblePacketCount, setVisiblePacketCount] = useState(PACKETS_PAGE_SIZE);
-  const [expandedDocId, setExpandedDocId] = useState<string | null>(null);
   const [decodedByDocId, setDecodedByDocId] = useState<Readonly<Record<string, InspectedDocument>>>(
     {},
   );
@@ -90,9 +166,47 @@ export function LocalStorageView({
     return map;
   }, [communities]);
 
+  const authorNameByPub = useMemo(() => {
+    const map = new Map<string, string>();
+    map.set(identity.publicKeyHex, `${identity.displayName} (você)`);
+    for (const member of activeProjection?.members ?? []) {
+      if (member.displayName && member.pubHex !== identity.publicKeyHex) {
+        map.set(member.pubHex, member.displayName);
+      }
+    }
+    return map;
+  }, [activeProjection?.members, identity.displayName, identity.publicKeyHex]);
+
+  const subjectTitleByScope = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const subj of activeProjection?.subjects ?? []) {
+      map.set(subj.scope, subj.title);
+    }
+    return map;
+  }, [activeProjection?.subjects]);
+
+  const storageByCommunity = useMemo(() => {
+    const stats = new Map<string, { count: number; bytes: number }>();
+    for (const pkt of packets) {
+      const curr = stats.get(pkt.communityId);
+      if (curr) {
+        curr.count += 1;
+        curr.bytes += pkt.rawBytes.length;
+      } else {
+        stats.set(pkt.communityId, { count: 1, bytes: pkt.rawBytes.length });
+      }
+    }
+    return stats;
+  }, [packets]);
+
   const totalBytes = useMemo(
     () => packets.reduce((sum, p) => sum + p.rawBytes.length, 0),
     [packets],
+  );
+
+  const totalChatBytes = useMemo(
+    () => chatFiles.reduce((sum, f) => sum + f.rawChatBytes.length, 0),
+    [chatFiles],
   );
 
   const filteredPackets = useMemo(() => {
@@ -107,22 +221,36 @@ export function LocalStorageView({
       if (!q) {
         return true;
       }
-      const docTypeName = getDocTypeName(pkt.docType).toLowerCase();
+      const docTypeRaw = getDocTypeName(pkt.docType).toLowerCase();
+      const docTypeLabel = getDocTypeLabel(pkt.docType).toLowerCase();
+      const universeLabel = getUniverseLabel(pkt.universe).toLowerCase();
+      const authorName = (authorNameByPub.get(pkt.authorPubHex) ?? '').toLowerCase();
+      const commTitle = (communityTitleById.get(pkt.communityId) ?? '').toLowerCase();
       return (
         pkt.docIdHex.toLowerCase().includes(q) ||
         pkt.authorPubHex.toLowerCase().includes(q) ||
         pkt.communityId.toLowerCase().includes(q) ||
-        docTypeName.includes(q)
+        docTypeRaw.includes(q) ||
+        docTypeLabel.includes(q) ||
+        universeLabel.includes(q) ||
+        authorName.includes(q) ||
+        commTitle.includes(q)
       );
     });
-  }, [communityFilter, packets, searchQuery, universeFilter]);
+  }, [authorNameByPub, communityFilter, communityTitleById, packets, searchQuery, universeFilter]);
 
-  const handleToggleInspect = async (pkt: StoredPacketRecord) => {
-    if (expandedDocId === pkt.docIdHex) {
-      setExpandedDocId(null);
-      return;
+  const copyText = async (value: string, successMessage: string) => {
+    try {
+      await navigator.clipboard?.writeText(value);
+      onNotifyStatus(successMessage);
+    } catch {
+      onNotifyStatus(value);
     }
-    setExpandedDocId(pkt.docIdHex);
+  };
+
+  const openPacketDetails = async (pkt: StoredPacketRecord) => {
+    setSelectedChatFile(null);
+    setSelectedPacket(pkt);
     if (decodedByDocId[pkt.docIdHex] || decodeErrorByDocId[pkt.docIdHex]) {
       return;
     }
@@ -135,12 +263,9 @@ export function LocalStorageView({
     }
   };
 
-  const handleToggleInspectChatFile = async (chatFile: StoredChatFileRecord) => {
-    if (expandedChatScope === chatFile.subjectScope) {
-      setExpandedChatScope(null);
-      return;
-    }
-    setExpandedChatScope(chatFile.subjectScope);
+  const openChatDetails = async (chatFile: StoredChatFileRecord) => {
+    setSelectedPacket(null);
+    setSelectedChatFile(chatFile);
     if (decodedChatByScope[chatFile.subjectScope]) {
       return;
     }
@@ -159,390 +284,611 @@ export function LocalStorageView({
     }));
   };
 
-  const totalChatBytes = useMemo(
-    () => chatFiles.reduce((sum, f) => sum + f.rawChatBytes.length, 0),
-    [chatFiles],
-  );
-
   const visiblePackets = useMemo(
     () => filteredPackets.slice(0, visiblePacketCount),
     [filteredPackets, visiblePacketCount],
   );
   const hasMorePackets = visiblePackets.length < filteredPackets.length;
 
-  const tabs: readonly { id: LocalStorageTab; icon: MaterialIconName; label: string }[] = [
-    { id: 'packets', icon: 'inventory_2', label: `Pacotes (${packets.length})` },
-    { id: 'chats', icon: 'chat', label: `Conversas (${chatFiles.length})` },
-    { id: 'communities', icon: 'groups', label: `Comunidades (${communities.length})` },
+  const tabs: ReadonlyArray<{
+    readonly id: LocalStorageTab;
+    readonly icon: MaterialIconName;
+    readonly label: string;
+    readonly count: number;
+  }> = [
+    { id: 'packets', icon: 'inventory_2', label: 'Pacotes', count: packets.length },
+    { id: 'chats', icon: 'chat', label: 'Conversas', count: chatFiles.length },
+    { id: 'communities', icon: 'groups', label: 'Comunidades', count: communities.length },
+  ];
+
+  const communityOptions = useMemo(
+    () => [
+      { value: 'all', label: 'Todas comunidades' },
+      ...communities.map((c) => ({ value: c.communityId, label: c.title })),
+    ],
+    [communities],
+  );
+
+  const universeOptions = [
+    { value: 'all', label: 'Todos os tipos' },
+    { value: 'cmnt', label: UNIVERSE_LABELS.cmnt },
+    { value: 'memb', label: UNIVERSE_LABELS.memb },
+    { value: 'stze', label: UNIVERSE_LABELS.stze },
+    { value: 'invt', label: UNIVERSE_LABELS.invt },
+    { value: 'snap', label: UNIVERSE_LABELS.snap },
   ];
 
   return (
-    <div className="stack">
-      <section className="stack-sm border-b border-border-subtle pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="btn-row">
-            <MaterialIcon name="dataset" />
-            <h2 className="md-title-medium">Resumo do Armazenamento Local</h2>
+    <div className="subview-frame">
+      <header className="channel-topbar">
+        <div className="channel-topbar__left">
+          <button
+            type="button"
+            className={sidebarCollapsed ? 'icon-btn' : 'icon-btn channel-topbar__menu-mobile'}
+            onClick={onToggleSidebar}
+            title="Mostrar barra lateral"
+            aria-label="Mostrar barra lateral"
+          >
+            <MaterialIcon name="menu" />
+          </button>
+          <div className="channel-title-wrap">
+            <MaterialIcon name="dataset" filled />
+            <h1 className="channel-title">Dados Locais</h1>
           </div>
-          <Button
-            variant="outlined"
-            size="sm"
-            className="shrink-0"
-            onClick={() => void refresh()}
+        </div>
+
+        <div className="channel-topbar__actions">
+          {activeTab === 'packets' && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() =>
+                setSearchOpen((prev) => {
+                  if (prev) setSearchQuery('');
+                  return !prev;
+                })
+              }
+              aria-label={searchOpen ? 'Fechar busca' : 'Buscar pacotes'}
+              aria-expanded={searchOpen}
+              title={searchOpen ? 'Fechar busca' : 'Buscar pacotes'}
+            >
+              <MaterialIcon name={searchOpen ? 'search_off' : 'search'} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="icon-btn"
             disabled={loading}
+            onClick={() => void refresh()}
+            title="Atualizar dados locais"
+            aria-label="Atualizar dados locais"
           >
             <MaterialIcon name="refresh" />
-            <span>Atualizar</span>
-          </Button>
+          </button>
         </div>
+      </header>
 
-        <div className="kv-strip mb-3.5">
-          <div className="kv-box">
-            <span className="md-label-medium">Comunidades salvas</span>
-            <strong className="md-title-medium gov-tabular">{communities.length}</strong>
-          </div>
-          <div className="kv-box">
-            <span className="md-label-medium">Pacotes armazenados</span>
-            <strong className="md-title-medium gov-tabular">{packets.length}</strong>
-          </div>
-          <div className="kv-box">
-            <span className="md-label-medium">Conversas compactadas</span>
-            <strong className="md-title-medium gov-tabular">
-              {chatFiles.length} ({formatByteSize(totalChatBytes)})
-            </strong>
-          </div>
-          <div className="kv-box">
-            <span className="md-label-medium">Tamanho bruto total</span>
-            <strong className="md-title-medium gov-tabular">{formatByteSize(totalBytes)}</strong>
-          </div>
-        </div>
-
-        <details
-          className="progressive-details"
-          onToggle={(e) => setIdentityOpen(e.currentTarget.open)}
-        >
-          <summary>
-            <span className="btn-row">
-              <MaterialIcon name="key" />
-              <span>Identidade deste nó · {identity.displayName}</span>
-            </span>
-            <MaterialIcon name={identityOpen ? 'expand_less' : 'expand_more'} />
-          </summary>
-          <div className="progressive-details__body">
-            <div className="stack-xs">
-              <span className="md-label-medium">Chave Pública (Ed25519)</span>
-              <span className="md-body-medium mono break-all">{identity.publicKeyHex}</span>
-            </div>
-            <div className="stack-xs">
-              <span className="md-label-medium">Chave Privada</span>
-              <span className="md-body-medium">
-                Armazenada localmente (32 bytes, nunca enviada à rede)
-              </span>
-            </div>
-            <div className="stack-xs">
-              <span className="md-label-medium">Criada em</span>
-              <span className="md-body-medium">{formatDateMs(identity.createdAtMs)}</span>
-            </div>
-          </div>
-        </details>
-      </section>
-
-      <TabList
-        tabs={tabs}
-        activeId={activeTab}
-        onChange={setActiveTab}
-        ariaLabel="Dados armazenados localmente"
-      />
-
-      {activeTab === 'packets' && (
-        <section className="stack-sm">
-          <div className="card__header">
-            <div className="btn-row">
-              <MaterialIcon name="inventory_2" />
-              <h2 className="md-title-medium">
-                Pacotes armazenados ({filteredPackets.length}
-                {filteredPackets.length !== packets.length ? ` de ${packets.length}` : ''})
-              </h2>
-            </div>
-          </div>
-
-          <div className="stack-xs mb-3">
-            <div className="row-2">
-              <select
-                className="select"
-                aria-label="Filtrar por comunidade"
-                value={communityFilter}
-                onChange={(e) => setCommunityFilter(e.target.value)}
-              >
-                <option value="all">Todas as comunidades</option>
-                {communities.map((c) => (
-                  <option key={c.communityId} value={c.communityId}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="select"
-                aria-label="Filtrar por universo"
-                value={universeFilter}
-                onChange={(e) => setUniverseFilter(e.target.value)}
-              >
-                <option value="all">Todos universos</option>
-                <option value="cmnt">.cmnt</option>
-                <option value="memb">.memb</option>
-                <option value="stze">.stze</option>
-                <option value="invt">.invt</option>
-                <option value="snap">.snap</option>
-              </select>
-            </div>
-
-            <Input
-              type="search"
-              aria-label="Buscar por docId, autor ou tipo"
-              placeholder="Buscar por docId, autor ou tipo..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          {error && (
-            <div className="banner banner--error mb-3" role="alert">
-              <MaterialIcon name="warning" />
-              <span>{error}</span>
+      <div className="subview-scroll home-list-surface">
+        <div className="subview-container px-4 pb-6 md:px-6">
+          {searchOpen && activeTab === 'packets' && (
+            <div className="home-search-bar">
+              <input
+                type="search"
+                className="home-search-input"
+                aria-label="Buscar por docId, autor, comunidade ou tipo"
+                placeholder="Buscar por docId, autor, comunidade ou tipo..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                autoFocus
+              />
             </div>
           )}
 
-          {loading ? (
-            <div className="empty-box">
-              <p className="md-body-medium">Lendo pacotes locais...</p>
-            </div>
-          ) : filteredPackets.length === 0 ? (
-            <div className="empty-box">
-              <p className="md-body-medium">Nenhum pacote encontrado com os filtros atuais.</p>
-            </div>
-          ) : (
-            <>
-              <div className="entity-list">
-                {visiblePackets.map((pkt) => {
-                  const isExpanded = expandedDocId === pkt.docIdHex;
-                  const decoded = decodedByDocId[pkt.docIdHex];
-                  const decodeError = decodeErrorByDocId[pkt.docIdHex];
-                  const commTitle = communityTitleById.get(pkt.communityId) ?? pkt.communityId;
+          {/* Resumo enxuto do nó */}
+          <p className="m-0 border-b border-border-subtle py-2.5 text-xs text-on-surface-variant gov-tabular">
+            <strong className="font-semibold text-on-surface">
+              {formatByteSize(totalBytes + totalChatBytes)}
+            </strong>{' '}
+            em uso no dispositivo · {packets.length} pacotes · {chatFiles.length} conversas ·{' '}
+            {communities.length} {communities.length === 1 ? 'comunidade' : 'comunidades'}
+          </p>
 
-                  return (
-                    <article key={pkt.docIdHex} className="entity-row flex flex-col gap-2">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
-                            <span className={universeChipClass(pkt.universe)}>{pkt.universe}</span>
-                            <strong className="md-title-medium">
-                              {getDocTypeName(pkt.docType)} · seq #{pkt.seq}
-                            </strong>
-                          </div>
-                          <div className="md-label-medium mono [overflow-wrap:anywhere]">
-                            docId: {shortHex(pkt.docIdHex)} · autor: {shortHex(pkt.authorPubHex)} ·{' '}
-                            {pkt.rawBytes.length} B
-                          </div>
-                          <div className="md-label-medium">
-                            {commTitle} · salvo em {formatDateMs(pkt.storedAtMs)}
-                          </div>
-                        </div>
+          <div
+            className="home-filter-pills"
+            style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+            role="tablist"
+            aria-label="Dados armazenados localmente"
+          >
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={
+                    active ? 'home-filter-pill home-filter-pill--active' : 'home-filter-pill'
+                  }
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  <span className="home-filter-pill__icon">
+                    <MaterialIcon name={tab.icon} filled={active} />
+                  </span>
+                  <span
+                    className={
+                      tab.count === 0
+                        ? 'home-filter-pill__badge home-filter-pill__badge--zero'
+                        : 'home-filter-pill__badge'
+                    }
+                  >
+                    {tab.count}
+                  </span>
+                  <span className="home-filter-pill__label">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-                        <Button
-                          variant="outlined"
-                          size="sm"
-                          onClick={() => void handleToggleInspect(pkt)}
-                        >
-                          <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
-                          <span>{isExpanded ? 'Ocultar TLV' : 'Inspecionar TLV'}</span>
-                        </Button>
-                      </div>
+          {activeTab === 'packets' && (
+            <section className="flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SelectMenu
+                    value={communityFilter}
+                    options={communityOptions}
+                    onChange={setCommunityFilter}
+                    icon="category"
+                    variant="pill"
+                    active={communityFilter !== 'all'}
+                    ariaLabel="Filtrar por comunidade"
+                  />
+                  <SelectMenu
+                    value={universeFilter}
+                    options={universeOptions}
+                    onChange={setUniverseFilter}
+                    icon="filter_list"
+                    variant="pill"
+                    active={universeFilter !== 'all'}
+                    ariaLabel="Filtrar por universo"
+                  />
+                </div>
 
-                      {isExpanded && (
-                        <div className="mt-1 flex flex-col gap-2 border-t border-border-subtle bg-surface-subtle px-3 py-2.5">
-                          {decodeError ? (
-                            <span className="md-body-medium">
-                              Erro ao decodificar pacote: {decodeError}
-                            </span>
-                          ) : !decoded ? (
-                            <span className="md-body-medium">Decodificando blocos TLV...</span>
-                          ) : (
-                            <>
-                              <div className="md-label-medium mono break-all">
-                                <strong>docIdHex:</strong> {decoded.docIdHex}
-                              </div>
-                              <div className="md-label-medium mono break-all">
-                                <strong>authorPubHex:</strong> {decoded.authorPubHex}
-                              </div>
-                              {decoded.scope && (
-                                <div className="md-label-medium mono">
-                                  <strong>scope:</strong> {decoded.scope}
-                                </div>
-                              )}
-                              {decoded.parentHashHex && (
-                                <div className="md-label-medium mono break-all">
-                                  <strong>parentHashHex:</strong> {decoded.parentHashHex}
-                                </div>
-                              )}
-                              <div className="md-label-medium mt-1">
-                                <strong>Blocos TLV ({decoded.blocks.length}):</strong>
-                              </div>
-                              {decoded.blocks.map((blk, idx) => (
-                                <div
-                                  key={`${blk.tag}-${idx}`}
-                                  className="md-body-medium border-l-2 border-outline-variant pl-2.5 break-words"
-                                >
-                                  <span className="mono md-label-medium">
-                                    [{blk.tagName} ({blk.byteLength} B)]
-                                  </span>{' '}
-                                  {blk.displayValue}
-                                </div>
-                              ))}
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+                {filteredPackets.length !== packets.length && (
+                  <span className="text-xs text-on-surface-variant gov-tabular">
+                    {filteredPackets.length} de {packets.length}
+                  </span>
+                )}
               </div>
 
-              {hasMorePackets && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <span className="md-label-medium gov-tabular">
-                    Exibindo {visiblePackets.length} de {filteredPackets.length} pacotes
-                  </span>
-                  <Button
-                    variant="outlined"
-                    onClick={() => setVisiblePacketCount((prev) => prev + PACKETS_PAGE_SIZE)}
-                  >
-                    <MaterialIcon name="expand_more" />
-                    <span>Carregar mais (+30)</span>
-                  </Button>
+              {error && (
+                <div className="banner banner--error my-3" role="alert">
+                  <MaterialIcon name="warning" />
+                  <span>{error}</span>
                 </div>
               )}
-            </>
-          )}
-        </section>
-      )}
 
-      {activeTab === 'chats' && (
-        <section className="stack-sm">
-          <div className="card__header">
-            <div className="btn-row">
-              <MaterialIcon name="chat" />
-              <h2 className="md-title-medium">Conversas compactadas ({chatFiles.length})</h2>
-            </div>
-          </div>
+              {loading ? (
+                <div className="empty-state">
+                  <MaterialIcon name="sync" />
+                  <p className="md-body-medium">Lendo pacotes locais...</p>
+                </div>
+              ) : filteredPackets.length === 0 ? (
+                <div className="empty-state">
+                  <MaterialIcon name="inventory_2" />
+                  <h2 className="md-title-medium">Nenhum pacote encontrado</h2>
+                  <p className="md-body-medium">
+                    Nenhum pacote corresponde aos filtros selecionados.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-col" role="list">
+                    {visiblePackets.map((pkt) => {
+                      const authorLabel =
+                        authorNameByPub.get(pkt.authorPubHex) ?? shortHex(pkt.authorPubHex);
 
-          {chatFiles.length === 0 ? (
-            <div className="empty-box">
-              <p className="md-body-medium">Nenhuma conversa compactada salva neste nó.</p>
-            </div>
-          ) : (
-            <div className="member-list">
-              {chatFiles.map((cf) => {
-                const isExpanded = expandedChatScope === cf.subjectScope;
-                const inspected = decodedChatByScope[cf.subjectScope];
-                const commTitle = communityTitleById.get(cf.communityId) ?? cf.communityId;
+                      return (
+                        <button
+                          key={pkt.docIdHex}
+                          type="button"
+                          role="listitem"
+                          onClick={() => void openPacketDetails(pkt)}
+                          className="flex min-h-13 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-outline-variant/50 bg-transparent px-1 py-3 text-left transition-colors hover:bg-surface-subtle"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge variant={getUniverseBadgeVariant(pkt.universe)}>
+                                {getUniverseLabel(pkt.universe)}
+                              </Badge>
+                              <span className="truncate text-sm font-medium text-on-surface">
+                                {getDocTypeLabel(pkt.docType)}
+                              </span>
+                            </div>
+                            <div className="mt-1 truncate text-xs text-on-surface-variant gov-tabular">
+                              {authorLabel} · {pkt.rawBytes.length} B
+                            </div>
+                          </div>
+                          <MaterialIcon
+                            name="chevron_right"
+                            className="shrink-0 text-[18px] text-on-surface-variant"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                return (
-                  <article
-                    key={cf.subjectScope}
-                    className="flex flex-col items-stretch gap-2.5 border-t border-outline-variant px-3.5 py-2.5 first:border-t-0"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="member-row__left">
-                        <span className="chip chip--cmnt">.chat</span>
-                        <div className="member-row__text">
-                          <strong className="md-title-medium mono">{cf.subjectScope}</strong>
-                          <span className="md-label-medium gov-tabular">
-                            {cf.messageCount} msg(s) · {cf.activeDraftCount} rascunho(s) ativo(s) ·{' '}
-                            {formatByteSize(cf.rawChatBytes.length)}
-                          </span>
-                          <span className="md-label-medium">
-                            {commTitle} · compactado em {formatDateMs(cf.updatedAtMs)}
-                          </span>
-                        </div>
-                      </div>
-
+                  {hasMorePackets && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <span className="md-label-medium gov-tabular">
+                        Exibindo {visiblePackets.length} de {filteredPackets.length} pacotes
+                      </span>
                       <Button
                         variant="outlined"
                         size="sm"
-                        onClick={() => void handleToggleInspectChatFile(cf)}
+                        onClick={() => setVisiblePacketCount((prev) => prev + PACKETS_PAGE_SIZE)}
                       >
-                        <MaterialIcon name={isExpanded ? 'expand_less' : 'expand_more'} />
-                        <span>{isExpanded ? 'Ocultar detalhes' : 'Inspecionar'}</span>
+                        <MaterialIcon name="expand_more" />
+                        <span>Carregar mais (+30)</span>
                       </Button>
                     </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
 
-                    {isExpanded && (
-                      <div className="mt-1 flex flex-col gap-2 border-t border-border-subtle bg-surface-subtle px-3 py-2.5">
-                        {!inspected ? (
-                          <span className="md-body-medium">Decodificando conversa...</span>
-                        ) : inspected.length === 0 ? (
-                          <span className="md-body-medium">Conversa vazia.</span>
-                        ) : (
-                          inspected.map((item) => (
-                            <div
-                              key={item.docIdHex}
-                              className="md-body-medium border-l-2 border-outline-variant pl-2.5"
-                            >
-                              <strong className="mono md-label-medium">
-                                [{item.docTypeLabel} · seq #{item.seq} · {item.byteLength} B]
-                              </strong>{' '}
-                              <span className="mono md-label-medium">
-                                {shortHex(item.authorPubHex)}
-                              </span>
-                              {' · '}
-                              {item.blocks.map((b) => `${b.tagName}=${b.displayValue}`).join(' | ')}
-                            </div>
-                          ))
-                        )}
+          {activeTab === 'chats' && (
+            <section className="flex flex-col">
+              {chatFiles.length === 0 ? (
+                <div className="empty-state">
+                  <MaterialIcon name="chat" />
+                  <h2 className="md-title-medium">Nenhuma conversa compactada</h2>
+                  <p className="md-body-medium">
+                    As conversas e rascunhos compactados salvos neste nó aparecerão aqui.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col" role="list">
+                  {chatFiles.map((cf) => {
+                    const subjectTitle = subjectTitleByScope.get(cf.subjectScope);
+
+                    return (
+                      <button
+                        key={cf.subjectScope}
+                        type="button"
+                        role="listitem"
+                        onClick={() => void openChatDetails(cf)}
+                        className="flex min-h-13 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-outline-variant/50 bg-transparent px-1 py-3 text-left transition-colors hover:bg-surface-subtle"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="neutral">{UNIVERSE_LABELS.chat}</Badge>
+                            <span className="truncate text-sm font-medium text-on-surface">
+                              {subjectTitle ?? cf.subjectScope}
+                            </span>
+                          </div>
+                          <div className="mt-1 truncate text-xs text-on-surface-variant gov-tabular">
+                            {cf.messageCount} msg(s) · {formatByteSize(cf.rawChatBytes.length)}
+                          </div>
+                        </div>
+                        <MaterialIcon
+                          name="chevron_right"
+                          className="shrink-0 text-[18px] text-on-surface-variant"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === 'communities' && (
+            <section className="flex flex-col">
+              {communities.length === 0 ? (
+                <div className="empty-state">
+                  <MaterialIcon name="groups" />
+                  <h2 className="md-title-medium">Nenhuma comunidade salva</h2>
+                  <p className="md-body-medium">Nenhuma comunidade salva neste nó ainda.</p>
+                </div>
+              ) : (
+                <div className="flex flex-col" role="list">
+                  {communities.map((comm) => {
+                    const stats = storageByCommunity.get(comm.communityId);
+                    const packetCount = stats?.count ?? 0;
+                    const byteCount = stats?.bytes ?? 0;
+                    const isActive = activeProjection?.communityId === comm.communityId;
+                    return (
+                      <button
+                        key={comm.communityId}
+                        type="button"
+                        role="listitem"
+                        onClick={() => onOpenCommunity(comm.communityId)}
+                        className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-outline-variant/50 bg-transparent px-1 py-3 text-left transition-colors hover:bg-surface-subtle"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold text-on-surface">
+                              {comm.title}
+                            </span>
+                            {isActive && <Badge variant="primary">Ativa</Badge>}
+                          </div>
+                          <div className="mt-0.5 text-xs text-on-surface-variant gov-tabular">
+                            {formatByteSize(byteCount)} · {packetCount}{' '}
+                            {packetCount === 1 ? 'pacote' : 'pacotes'} · {comm.relays.length}{' '}
+                            {comm.relays.length === 1 ? 'relay' : 'relays'} ·{' '}
+                            {formatDateMs(comm.createdAtMs)}
+                          </div>
+                        </div>
+                        <MaterialIcon
+                          name="chevron_right"
+                          className="shrink-0 text-[18px] text-on-surface-variant"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Ferramentas de teste e reset local */}
+          <details
+            className="progressive-details mt-6"
+            onToggle={(e) => setSeedToolsOpen(e.currentTarget.open)}
+          >
+            <summary>
+              <span className="btn-row">
+                <MaterialIcon name="science" />
+                <span>Ferramentas de teste e reset local</span>
+              </span>
+              <MaterialIcon name={seedToolsOpen ? 'expand_less' : 'expand_more'} />
+            </summary>
+
+            <div className="progressive-details__body">
+              <p className="md-body-medium">
+                Gere comunidades, membros, categorias, assuntos, propostas e picks locais para
+                testar desempenho e navegação.
+              </p>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-on-surface-variant">Escala do Seed</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SelectMenu
+                    value={seedScale}
+                    options={(Object.keys(SEED_SCALE_CONFIGS) as SeedScale[]).map((key) => ({
+                      value: key,
+                      label: SEED_SCALE_CONFIGS[key].label,
+                    }))}
+                    onChange={(val) => setSeedScale(val as SeedScale)}
+                    icon="sort"
+                    variant="pill"
+                    ariaLabel="Selecionar escala do seed"
+                  />
+                </div>
+                <span className="text-xs text-on-surface-variant">
+                  {SEED_SCALE_CONFIGS[seedScale].description}
+                </span>
+              </div>
+
+              {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
+
+              <div className="flex flex-wrap gap-2.5">
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void onSeedDataset(seedScale)}
+                >
+                  <MaterialIcon name="dataset" className="text-[18px]" />
+                  <span>
+                    {busy && seedProgress
+                      ? 'Gerando seed...'
+                      : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
+                  </span>
+                </Button>
+
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setConfirmResetOpen(true)}
+                >
+                  <MaterialIcon name="delete_forever" className="text-[18px]" />
+                  <span>Resetar todos os dados</span>
+                </Button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <Drawer
+        open={selectedPacket !== null || selectedChatFile !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedPacket(null);
+            setSelectedChatFile(null);
+          }
+        }}
+        title={
+          selectedPacket
+            ? getDocTypeLabel(selectedPacket.docType)
+            : selectedChatFile
+              ? (subjectTitleByScope.get(selectedChatFile.subjectScope) ??
+                selectedChatFile.subjectScope)
+              : ''
+        }
+        headerExtra={
+          selectedPacket ? (
+            <Badge variant={getUniverseBadgeVariant(selectedPacket.universe)}>
+              {getUniverseLabel(selectedPacket.universe)}
+            </Badge>
+          ) : selectedChatFile ? (
+            <Badge variant="neutral">{UNIVERSE_LABELS.chat}</Badge>
+          ) : undefined
+        }
+        size="md"
+        closeLabel="Fechar detalhes"
+      >
+        {selectedPacket && (
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col gap-1 border-b border-border-subtle pb-3 text-xs text-on-surface-variant gov-tabular">
+              <span>
+                <strong className="text-on-surface">Autor:</strong>{' '}
+                {authorNameByPub.get(selectedPacket.authorPubHex) ??
+                  shortHex(selectedPacket.authorPubHex)}
+              </span>
+              <span>
+                <strong className="text-on-surface">Comunidade:</strong>{' '}
+                {communityTitleById.get(selectedPacket.communityId) ?? selectedPacket.communityId}
+              </span>
+              <span>
+                <strong className="text-on-surface">Sequência:</strong> #{selectedPacket.seq} ·{' '}
+                {selectedPacket.rawBytes.length} B
+              </span>
+              <span>
+                <strong className="text-on-surface">Salvo em:</strong>{' '}
+                {formatDateMs(selectedPacket.storedAtMs)}
+              </span>
+            </div>
+
+            {decodeErrorByDocId[selectedPacket.docIdHex] ? (
+              <p className="md-body-medium text-removal">
+                Erro ao decodificar pacote: {decodeErrorByDocId[selectedPacket.docIdHex]}
+              </p>
+            ) : !decodedByDocId[selectedPacket.docIdHex] ? (
+              <p className="md-body-medium">Decodificando blocos TLV...</p>
+            ) : (
+              (() => {
+                const decoded = decodedByDocId[selectedPacket.docIdHex]!;
+                return (
+                  <div className="flex flex-col gap-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-on-surface">
+                        Blocos TLV ({decoded.blocks.length})
+                      </span>
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        onClick={() => void copyText(decoded.docIdHex, 'docIdHex copiado.')}
+                      >
+                        <MaterialIcon name="content_copy" className="text-[15px]" />
+                        <span>Copiar docId</span>
+                      </Button>
+                    </div>
+                    <div className="md-label-medium mono break-all">
+                      <strong>docIdHex:</strong> {decoded.docIdHex}
+                    </div>
+                    <div className="md-label-medium mono break-all">
+                      <strong>authorPubHex:</strong> {decoded.authorPubHex}
+                    </div>
+                    {decoded.scope && (
+                      <div className="md-label-medium mono break-all">
+                        <strong>scope:</strong> {decoded.scope}
                       </div>
                     )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {activeTab === 'communities' && (
-        <section className="stack-sm">
-          <div className="card__header">
-            <div className="btn-row">
-              <MaterialIcon name="groups" />
-              <h2 className="md-title-medium">Comunidades salvas ({communities.length})</h2>
-            </div>
-          </div>
-
-          {communities.length === 0 ? (
-            <div className="empty-box">
-              <p className="md-body-medium">Nenhuma comunidade salva neste nó.</p>
-            </div>
-          ) : (
-            <div className="member-list">
-              {communities.map((comm) => (
-                <article key={comm.communityId} className="member-row">
-                  <div className="member-row__left">
-                    <div className="member-row__text">
-                      <strong className="md-title-medium">{comm.title}</strong>
-                      <span className="md-label-medium mono">{comm.communityId}</span>
-                      <span className="md-label-medium">
-                        Relays: {comm.relays.length > 0 ? comm.relays.join(', ') : 'nenhum'}
-                      </span>
+                    {decoded.parentHashHex && (
+                      <div className="md-label-medium mono break-all">
+                        <strong>parentHashHex:</strong> {decoded.parentHashHex}
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5">
+                      {decoded.blocks.map((blk, idx) => (
+                        <div
+                          key={`${blk.tag}-${idx}`}
+                          className="md-body-medium border-l-2 border-outline-variant pl-2.5 break-words"
+                        >
+                          <span className="mono md-label-medium">
+                            [{blk.tagName} ({blk.byteLength} B)]
+                          </span>{' '}
+                          {blk.displayValue}
+                        </div>
+                      ))}
                     </div>
                   </div>
-                  <span className="md-label-medium">{formatDateMs(comm.createdAtMs)}</span>
-                </article>
-              ))}
+                );
+              })()
+            )}
+          </div>
+        )}
+
+        {selectedChatFile && (
+          <div className="flex flex-col gap-3.5">
+            <div className="flex flex-col gap-1 border-b border-border-subtle pb-3 text-xs text-on-surface-variant gov-tabular">
+              <span>
+                <strong className="text-on-surface">Comunidade:</strong>{' '}
+                {communityTitleById.get(selectedChatFile.communityId) ??
+                  selectedChatFile.communityId}
+              </span>
+              <span>
+                <strong className="text-on-surface">Mensagens:</strong>{' '}
+                {selectedChatFile.messageCount} · {selectedChatFile.activeDraftCount} rascunho(s)
+                ativo(s) · {formatByteSize(selectedChatFile.rawChatBytes.length)}
+              </span>
+              <span>
+                <strong className="text-on-surface">Compactado em:</strong>{' '}
+                {formatDateMs(selectedChatFile.updatedAtMs)}
+              </span>
+              <span className="mono break-all">
+                <strong className="font-sans text-on-surface">Scope:</strong>{' '}
+                {selectedChatFile.subjectScope}
+              </span>
             </div>
-          )}
-        </section>
-      )}
+
+            {!decodedChatByScope[selectedChatFile.subjectScope] ? (
+              <p className="md-body-medium">Decodificando conversa...</p>
+            ) : decodedChatByScope[selectedChatFile.subjectScope]!.length === 0 ? (
+              <p className="md-body-medium">Conversa vazia.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {decodedChatByScope[selectedChatFile.subjectScope]!.map((item) => (
+                  <div
+                    key={item.docIdHex}
+                    className="md-body-medium border-l-2 border-outline-variant pl-2.5 break-words"
+                  >
+                    <strong className="mono md-label-medium">
+                      [{item.docTypeLabel} · seq #{item.seq} · {item.byteLength} B]
+                    </strong>{' '}
+                    <span className="mono md-label-medium">
+                      {authorNameByPub.get(item.authorPubHex) ?? shortHex(item.authorPubHex)}
+                    </span>
+                    {' · '}
+                    {item.blocks.map((b) => `${b.tagName}=${b.displayValue}`).join(' | ')}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Drawer>
+
+      <Dialog
+        open={confirmResetOpen}
+        onOpenChange={setConfirmResetOpen}
+        title="Resetar todos os dados locais"
+        description="Esta ação apaga permanentemente sua identidade local, comunidades, pacotes e conversas armazenados neste navegador."
+        closeLabel="Cancelar reset"
+      >
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <Button variant="outlined" disabled={busy} onClick={() => setConfirmResetOpen(false)}>
+            Cancelar
+          </Button>
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => {
+              setConfirmResetOpen(false);
+              void onResetAllData();
+            }}
+          >
+            <MaterialIcon name="warning" className="text-[18px]" />
+            <span>Confirmar reset total</span>
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

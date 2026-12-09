@@ -2,6 +2,7 @@ import '../styles/graph.css';
 import type { CommunityProjection, MemberView, ProposalSummaryView } from '@sintetizing/domain';
 import {
   PointerEvent as ReactPointerEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -9,9 +10,8 @@ import {
   useState,
   WheelEvent as ReactWheelEvent,
 } from 'react';
-import { formatDateMs, GENERAL_CATEGORY_ID, getPickLockNotice, shortHex } from '../utils/format.js';
-import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
 import { useViewportMode } from '../hooks/useViewportMode.js';
+import { formatDateMs, GENERAL_CATEGORY_ID, getPickLockNotice, shortHex } from '../utils/format.js';
 import {
   ArmTone,
   buildGraphScene,
@@ -23,7 +23,9 @@ import {
 } from '../utils/sankey-graph.js';
 import { FloatingPill, FloatingPillButton, FloatingPillSelect } from './FloatingPill.js';
 import { MaterialIcon } from './MaterialIcon.js';
+import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
 import { SupportersCollapsible } from './SupportersCollapsible.js';
+import { Badge, Button, Dialog, Drawer } from './ui/index.js';
 
 export interface CommunityGraphViewProps {
   readonly myPubHex: string;
@@ -126,6 +128,7 @@ export function CommunityGraphView({
   onPickProposal,
   onShareProposal,
 }: CommunityGraphViewProps) {
+  const isMobileViewport = useViewportMode() === 'mobile';
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [expandedSubjectScopes, setExpandedSubjectScopes] = useState<ReadonlySet<string>>(() =>
@@ -148,7 +151,6 @@ export function CommunityGraphView({
   const [showMetaPopover, setShowMetaPopover] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const metaPopoverRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -158,32 +160,6 @@ export function CommunityGraphView({
     originPanY: number;
     moved: boolean;
   } | null>(null);
-
-  useEffect(() => {
-    if (!showMetaPopover) {
-      return;
-    }
-    const handlePointerDownOutside = (e: PointerEvent) => {
-      if (
-        metaPopoverRef.current &&
-        e.target instanceof Node &&
-        !metaPopoverRef.current.contains(e.target)
-      ) {
-        setShowMetaPopover(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowMetaPopover(false);
-      }
-    };
-    window.addEventListener('pointerdown', handlePointerDownOutside);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', handlePointerDownOutside);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showMetaPopover]);
 
   useEffect(() => {
     setSelectedProposalId(null);
@@ -417,14 +393,6 @@ export function CommunityGraphView({
     return scene.branches.filter((b) => b.proposal.scope === selectedSubjectNode.subject.scope);
   }, [scene, selectedSubjectNode]);
 
-  const viewportMode = useViewportMode();
-  const isMobileInspectorOpen =
-    viewportMode === 'mobile' && (selectedBranch !== null || selectedSubjectNode !== null);
-  useDrawerHistory(isMobileInspectorOpen, () => {
-    setSelectedProposalId(null);
-    setSelectedSubjectScope(null);
-  });
-
   const toggleSubjectExpand = (scope: string) => {
     setExpandedSubjectScopes((prev) => {
       const next = new Set(prev);
@@ -501,6 +469,17 @@ export function CommunityGraphView({
       return null;
     }
 
+    const isOpen = selectedBranch !== null || selectedSubjectNode !== null;
+    const closeInspector = () => {
+      setSelectedProposalId(null);
+      setSelectedSubjectScope(null);
+    };
+
+    let drawerTitle = '';
+    let headerExtra: ReactNode = undefined;
+    let footer: ReactNode = undefined;
+    let body: ReactNode = null;
+
     if (selectedBranch) {
       const {
         proposal,
@@ -516,88 +495,122 @@ export function CommunityGraphView({
       } = selectedBranch;
 
       const authorLabel = resolveMemberLabel(proposal.authorPubHex, myPubHex, projection.members);
+      const lockNotice = getPickLockNotice(proposal, isMyPick);
+      const overflowItems: OverflowMenuItem[] = [
+        {
+          id: 'open-subject',
+          label: 'Abrir assunto',
+          icon: 'tag',
+          onSelect: () => onOpenSubjectInWorkspace(categoryId, proposal.scope),
+        },
+        {
+          id: 'share-proposal',
+          label: 'Copiar link da proposta',
+          icon: 'share',
+          onSelect: () => void onShareProposal(proposal),
+        },
+      ];
 
-      return (
-        <>
-          <div
-            className="graph-inspector-backdrop"
-            onClick={() => setSelectedProposalId(null)}
-            aria-hidden="true"
-          />
-          <aside className="graph-inspector" aria-label="Detalhes da proposta">
-            <div className="graph-inspector__header">
-              <div className="graph-inspector__type">
-                <span className="chip chip--stze">
-                  {proposal.parentHashHex ? 'Síntese' : 'Proposta'}
-                </span>
-                {quorumReached && <span className="chip chip--memb">Consenso</span>}
+      drawerTitle = proposal.title;
+      headerExtra = (
+        <div className="flex items-center gap-1.5">
+          <Badge variant="primary">{proposal.parentHashHex ? 'Síntese' : 'Proposta'}</Badge>
+          {quorumReached && <Badge variant="consensus">Consenso</Badge>}
+        </div>
+      );
+
+      footer = (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {isMyPick ? (
+            <button type="button" className="vote-pill vote-pill--active" disabled>
+              <MaterialIcon name="pick" filled />
+              <span className="gov-tabular">Picked · {proposal.pickCount}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="vote-pill"
+              disabled={busy || !proposal.isVotingOpen}
+              onClick={() => void onPickProposal(proposal.scope, proposal.docIdHex)}
+              title={proposal.isVotingOpen ? 'Pick esta proposta' : 'Prazo de votação encerrado'}
+            >
+              <MaterialIcon name="pick" />
+              <span className="gov-tabular">
+                {proposal.isVotingOpen ? 'Pick' : 'Encerrada'} · {proposal.pickCount}
+              </span>
+            </button>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() =>
+                onOpenProposalInWorkspace(categoryId, proposal.scope, proposal.docIdHex)
+              }
+            >
+              <MaterialIcon name="open_in_new" className="text-[17px]" />
+              <span>Abrir proposta</span>
+            </Button>
+            <OverflowMenu items={overflowItems} label="Mais ações da proposta" />
+          </div>
+        </div>
+      );
+
+      body = (
+        <div className="flex flex-col gap-3.5">
+          <p className="m-0 text-xs font-medium text-on-surface-variant">
+            {categoryTitle} · #{subject.title}
+          </p>
+
+          <div className="flex flex-col gap-1.5 border-y border-border-subtle py-2.5">
+            <strong className="text-sm font-semibold text-on-surface gov-tabular">
+              {proposal.quorumPct === null
+                ? `Assunto aberto · ${proposal.pickCount} pick(s)`
+                : quorumReached
+                  ? `Consenso atingido (${proposal.pickCount} picks)`
+                  : `${proposal.pickCount} de ${requiredVotes} picks (${quorumProgressPct}%)`}
+            </strong>
+            {proposal.quorumPct !== null && (
+              <div className="progress-track" aria-hidden="true">
+                <div
+                  className={
+                    quorumReached ? 'progress-fill progress-fill--consensus' : 'progress-fill'
+                  }
+                  style={{ width: `${quorumProgressPct}%` }}
+                />
               </div>
-              <button
-                type="button"
-                className="icon-btn icon-btn--xs"
-                onClick={() => setSelectedProposalId(null)}
-                aria-label="Fechar detalhes"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            </div>
-
-            <div className="graph-inspector__title-block">
-              <h2 className="md-title-medium">{proposal.title}</h2>
-              <p className="md-label-medium">
-                {categoryTitle} · #{subject.title}
-              </p>
-            </div>
-
-            <div className="graph-inspector__quorum border-t border-border-subtle bg-surface-subtle">
-              <div className="graph-inspector__quorum-head gov-tabular">
-                <strong>
-                  {proposal.quorumPct === null
-                    ? `Assunto aberto · ${proposal.pickCount} pick(s)`
-                    : quorumReached
-                      ? `Consenso atingido (${proposal.pickCount} picks)`
-                      : `${proposal.pickCount} de ${requiredVotes} picks (${quorumProgressPct}%)`}
-                </strong>
-              </div>
-              {proposal.quorumPct !== null && (
-                <div className="progress-track" aria-hidden="true">
-                  <div
-                    className={
-                      quorumReached ? 'progress-fill progress-fill--consensus' : 'progress-fill'
-                    }
-                    style={{ width: `${quorumProgressPct}%` }}
-                  />
-                </div>
-              )}
-              {proposal.deadlineUnixSeconds !== null && (
-                <p className="md-label-medium mt-1.5">
-                  {proposal.isVotingOpen
-                    ? `Prazo até ${formatDateMs(proposal.deadlineUnixSeconds * 1000)}`
-                    : `Prazo encerrado em ${formatDateMs(proposal.deadlineUnixSeconds * 1000)} (${proposal.status === 'APPROVED' ? 'Aprovada' : 'Expirada'})`}
-                </p>
-              )}
-            </div>
-
-            {parentProposal && (
-              <button
-                type="button"
-                className="graph-inspector__lineage-btn surface-flat rounded-none border-t border-border-subtle"
-                onClick={() => setSelectedProposalId(parentProposal.docIdHex)}
-              >
-                <MaterialIcon name="fork_right" />
-                <span>Baseada em: {parentProposal.title}</span>
-              </button>
             )}
+            {proposal.deadlineUnixSeconds !== null && (
+              <p className="m-0 text-xs text-on-surface-variant">
+                {proposal.isVotingOpen
+                  ? `Prazo até ${formatDateMs(proposal.deadlineUnixSeconds * 1000)}`
+                  : `Prazo encerrado em ${formatDateMs(proposal.deadlineUnixSeconds * 1000)} (${proposal.status === 'APPROVED' ? 'Aprovada' : 'Expirada'})`}
+              </p>
+            )}
+          </div>
 
-            <p className="graph-inspector__body border-t border-border-subtle pt-2.5">
-              {proposal.body}
-            </p>
+          {parentProposal && (
+            <button
+              type="button"
+              className="graph-inspector__lineage-btn surface-flat rounded-none border-b border-border-subtle"
+              onClick={() => setSelectedProposalId(parentProposal.docIdHex)}
+            >
+              <MaterialIcon name="fork_right" />
+              <span>Baseada em: {parentProposal.title}</span>
+            </button>
+          )}
 
-            <div className="graph-inspector__meta">
-              <span>Por {authorLabel}</span>
-              <span>{formatDateMs(proposal.timestampMs)}</span>
-            </div>
+          <p className="m-0 whitespace-pre-wrap text-sm leading-relaxed text-on-surface">
+            {proposal.body}
+          </p>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-xs text-on-surface-variant">
+            <span>Por {authorLabel}</span>
+            <span>{formatDateMs(proposal.timestampMs)}</span>
+          </div>
+
+          {proposal.supporterPubs.length > 0 && (
             <div className="border-t border-border-subtle pt-2">
               <SupportersCollapsible
                 supporterPubs={proposal.supporterPubs}
@@ -605,206 +618,142 @@ export function CommunityGraphView({
                 myPubHex={myPubHex}
               />
             </div>
+          )}
 
-            {childForks.length > 0 && (
-              <div className="graph-inspector__forks border-t border-border-subtle pt-2.5">
-                <span className="md-label-medium">Sínteses derivadas ({childForks.length})</span>
-                <div className="graph-inspector__fork-list">
-                  {childForks.map((child) => (
-                    <button
-                      key={child.docIdHex}
-                      type="button"
-                      className="graph-inspector__fork-chip surface-flat bg-surface-subtle"
-                      onClick={() => setSelectedProposalId(child.docIdHex)}
-                    >
-                      <span className="graph-inspector__fork-title">{child.title}</span>
-                      <span className="gov-tabular">{child.pickCount}</span>
-                    </button>
-                  ))}
-                </div>
+          {childForks.length > 0 && (
+            <div className="flex flex-col gap-1.5 border-t border-border-subtle pt-2.5">
+              <span className="md-label-medium">Sínteses derivadas ({childForks.length})</span>
+              <div className="graph-inspector__fork-list">
+                {childForks.map((child) => (
+                  <button
+                    key={child.docIdHex}
+                    type="button"
+                    className="graph-inspector__fork-chip surface-flat bg-surface-subtle"
+                    onClick={() => setSelectedProposalId(child.docIdHex)}
+                  >
+                    <span className="graph-inspector__fork-title">{child.title}</span>
+                    <span className="gov-tabular">{child.pickCount}</span>
+                  </button>
+                ))}
               </div>
-            )}
-
-            {(() => {
-              const lockNotice = getPickLockNotice(proposal, isMyPick);
-              if (!lockNotice) {
-                return null;
-              }
-              return (
-                <div
-                  className={
-                    lockNotice.tone === 'warning' ? 'banner banner--warning' : 'banner banner--info'
-                  }
-                  role="status"
-                >
-                  <MaterialIcon name={lockNotice.tone === 'warning' ? 'lock' : 'check_circle'} />
-                  <span>
-                    <strong>{lockNotice.title}:</strong> {lockNotice.description}
-                  </span>
-                </div>
-              );
-            })()}
-
-            <div className="graph-inspector__actions">
-              {isMyPick ? (
-                <button type="button" className="vote-pill vote-pill--active" disabled>
-                  <MaterialIcon name="pick" filled />
-                  <span className="gov-tabular">Picked · {proposal.pickCount}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="vote-pill"
-                  disabled={busy || !proposal.isVotingOpen}
-                  onClick={() => void onPickProposal(proposal.scope, proposal.docIdHex)}
-                  title={
-                    proposal.isVotingOpen ? 'Pick esta proposta' : 'Prazo de votação encerrado'
-                  }
-                >
-                  <MaterialIcon name="pick" />
-                  <span className="gov-tabular">
-                    {proposal.isVotingOpen ? 'Pick' : 'Encerrada'} · {proposal.pickCount}
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                onClick={() =>
-                  onOpenProposalInWorkspace(categoryId, proposal.scope, proposal.docIdHex)
-                }
-              >
-                <MaterialIcon name="open_in_new" />
-                <span>Abrir proposta</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn--outlined btn--sm"
-                onClick={() => onOpenSubjectInWorkspace(categoryId, proposal.scope)}
-              >
-                <MaterialIcon name="tag" />
-                <span>Abrir assunto</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn--outlined btn--sm"
-                onClick={() => void onShareProposal(proposal)}
-                title="Copiar link da proposta"
-                aria-label="Copiar link da proposta"
-              >
-                <MaterialIcon name="share" />
-              </button>
             </div>
-          </aside>
-        </>
-      );
-    }
+          )}
 
-    if (selectedSubjectNode) {
+          {lockNotice && (
+            <div
+              className={
+                lockNotice.tone === 'warning' ? 'banner banner--warning' : 'banner banner--info'
+              }
+              role="status"
+            >
+              <MaterialIcon name={lockNotice.tone === 'warning' ? 'lock' : 'check_circle'} />
+              <span>
+                <strong>{lockNotice.title}:</strong> {lockNotice.description}
+              </span>
+            </div>
+          )}
+        </div>
+      );
+    } else if (selectedSubjectNode) {
       const { subject, categoryId, proposalCount, quorumReached, dateLabel, expanded } =
         selectedSubjectNode;
       const categoryLabel = activeCategoryTitle ?? 'Geral';
 
-      return (
-        <>
-          <div
-            className="graph-inspector-backdrop"
-            onClick={() => setSelectedSubjectScope(null)}
-            aria-hidden="true"
-          />
-          <aside className="graph-inspector" aria-label="Detalhes do assunto">
-            <div className="graph-inspector__header">
-              <div className="graph-inspector__type">
-                <span className="chip chip--stze">Assunto</span>
-                {quorumReached && <span className="chip chip--memb">Consenso</span>}
+      drawerTitle = subject.title;
+      headerExtra = (
+        <div className="flex items-center gap-1.5">
+          <Badge variant="primary">Assunto</Badge>
+          {quorumReached && <Badge variant="consensus">Consenso</Badge>}
+        </div>
+      );
+
+      footer = (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => onOpenSubjectInWorkspace(categoryId, subject.scope)}
+          >
+            <MaterialIcon name="open_in_new" className="text-[17px]" />
+            <span>Abrir assunto</span>
+          </Button>
+          {proposalCount > 0 && (
+            <Button variant="outlined" size="sm" onClick={() => toggleSubjectExpand(subject.scope)}>
+              <MaterialIcon
+                name={expanded ? 'unfold_less' : 'unfold_more'}
+                className="text-[17px]"
+              />
+              <span>{expanded ? 'Recolher no grafo' : 'Expandir no grafo'}</span>
+            </Button>
+          )}
+        </div>
+      );
+
+      body = (
+        <div className="flex flex-col gap-3.5">
+          <p className="m-0 text-xs font-medium text-on-surface-variant">
+            {categoryLabel} · {dateLabel}
+          </p>
+
+          <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">
+            <span className="md-label-medium gov-tabular">
+              {proposalCount} {proposalCount === 1 ? 'proposta vinculada' : 'propostas vinculadas'}
+            </span>
+
+            {selectedSubjectBranches.length > 0 ? (
+              <div className="graph-inspector__fork-list">
+                {selectedSubjectBranches.map((branch) => (
+                  <button
+                    key={branch.id}
+                    type="button"
+                    className="graph-inspector__fork-chip surface-flat bg-surface-subtle"
+                    onClick={() => {
+                      setSelectedSubjectScope(null);
+                      setSelectedProposalId(branch.proposal.docIdHex);
+                    }}
+                  >
+                    <span className="graph-inspector__fork-title">{branch.title}</span>
+                    <span className="gov-tabular">
+                      {branch.pickCount} {branch.pickCount === 1 ? 'pick' : 'picks'}
+                    </span>
+                  </button>
+                ))}
               </div>
-              <button
-                type="button"
-                className="icon-btn icon-btn--xs"
-                onClick={() => setSelectedSubjectScope(null)}
-                aria-label="Fechar detalhes do assunto"
-              >
-                <MaterialIcon name="close" />
-              </button>
-            </div>
-
-            <div className="graph-inspector__title-block">
-              <h2 className="md-title-medium">{subject.title}</h2>
-              <p className="md-label-medium">
-                {categoryLabel} · {dateLabel}
-              </p>
-            </div>
-
-            <div className="graph-inspector__forks border-t border-border-subtle pt-2.5">
-              <span className="md-label-medium gov-tabular">
-                {proposalCount}{' '}
-                {proposalCount === 1 ? 'proposta vinculada' : 'propostas vinculadas'}
-              </span>
-
-              {selectedSubjectBranches.length > 0 ? (
-                <div className="graph-inspector__fork-list">
-                  {selectedSubjectBranches.map((branch) => (
-                    <button
-                      key={branch.id}
-                      type="button"
-                      className="graph-inspector__fork-chip surface-flat bg-surface-subtle"
-                      onClick={() => {
-                        setSelectedSubjectScope(null);
-                        setSelectedProposalId(branch.proposal.docIdHex);
-                      }}
-                    >
-                      <span className="graph-inspector__fork-title">{branch.title}</span>
-                      <span className="gov-tabular">
-                        {branch.pickCount} {branch.pickCount === 1 ? 'pick' : 'picks'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="md-body-medium">Nenhuma proposta criada neste assunto ainda.</p>
-              )}
-            </div>
-
-            {subject.isExpired && subject.deadlineUnixSeconds !== null && (
-              <div className="banner banner--warning" role="status">
-                <MaterialIcon name="schedule" />
-                <span>
-                  Assunto encerrado em {formatDateMs(subject.deadlineUnixSeconds * 1000)}. Novas
-                  manifestações de pick ficam bloqueadas após o prazo.
-                </span>
-              </div>
+            ) : (
+              <p className="md-body-medium">Nenhuma proposta criada neste assunto ainda.</p>
             )}
+          </div>
 
-            <div className="graph-inspector__actions">
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                onClick={() => onOpenSubjectInWorkspace(categoryId, subject.scope)}
-              >
-                <MaterialIcon name="open_in_new" />
-                <span>Abrir assunto</span>
-              </button>
-
-              {proposalCount > 0 && (
-                <button
-                  type="button"
-                  className="btn btn--outlined btn--sm"
-                  onClick={() => toggleSubjectExpand(subject.scope)}
-                >
-                  <MaterialIcon name={expanded ? 'unfold_less' : 'unfold_more'} />
-                  <span>{expanded ? 'Recolher no grafo' : 'Expandir no grafo'}</span>
-                </button>
-              )}
+          {subject.isExpired && subject.deadlineUnixSeconds !== null && (
+            <div className="banner banner--warning" role="status">
+              <MaterialIcon name="schedule" />
+              <span>
+                Assunto encerrado em {formatDateMs(subject.deadlineUnixSeconds * 1000)}. Novas
+                manifestações de pick ficam bloqueadas após o prazo.
+              </span>
             </div>
-          </aside>
-        </>
+          )}
+        </div>
       );
     }
 
-    return null;
+    return (
+      <Drawer
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeInspector();
+          }
+        }}
+        title={drawerTitle}
+        headerExtra={headerExtra}
+        footer={footer}
+        size="md"
+        closeLabel="Fechar detalhes"
+      >
+        {body}
+      </Drawer>
+    );
   };
 
   const renderCollapsedCategoryNode = (cat: CollapsedCategoryNode) => (
@@ -1054,7 +1003,41 @@ export function CommunityGraphView({
 
           {renderBreadcrumb()}
         </div>
+
+        <div className="channel-topbar__actions">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() =>
+              setSearchOpen((prev) => {
+                if (prev) setSearchQuery('');
+                return !prev;
+              })
+            }
+            aria-label={searchOpen ? 'Fechar busca' : 'Buscar no grafo'}
+            aria-expanded={searchOpen}
+            title={searchOpen ? 'Fechar busca' : 'Buscar no grafo'}
+          >
+            <MaterialIcon name={searchOpen ? 'search_off' : 'search'} />
+          </button>
+        </div>
       </header>
+
+      {searchOpen && (
+        <div className="home-search-bar px-4">
+          <input
+            type="search"
+            className="home-search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={
+              focus.kind === 'community' ? 'Buscar categoria...' : 'Buscar assunto ou proposta...'
+            }
+            aria-label="Filtrar no grafo"
+            autoFocus
+          />
+        </div>
+      )}
 
       <div className="graph-workspace">
         <div
@@ -1238,20 +1221,6 @@ export function CommunityGraphView({
                   </button>
                 </div>
 
-                {scene.kind === 'category-tree' && (
-                  <>
-                    <span className="graph-controls-pill__sep" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="graph-ctrl-action graph-ctrl-action--primary"
-                      onClick={toggleAllSubjects}
-                    >
-                      <MaterialIcon name={allSubjectsExpanded ? 'unfold_less' : 'unfold_more'} />
-                      <span>{allSubjectsExpanded ? 'Esconder todos' : 'Mostrar todos'}</span>
-                    </button>
-                  </>
-                )}
-
                 <span className="graph-controls-pill__sep" aria-hidden="true" />
 
                 <button
@@ -1271,55 +1240,7 @@ export function CommunityGraphView({
         {renderInspectorDrawer()}
       </div>
 
-      {searchOpen && (
-        <section className="feed-dock-bottom workspace-dock-bottom" aria-label="Busca no grafo">
-          <div className="feed-container feed-toolbar">
-            <div className="feed-search-bar">
-              <div className="feed-search feed-search--prominent">
-                <MaterialIcon name="search" />
-                <input
-                  type="text"
-                  inputMode="search"
-                  enterKeyHint="search"
-                  className="feed-search__input"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    focus.kind === 'community'
-                      ? 'Buscar categoria...'
-                      : 'Buscar assunto ou proposta...'
-                  }
-                  aria-label="Filtrar no grafo"
-                />
-                <button
-                  type="button"
-                  className="icon-btn icon-btn--xs"
-                  onClick={() => {
-                    if (searchQuery) {
-                      setSearchQuery('');
-                    } else {
-                      setSearchOpen(false);
-                    }
-                  }}
-                  aria-label={searchQuery ? 'Limpar busca' : 'Fechar busca'}
-                  title={searchQuery ? 'Limpar busca' : 'Fechar busca'}
-                >
-                  <MaterialIcon name="close" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
       <FloatingPill ariaLabel="Ações do grafo">
-        <FloatingPillButton
-          icon="search"
-          ariaPressed={searchOpen}
-          ariaLabel="Filtrar no grafo"
-          active={searchOpen || searchQuery.trim().length > 0}
-          onClick={() => setSearchOpen((prev) => !prev)}
-        />
         {categoryOptions.length > 0 && (
           <FloatingPillSelect
             icon="category"
@@ -1344,79 +1265,24 @@ export function CommunityGraphView({
             ]}
           />
         )}
+        {scene?.kind === 'category-tree' && (
+          <FloatingPillButton
+            icon={allSubjectsExpanded ? 'unfold_less' : 'unfold_more'}
+            ariaLabel={allSubjectsExpanded ? 'Esconder todos' : 'Mostrar todos'}
+            title={allSubjectsExpanded ? 'Esconder todos' : 'Mostrar todos'}
+            active={allSubjectsExpanded}
+            onClick={toggleAllSubjects}
+          />
+        )}
         {scene && (
-          <div ref={metaPopoverRef} className="overflow-menu">
-            <FloatingPillButton
-              icon="info"
-              ariaLabel="Legenda e resumo do grafo"
-              title="Legenda"
-              active={showMetaPopover}
-              ariaPressed={showMetaPopover}
-              onClick={() => setShowMetaPopover((prev) => !prev)}
-            />
-            {showMetaPopover && (
-              <div
-                className="overflow-menu__popover graph-meta-popover min-w-[240px] gap-2.5 p-3"
-                role="dialog"
-                aria-label="Resumo e legenda do grafo"
-              >
-                <div className="graph-stats gov-tabular flex-wrap">
-                  {scene.kind === 'community-map' ? (
-                    <>
-                      <span>{scene.stats.categoriesCount} categoria(s)</span>
-                      <span>· {scene.stats.subjectsCount} assunto(s)</span>
-                      <span>· {scene.stats.proposalsCount} proposta(s)</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{scene.stats.subjectsCount} assunto(s)</span>
-                      <span>· {scene.stats.proposalsCount} proposta(s)</span>
-                      <span>· {scene.stats.totalPicks} pick(s)</span>
-                      <span>· {scene.stats.consensusCount} consenso(s)</span>
-                    </>
-                  )}
-                </div>
-
-                <div
-                  className="graph-legend flex-col items-start gap-1.5 border-t border-border-subtle pt-2"
-                  aria-label="Legenda do grafo"
-                >
-                  <span className="graph-legend__item">
-                    <span className="graph-legend__dot graph-legend__dot--primary" />
-                    <span>Líder / Ativo</span>
-                  </span>
-                  <span className="graph-legend__item">
-                    <span className="graph-legend__dot graph-legend__dot--consensus" />
-                    <span>Consenso</span>
-                  </span>
-                  <span className="graph-legend__item">
-                    <span className="graph-legend__dot graph-legend__dot--warning" />
-                    <span>Em síntese</span>
-                  </span>
-                </div>
-
-                {scene.kind === 'category-tree' && (
-                  <label
-                    className="graph-controls-pill__spacing w-full justify-between border-t border-border-subtle pt-2"
-                    title="Ajustar distância vertical entre os nós"
-                  >
-                    <span className="md-label-medium">Espaçamento</span>
-                    <input
-                      type="range"
-                      className="graph-slider"
-                      min={6}
-                      max={40}
-                      step={2}
-                      value={nodeSpacing}
-                      onChange={(e) => setNodeSpacing(Number(e.target.value))}
-                      aria-label="Distância entre nós"
-                    />
-                    <span className="graph-ctrl-spacing-val gov-tabular">{nodeSpacing}px</span>
-                  </label>
-                )}
-              </div>
-            )}
-          </div>
+          <FloatingPillButton
+            icon="info"
+            ariaLabel="Legenda e resumo do grafo"
+            title="Legenda e resumo"
+            active={showMetaPopover}
+            ariaPressed={showMetaPopover}
+            onClick={() => setShowMetaPopover(true)}
+          />
         )}
         {activeCategoryId !== null && (
           <FloatingPillButton
@@ -1426,13 +1292,81 @@ export function CommunityGraphView({
             onClick={() => onOpenCategoryInWorkspace(activeCategoryId)}
           />
         )}
-        <FloatingPillButton
-          icon="forum"
-          ariaLabel="Ver assuntos"
-          title="Ver assuntos"
-          onClick={onOpenSubjects}
-        />
+        {!isMobileViewport && (
+          <FloatingPillButton
+            icon="forum"
+            ariaLabel="Ver assuntos"
+            title="Ver assuntos"
+            onClick={onOpenSubjects}
+          />
+        )}
       </FloatingPill>
+
+      <Dialog
+        open={showMetaPopover && scene !== null}
+        onOpenChange={setShowMetaPopover}
+        title="Resumo e legenda do grafo"
+        closeLabel="Fechar legenda"
+      >
+        {scene && (
+          <div className="flex flex-col gap-3">
+            <div className="graph-stats gov-tabular flex-wrap">
+              {scene.kind === 'community-map' ? (
+                <>
+                  <span>{scene.stats.categoriesCount} categoria(s)</span>
+                  <span>· {scene.stats.subjectsCount} assunto(s)</span>
+                  <span>· {scene.stats.proposalsCount} proposta(s)</span>
+                </>
+              ) : (
+                <>
+                  <span>{scene.stats.subjectsCount} assunto(s)</span>
+                  <span>· {scene.stats.proposalsCount} proposta(s)</span>
+                  <span>· {scene.stats.totalPicks} pick(s)</span>
+                  <span>· {scene.stats.consensusCount} consenso(s)</span>
+                </>
+              )}
+            </div>
+
+            <div
+              className="graph-legend flex-col items-start gap-2 border-t border-border-subtle pt-3"
+              aria-label="Legenda do grafo"
+            >
+              <span className="graph-legend__item">
+                <span className="graph-legend__dot graph-legend__dot--primary" />
+                <span>Líder / Ativo</span>
+              </span>
+              <span className="graph-legend__item">
+                <span className="graph-legend__dot graph-legend__dot--consensus" />
+                <span>Consenso</span>
+              </span>
+              <span className="graph-legend__item">
+                <span className="graph-legend__dot graph-legend__dot--warning" />
+                <span>Em síntese</span>
+              </span>
+            </div>
+
+            {scene.kind === 'category-tree' && (
+              <label
+                className="graph-controls-pill__spacing w-full justify-between border-t border-border-subtle pt-3"
+                title="Ajustar distância vertical entre os nós"
+              >
+                <span className="md-label-medium">Espaçamento</span>
+                <input
+                  type="range"
+                  className="graph-slider"
+                  min={6}
+                  max={40}
+                  step={2}
+                  value={nodeSpacing}
+                  onChange={(e) => setNodeSpacing(Number(e.target.value))}
+                  aria-label="Distância entre nós"
+                />
+                <span className="graph-ctrl-spacing-val gov-tabular">{nodeSpacing}px</span>
+              </label>
+            )}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

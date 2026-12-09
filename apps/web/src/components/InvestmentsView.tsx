@@ -364,18 +364,6 @@ export function InvestmentsView({
                   <span className="inv-balance-card__unit">un.</span>
                 </h2>
               </div>
-              {ledger.enabled && (
-                <button
-                  type="button"
-                  className="icon-btn subject-stage-header__add-btn"
-                  disabled={busy}
-                  onClick={openNewForm}
-                  title="Novo registro de investimento"
-                  aria-label="Novo registro de investimento"
-                >
-                  <MaterialIcon name="add" />
-                </button>
-              )}
             </div>
 
             <div className="inv-balance-card__metrics">
@@ -575,7 +563,7 @@ export function InvestmentsView({
           />
         </div>
       ) : (
-        <div className="workshop-corner-docks" aria-label="Portfólio por sócio">
+        <div className="workshop-corner-docks" aria-label="Portfólio e novo investimento">
           <button
             type="button"
             className="workshop-corner-btn"
@@ -588,6 +576,18 @@ export function InvestmentsView({
               <span className="workshop-corner-btn__badge">{ledger.shares.length}</span>
             )}
           </button>
+          {ledger.enabled && (
+            <button
+              type="button"
+              className="workshop-corner-btn workshop-corner-btn--primary"
+              aria-label="Novo registro de investimento"
+              title="Novo registro de investimento"
+              disabled={busy}
+              onClick={openNewForm}
+            >
+              <MaterialIcon name="add" />
+            </button>
+          )}
         </div>
       )}
 
