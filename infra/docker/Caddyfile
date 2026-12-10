@@ -1,3 +1,7 @@
+sintetize.org, www.sintetize.org, www.sintetize.app {
+	redir https://sintetize.app{uri} permanent
+}
+
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 
