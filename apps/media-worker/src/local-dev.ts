@@ -1,8 +1,9 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { dirname, join, resolve } from 'node:path';
-import { handleMediaRequest } from './handler.js';
+import { dirname, join, resolve, sep } from 'node:path';
+import { handleMediaRequest, runOrphanGc } from './handler.js';
 import type {
+  MediaWorkerEnv,
   R2Bucket,
   R2HTTPMetadata,
   R2ListOptions,
@@ -24,7 +25,12 @@ class LocalDiskR2Bucket implements R2Bucket {
 
   private dataPath(key: string): string {
     const safeRel = key.replace(/^\/+/, '');
-    return resolve(this.rootDir, safeRel);
+    const root = resolve(this.rootDir);
+    const target = resolve(root, safeRel);
+    if (target !== root && !target.startsWith(`${root}${sep}`)) {
+      throw new Error('Caminho inválido fora do diretório raiz do bucket.');
+    }
+    return target;
   }
 
   private metaPath(key: string): string {
@@ -191,18 +197,37 @@ const host = process.env['HOST'] ?? '127.0.0.1';
 const dataDir = resolve(process.cwd(), process.env['LOCAL_R2_DIR'] ?? '.local-r2');
 const bucket = new LocalDiskR2Bucket(dataDir);
 const origin = `http://${host}:${port}`;
+const workerEnv: MediaWorkerEnv = {
+  MEDIA_BUCKET: bucket,
+  DEFAULT_ORPHAN_DAYS: process.env['DEFAULT_ORPHAN_DAYS'] ?? '15',
+  SERVER_MAX_ORPHAN_DAYS: process.env['SERVER_MAX_ORPHAN_DAYS'] ?? '30',
+  ALLOWED_ORIGINS: process.env['ALLOWED_ORIGINS'] ?? '*',
+  ...(process.env['MAX_UPLOAD_BYTES'] ? { MAX_UPLOAD_BYTES: process.env['MAX_UPLOAD_BYTES'] } : {}),
+  ...(process.env['ADMIN_TOKEN'] ? { ADMIN_TOKEN: process.env['ADMIN_TOKEN'] } : {}),
+};
+
+const gcIntervalHours = Number(process.env['GC_INTERVAL_HOURS'] ?? 0);
+if (Number.isFinite(gcIntervalHours) && gcIntervalHours > 0) {
+  const intervalMs = Math.max(1, gcIntervalHours) * 3_600_000;
+  const runScheduledGc = () => {
+    void runOrphanGc(workerEnv)
+      .then((summary) => {
+        console.log(
+          `[media-worker] GC concluído: scanned=${summary.scannedPending} pinned=${summary.reconciledPinned} deleted=${summary.deletedExpired}`,
+        );
+      })
+      .catch((err: unknown) => {
+        console.error('[media-worker] Erro no GC agendado:', err);
+      });
+  };
+  setInterval(runScheduledGc, intervalMs).unref();
+}
 
 const server = createServer((req, res) => {
   void (async () => {
     try {
       const webReq = await toWebRequest(req, origin);
-      const webRes = await handleMediaRequest(webReq, {
-        MEDIA_BUCKET: bucket,
-        DEFAULT_ORPHAN_DAYS: process.env['DEFAULT_ORPHAN_DAYS'] ?? '15',
-        SERVER_MAX_ORPHAN_DAYS: process.env['SERVER_MAX_ORPHAN_DAYS'] ?? '30',
-        ALLOWED_ORIGINS: process.env['ALLOWED_ORIGINS'] ?? '*',
-        ...(process.env['ADMIN_TOKEN'] ? { ADMIN_TOKEN: process.env['ADMIN_TOKEN'] } : {}),
-      });
+      const webRes = await handleMediaRequest(webReq, workerEnv);
       await writeWebResponse(res, webRes);
     } catch (err) {
       res.statusCode = 500;

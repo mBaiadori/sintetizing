@@ -1,0 +1,59 @@
+services:
+  caddy:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+      args:
+        VITE_HIDE_TEST_TOOLS: ${VITE_HIDE_TEST_TOOLS:-true}
+        VITE_MEDIA_SERVER_URL: ${VITE_MEDIA_SERVER_URL:-}
+    restart: unless-stopped
+    depends_on:
+      relay:
+        condition: service_healthy
+      media:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+  relay:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.relay
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8080
+      DATA_DIR: /data
+    volumes:
+      - relay_data:/data
+
+  media:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.media
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      LOCAL_R2_DIR: /data
+      DEFAULT_ORPHAN_DAYS: ${DEFAULT_ORPHAN_DAYS:-15}
+      SERVER_MAX_ORPHAN_DAYS: ${SERVER_MAX_ORPHAN_DAYS:-30}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-1048576}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      GC_INTERVAL_HOURS: ${GC_INTERVAL_HOURS:-24}
+    volumes:
+      - media_data:/data
+
+volumes:
+  caddy_data:
+  caddy_config:
+  relay_data:
+  media_data:

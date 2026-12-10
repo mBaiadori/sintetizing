@@ -101,7 +101,13 @@ export function resolveMediaServerUrl(communityMediaServerUrl: string | null | u
     if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
       return 'http://127.0.0.1:8787';
     }
-    if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
+    const host = window.location.hostname.toLowerCase();
+    if (
+      (typeof import.meta !== 'undefined' && import.meta.env?.DEV) ||
+      host.endsWith('.trycloudflare.com') ||
+      host === 'sintetize.app' ||
+      host.endsWith('.sintetize.app')
+    ) {
       return `${window.location.origin}/media`;
     }
   }

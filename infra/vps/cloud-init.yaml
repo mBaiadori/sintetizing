@@ -1,0 +1,28 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+
+packages:
+  - unattended-upgrades
+  - curl
+  - git
+  - rclone
+  - ufw
+  - ca-certificates
+  - gnupg
+
+runcmd:
+  - dpkg-reconfigure -f noninteractive unattended-upgrades
+  - curl -fsSL https://get.docker.com | sh
+  - systemctl enable --now docker
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - systemctl enable --now tailscaled
+  - ufw --force default deny incoming
+  - ufw --force default allow outgoing
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw allow 443/udp
+  - ufw allow in on tailscale0 to any port 22 proto tcp
+  - ufw allow 22/tcp
+  - ufw --force enable
+  - mkdir -p /opt/sintetize

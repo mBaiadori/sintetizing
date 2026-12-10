@@ -221,7 +221,9 @@ async function handleUpload(
   env: MediaWorkerEnv,
   nowMs: number,
 ): Promise<Response> {
-  const maxAnyBytes = getMaxAllowedUploadBytes();
+  const envMaxBytes = parsePositiveIntEnv(env.MAX_UPLOAD_BYTES, 0);
+  const protocolMaxBytes = getMaxAllowedUploadBytes();
+  const maxAnyBytes = envMaxBytes > 0 ? Math.min(envMaxBytes, protocolMaxBytes) : protocolMaxBytes;
   const contentLengthHeader = request.headers.get('Content-Length');
   if (contentLengthHeader !== null) {
     const declared = Number(contentLengthHeader);
@@ -248,7 +250,7 @@ async function handleUpload(
     });
   }
 
-  const mimeLimit = MEDIA_MIME_MAX_BYTES[detectedMime];
+  const mimeLimit = Math.min(MEDIA_MIME_MAX_BYTES[detectedMime], maxAnyBytes);
   if (bytes.length > mimeLimit) {
     return jsonResponse(env, 413, {
       error: `Arquivo ${detectedMime} com ${bytes.length} bytes excede o teto de ${mimeLimit} bytes.`,

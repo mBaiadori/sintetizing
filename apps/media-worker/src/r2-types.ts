@@ -50,6 +50,7 @@ export interface MediaWorkerEnv {
   readonly MEDIA_BUCKET: R2Bucket;
   readonly DEFAULT_ORPHAN_DAYS?: string;
   readonly SERVER_MAX_ORPHAN_DAYS?: string;
+  readonly MAX_UPLOAD_BYTES?: string;
   readonly ALLOWED_ORIGINS?: string;
   readonly ADMIN_TOKEN?: string;
 }
