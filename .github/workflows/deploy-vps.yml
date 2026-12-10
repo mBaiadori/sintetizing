@@ -38,6 +38,7 @@ jobs:
 
       - name: Run quality gates
         run: |
+          pnpm --recursive --filter "./packages/*" run build
           pnpm typecheck
           pnpm lint
           pnpm format:check
