@@ -367,7 +367,7 @@ export function ProposalDocumentEditor({
             <AutoResizeTextarea
               className={
                 titleAdornment
-                  ? 'proposal-detail-header__title proposal-notion-title pr-16'
+                  ? 'proposal-detail-header__title proposal-notion-title pr-10'
                   : 'proposal-detail-header__title proposal-notion-title'
               }
               ariaLabel="Título da proposta"

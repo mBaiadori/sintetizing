@@ -6,6 +6,13 @@ import { MaterialIcon } from '../MaterialIcon.js';
 
 export type DialogLayoutMode = 'modal' | 'sheet' | 'adaptive';
 
+function hasNestedSimilarityModalOpen(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.querySelector('[data-similarity-modal="true"]') !== null
+  );
+}
+
 export interface DialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -46,6 +53,26 @@ export function Dialog({
         <RadixDialog.Content
           onOpenAutoFocus={(e) => {
             if (isSheet) e.preventDefault();
+          }}
+          onEscapeKeyDown={(e) => {
+            if (hasNestedSimilarityModalOpen()) {
+              e.preventDefault();
+            }
+          }}
+          onPointerDownOutside={(e) => {
+            if (hasNestedSimilarityModalOpen()) {
+              e.preventDefault();
+            }
+          }}
+          onFocusOutside={(e) => {
+            if (hasNestedSimilarityModalOpen()) {
+              e.preventDefault();
+            }
+          }}
+          onInteractOutside={(e) => {
+            if (hasNestedSimilarityModalOpen()) {
+              e.preventDefault();
+            }
           }}
           className={cn(
             'fixed flex flex-col bg-surface-paper text-on-surface outline-none',

@@ -11,29 +11,32 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 /** Campo de texto de linha única estilizado com os tokens semânticos. */
 export function Input({ className, monospace = false, rightAdornment, ...props }: InputProps) {
+  const hasAdornmentSlot = rightAdornment !== undefined;
   const inputEl = (
     <input
       className={cn(
         controlBaseClasses,
         'min-h-[42px]',
         monospace && 'font-mono text-[0.8125rem]',
-        rightAdornment !== undefined && rightAdornment !== null && 'pr-16',
+        hasAdornmentSlot && rightAdornment !== null && 'pr-11',
         className,
       )}
       {...props}
     />
   );
 
-  if (rightAdornment === undefined || rightAdornment === null) {
+  if (!hasAdornmentSlot) {
     return inputEl;
   }
 
   return (
     <div className="relative w-full">
       {inputEl}
-      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
-        {rightAdornment}
-      </div>
+      {rightAdornment !== null && (
+        <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center">
+          {rightAdornment}
+        </div>
+      )}
     </div>
   );
 }

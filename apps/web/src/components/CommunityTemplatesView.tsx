@@ -655,7 +655,6 @@ export function CommunityTemplatesView({
               titleAdornment={
                 newTemplateSimilarityItems.length > 0 ? (
                   <SimilarityInputAlertButton
-                    count={newTemplateSimilarityItems.length}
                     ariaLabel={`Ver ${newTemplateSimilarityItems.length} ${newTemplateSimilarityItems.length === 1 ? 'modelo parecido' : 'modelos parecidos'}`}
                     onClick={() => setTplSimilarityModalOpen(true)}
                   />

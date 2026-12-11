@@ -25,6 +25,13 @@ const sizeMaxWidth: Record<NonNullable<DrawerProps['size']>, string> = {
   xl: 'md:max-w-[920px]',
 };
 
+function hasNestedSimilarityModalOpen(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.querySelector('[data-similarity-modal="true"]') !== null
+  );
+}
+
 /** Gaveta lateral no desktop e painel fullscreen/sheet no mobile sobre Radix Dialog. */
 export function Drawer({
   open,
@@ -57,12 +64,22 @@ export function Drawer({
         <RadixDialog.Overlay className="fixed inset-0 z-80 bg-black/35 backdrop-blur-[1px]" />
         <RadixDialog.Content
           onEscapeKeyDown={(event) => {
-            if (preventClose) {
+            if (preventClose || hasNestedSimilarityModalOpen()) {
               event.preventDefault();
             }
           }}
           onPointerDownOutside={(event) => {
-            if (preventClose) {
+            if (preventClose || hasNestedSimilarityModalOpen()) {
+              event.preventDefault();
+            }
+          }}
+          onFocusOutside={(event) => {
+            if (preventClose || hasNestedSimilarityModalOpen()) {
+              event.preventDefault();
+            }
+          }}
+          onInteractOutside={(event) => {
+            if (preventClose || hasNestedSimilarityModalOpen()) {
               event.preventDefault();
             }
           }}

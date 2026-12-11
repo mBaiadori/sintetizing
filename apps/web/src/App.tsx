@@ -1867,11 +1867,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       rightAdornment={
                         categorySimilarityItems.length > 0 ? (
                           <SimilarityInputAlertButton
-                            count={categorySimilarityItems.length}
                             ariaLabel={`Ver ${categorySimilarityItems.length} ${categorySimilarityItems.length === 1 ? 'categoria parecida' : 'categorias parecidas'}`}
                             onClick={() => setCategorySimilarityModalOpen(true)}
                           />
-                        ) : undefined
+                        ) : null
                       }
                     />
                   </Field>
@@ -2005,11 +2004,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       rightAdornment={
                         subjectSimilarityItems.length > 0 ? (
                           <SimilarityInputAlertButton
-                            count={subjectSimilarityItems.length}
                             ariaLabel={`Ver ${subjectSimilarityItems.length} ${subjectSimilarityItems.length === 1 ? 'assunto parecido' : 'assuntos parecidos'}`}
                             onClick={() => setSubjectSimilarityModalOpen(true)}
                           />
-                        ) : undefined
+                        ) : null
                       }
                     />
                   </Field>

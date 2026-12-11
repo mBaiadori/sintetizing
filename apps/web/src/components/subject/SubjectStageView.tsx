@@ -682,8 +682,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   });
 
   const hasProposalAlert = proposalSimilarityNotice !== null || proposalSimilarityItems.length > 0;
-  const proposalAlertCount =
-    proposalSimilarityItems.length > 0 ? proposalSimilarityItems.length : 1;
   const proposalAlertTone =
     proposalSimilarityItems.length > 0 || proposalSimilarityNotice?.tone === 'warning'
       ? 'warning'
@@ -1168,7 +1166,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               titleAdornment={
                 hasProposalAlert ? (
                   <SimilarityInputAlertButton
-                    count={proposalAlertCount}
                     tone={proposalAlertTone}
                     ariaLabel={
                       proposalSimilarityItems.length > 0
@@ -1708,11 +1705,10 @@ export function SubjectStageView(props: SubjectStageViewProps) {
                 rightAdornment={
                   templateSimilarityItems.length > 0 ? (
                     <SimilarityInputAlertButton
-                      count={templateSimilarityItems.length}
                       ariaLabel={`Ver ${templateSimilarityItems.length} ${templateSimilarityItems.length === 1 ? 'modelo parecido' : 'modelos parecidos'}`}
                       onClick={() => setTplSimilarityModalOpen(true)}
                     />
-                  ) : undefined
+                  ) : null
                 }
               />
             </Field>

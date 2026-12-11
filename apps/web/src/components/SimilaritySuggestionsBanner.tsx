@@ -1,5 +1,6 @@
+import * as RadixDialog from '@radix-ui/react-dialog';
 import { MaterialIcon } from './MaterialIcon.js';
-import { Button, Dialog } from './ui/index.js';
+import { Button } from './ui/index.js';
 
 export interface SimilarityNotice {
   readonly tone: 'warning' | 'info';
@@ -20,7 +21,6 @@ export interface SimilaritySuggestionEntry {
 }
 
 export interface SimilarityInputAlertButtonProps {
-  readonly count: number;
   readonly tone?: 'warning' | 'info' | undefined;
   readonly ariaLabel: string;
   readonly title?: string | undefined;
@@ -28,36 +28,27 @@ export interface SimilarityInputAlertButtonProps {
 }
 
 /**
- * Ícone chamativo exibido dentro do próprio campo de texto quando há itens parecidos
- * ou alertas de ramificação; ao clicar, abre o modal de comparação.
+ * Triângulo de alerta pulsante em tom quente exibido dentro do próprio campo de texto
+ * quando há itens parecidos ou aviso de ramificação; ao clicar, abre o modal comparativo.
  */
 export function SimilarityInputAlertButton({
-  count,
   tone = 'warning',
   ariaLabel,
   title,
   onClick,
 }: SimilarityInputAlertButtonProps) {
-  const isInfo = tone === 'info';
-  const pillClasses = isInfo
-    ? 'border-[#365B77]/35 bg-[#D1E4F5] text-[#365B77] hover:bg-[#c2daf0]'
-    : 'border-[#785300]/35 bg-[#FEF3DC] text-[#785300] hover:bg-[#fde8be]';
-  const dotColor = isInfo ? 'bg-[#365B77]' : 'bg-[#b45309]';
+  const colorClasses =
+    tone === 'info' ? 'text-[#d97706] hover:text-[#b45309]' : 'text-[#ea580c] hover:text-[#c2410c]';
 
   return (
     <button
       type="button"
-      className={`relative inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold shadow-sm transition-transform hover:scale-[1.04] active:scale-[0.98] ${pillClasses}`}
+      className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent transition-transform hover:scale-110 active:scale-95 ${colorClasses}`}
       aria-label={ariaLabel}
       title={title ?? ariaLabel}
       onClick={onClick}
     >
-      <span
-        aria-hidden="true"
-        className={`h-1.5 w-1.5 shrink-0 rounded-full animate-pulse ${dotColor}`}
-      />
-      <MaterialIcon name={isInfo ? 'fork_right' : 'warning'} className="text-[15px]" />
-      {count > 0 && <span className="gov-tabular leading-none">{count}</span>}
+      <MaterialIcon name="warning" filled className="animate-pulse text-[21px]" />
     </button>
   );
 }
@@ -86,81 +77,110 @@ export function SimilarityDetailsModal({
   continueLabel = 'Continuar editando',
 }: SimilarityDetailsModalProps) {
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      mode="modal"
-      title={title}
-      description={subtitle}
-      closeLabel="Fechar alerta de itens parecidos"
-    >
-      <div className="flex flex-col gap-3">
-        {notice && (
-          <div
-            className={`${notice.tone === 'info' ? 'banner banner--info' : 'banner banner--warning'} flex-col items-stretch gap-2`}
-            role="status"
-          >
-            <div className="flex items-start gap-2">
-              <MaterialIcon
-                name={notice.tone === 'info' ? 'fork_right' : 'warning'}
-                className="mt-0.5 shrink-0 text-[18px]"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="m-0 text-xs font-semibold">{notice.title}</p>
-                <p className="m-0 mt-0.5 text-xs opacity-90">{notice.description}</p>
-              </div>
+    <RadixDialog.Root open={open} onOpenChange={onOpenChange} modal>
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay
+          data-similarity-modal="true"
+          className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-[1px]"
+        />
+        <RadixDialog.Content
+          data-similarity-modal="true"
+          className="fixed left-1/2 top-1/2 z-[111] flex max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[var(--radius-lg)] border border-outline-variant bg-surface-paper p-5 text-on-surface shadow-2 outline-none"
+        >
+          <div className="mb-3 flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <RadixDialog.Title className="m-0 text-lg font-semibold leading-snug text-on-surface">
+                {title}
+              </RadixDialog.Title>
+              {subtitle && (
+                <RadixDialog.Description className="mt-1 text-sm text-on-surface-variant">
+                  {subtitle}
+                </RadixDialog.Description>
+              )}
             </div>
-            {notice.actionLabel && notice.onAction && (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  className="btn btn--outlined !min-h-[32px] !px-3 !text-xs"
-                  onClick={notice.onAction}
-                >
-                  <span>{notice.actionLabel}</span>
-                </button>
-              </div>
-            )}
+            <RadixDialog.Close
+              type="button"
+              aria-label="Fechar alerta de itens parecidos"
+              title="Fechar"
+              className="inline-flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+            >
+              <MaterialIcon name="close" />
+            </RadixDialog.Close>
           </div>
-        )}
 
-        {items.length > 0 && (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-md)] border border-outline-variant bg-surface-container-lowest p-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-semibold text-on-surface">{item.title}</span>
-                    <span className="rounded-full bg-[#FEF3DC] px-2 py-0.5 text-[11px] font-semibold text-[#785300] gov-tabular">
-                      {item.percent}% parecido
-                    </span>
-                    {item.badge && (
-                      <span className="rounded-full bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
-                        {item.badge}
-                      </span>
-                    )}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="flex flex-col gap-3">
+              {notice && (
+                <div
+                  className={`${notice.tone === 'info' ? 'banner banner--info' : 'banner banner--warning'} flex-col items-stretch gap-2`}
+                  role="status"
+                >
+                  <div className="flex items-start gap-2">
+                    <MaterialIcon
+                      name={notice.tone === 'info' ? 'fork_right' : 'warning'}
+                      className="mt-0.5 shrink-0 text-[18px]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="m-0 text-xs font-semibold">{notice.title}</p>
+                      <p className="m-0 mt-0.5 text-xs opacity-90">{notice.description}</p>
+                    </div>
                   </div>
-                  {item.meta && (
-                    <p className="m-0 mt-1 text-xs text-on-surface-variant">{item.meta}</p>
+                  {notice.actionLabel && notice.onAction && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        className="btn btn--outlined !min-h-[32px] !px-3 !text-xs"
+                        onClick={notice.onAction}
+                      >
+                        <span>{notice.actionLabel}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
-                <Button variant="outlined" size="sm" onClick={item.onSelect}>
-                  <span>{item.actionLabel}</span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+              )}
 
-        <div className="mt-1 flex justify-end">
-          <Button variant="primary" size="sm" onClick={() => onOpenChange(false)}>
-            <span>{continueLabel}</span>
-          </Button>
-        </div>
-      </div>
-    </Dialog>
+              {items.length > 0 && (
+                <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                  {items.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5 rounded-[var(--radius-md)] border border-outline-variant bg-surface-container-lowest p-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-on-surface">
+                            {item.title}
+                          </span>
+                          <span className="rounded-full bg-[#FEF3DC] px-2 py-0.5 text-[11px] font-semibold text-[#785300] gov-tabular">
+                            {item.percent}% parecido
+                          </span>
+                          {item.badge && (
+                            <span className="rounded-full bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        {item.meta && (
+                          <p className="m-0 mt-1 text-xs text-on-surface-variant">{item.meta}</p>
+                        )}
+                      </div>
+                      <Button variant="outlined" size="sm" onClick={item.onSelect}>
+                        <span>{item.actionLabel}</span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="mt-1 flex justify-end">
+                <Button variant="primary" size="sm" onClick={() => onOpenChange(false)}>
+                  <span>{continueLabel}</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
   );
 }

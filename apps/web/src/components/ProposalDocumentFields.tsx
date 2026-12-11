@@ -1284,7 +1284,7 @@ export function ProposalDocumentComposer({
           <div className="relative w-full">
             <input
               id={`prop-title-${draftId}`}
-              className={titleAdornment ? 'input !pr-16' : 'input'}
+              className={titleAdornment ? 'input !pr-11' : 'input'}
               minLength={5}
               required
               autoFocus={typeof window !== 'undefined' && window.innerWidth > 900}
@@ -1293,7 +1293,7 @@ export function ProposalDocumentComposer({
               placeholder={titlePlaceholder}
             />
             {titleAdornment && (
-              <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+              <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center">
                 {titleAdornment}
               </div>
             )}
