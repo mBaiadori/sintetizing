@@ -15,6 +15,7 @@
     "dev:web:staging": "pnpm --filter @sintetizing/web dev:staging",
     "dev:tunnel": "cloudflared tunnel run sintetize",
     "dev:all": "sh -c 'trap \"kill 0\" INT TERM EXIT; pnpm dev:relay & pnpm dev:media & pnpm dev:web & pnpm dev:tunnel & wait'",
+    "dev:all:mobile": "sh -c 'trap \"kill 0\" INT TERM EXIT; pnpm dev:relay & pnpm dev:media & VITE_DEV_PWA=1 pnpm --filter @sintetizing/web exec vite build --watch & VITE_DEV_PWA=1 pnpm --filter @sintetizing/web exec vite preview --port 5173 --host & pnpm dev:tunnel & wait'",
     "dev:all:staging": "sh -c 'trap \"kill 0\" INT TERM EXIT; pnpm dev:relay & pnpm dev:media & pnpm dev:web:staging & pnpm dev:tunnel & wait'",
     "dev:all:cafeinate": "caffeinate -dims pnpm dev:all",
     "lint": "eslint .",

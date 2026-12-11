@@ -1,0 +1,24 @@
+{
+  "name": "Sintetize DEV — Decisão Coletiva",
+  "short_name": "Sintetize DEV",
+  "description": "Plataforma Local-First de síntese e consenso coletivo (Ambiente DEV).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#F59E0B",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon-192-dev.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512-dev.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

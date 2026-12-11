@@ -11,9 +11,8 @@ import type {
 } from '@sintetizing/storage';
 import { decodeChatFile, getDocTypeName, type DocUniverse } from '@sintetizing/wire';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { HIDE_TEST_TOOLS } from '../utils/env.js';
+import { HIDE_TEST_TOOLS, SEED_VALIDATION_INFO, SHOW_SEED_TOOLS } from '../utils/env.js';
 import { formatDateMs, shortHex } from '../utils/format.js';
-import { SEED_SCALE_CONFIGS, SeedScale } from '../utils/seed-generator.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
 import { SelectMenu } from './SelectMenu.js';
 import { Badge, Button, Dialog, Drawer, type BadgeProps } from './ui/index.js';
@@ -28,7 +27,7 @@ export interface LocalStorageViewProps {
   readonly onToggleSidebar: () => void;
   readonly onOpenCommunity: (communityId: string) => void;
   readonly onNotifyStatus: (msg: string) => void;
-  readonly onSeedDataset: (scale: SeedScale) => Promise<void>;
+  readonly onSeedDataset: () => Promise<void>;
   readonly onResetAllData: () => Promise<void>;
   readonly loadAllPackets: () => Promise<StoredPacketRecord[]>;
   readonly loadAllChatFiles: () => Promise<StoredChatFileRecord[]>;
@@ -115,7 +114,6 @@ export function LocalStorageView({
 }: LocalStorageViewProps) {
   const [activeTab, setActiveTab] = useState<LocalStorageTab>('packets');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [seedScale, setSeedScale] = useState<SeedScale>('large');
   const [seedToolsOpen, setSeedToolsOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [packets, setPackets] = useState<StoredPacketRecord[]>([]);
@@ -663,49 +661,27 @@ export function LocalStorageView({
               </summary>
 
               <div className="progressive-details__body">
-                <p className="md-body-medium">
-                  Gere comunidades, membros, categorias, assuntos, propostas e picks locais para
-                  testar desempenho e navegação.
-                </p>
-
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-on-surface-variant">
-                    Escala do Seed
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SelectMenu
-                      value={seedScale}
-                      options={(Object.keys(SEED_SCALE_CONFIGS) as SeedScale[]).map((key) => ({
-                        value: key,
-                        label: SEED_SCALE_CONFIGS[key].label,
-                      }))}
-                      onChange={(val) => setSeedScale(val as SeedScale)}
-                      icon="sort"
-                      variant="pill"
-                      ariaLabel="Selecionar escala do seed"
-                    />
-                  </div>
-                  <span className="text-xs text-on-surface-variant">
-                    {SEED_SCALE_CONFIGS[seedScale].description}
-                  </span>
-                </div>
-
-                {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
+                {SHOW_SEED_TOOLS && (
+                  <>
+                    <p className="md-body-medium">{SEED_VALIDATION_INFO.description}</p>
+                    {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
+                  </>
+                )}
 
                 <div className="flex flex-wrap gap-2.5">
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void onSeedDataset(seedScale)}
-                  >
-                    <MaterialIcon name="dataset" className="text-[18px]" />
-                    <span>
-                      {busy && seedProgress
-                        ? 'Gerando seed...'
-                        : `Popular Seed (${SEED_SCALE_CONFIGS[seedScale].label})`}
-                    </span>
-                  </Button>
+                  {SHOW_SEED_TOOLS && (
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void onSeedDataset()}
+                    >
+                      <MaterialIcon name="dataset" className="text-[18px]" />
+                      <span>
+                        {busy && seedProgress ? 'Gerando seed...' : SEED_VALIDATION_INFO.label}
+                      </span>
+                    </Button>
+                  )}
 
                   {onEnterPlayground && (
                     <Button

@@ -97,7 +97,8 @@ import {
   type UploadedMediaResult,
 } from '../utils/media-client.js';
 import { buildRouteHref } from '../utils/router.js';
-import { generateSeedDataset, SeedScale } from '../utils/seed-generator.js';
+import { SHOW_SEED_TOOLS } from '../utils/env.js';
+import type { SeedScale } from '../utils/seed-generator.js';
 
 export interface CreateCommunityInput {
   readonly title: string;
@@ -1868,8 +1869,11 @@ export function useExplorer(options?: UseExplorerOptions) {
   }, []);
 
   const seedLargeDataset = useCallback(
-    (scale: SeedScale = 'large', preferredName?: string) =>
+    (scale: SeedScale = 'validation', preferredName?: string) =>
       runAction(async () => {
+        if (!SHOW_SEED_TOOLS) {
+          return;
+        }
         const store = storeRef.current!;
         const activeIdentity =
           storedIdentity ??
@@ -1881,6 +1885,7 @@ export function useExplorer(options?: UseExplorerOptions) {
 
         try {
           setSeedProgress('Preparando chaves e pacotes criptográficos...');
+          const { generateSeedDataset } = await import('../utils/seed-generator.js');
           const { bundles, stats } = await generateSeedDataset({
             identity: activeIdentity,
             scale,

@@ -17,7 +17,7 @@ import {
   type TemplateCategorySummaryView,
 } from '@sintetizing/domain';
 import type { StoredChatFileRecord } from '@sintetizing/storage';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useComposerHistory } from '../../hooks/useComposerHistory.js';
 import { useDrawerHistory } from '../../hooks/useDrawerHistory.js';
 import type {
@@ -116,6 +116,21 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   const [workshopDrawer, setWorkshopDrawer] = useState<WorkshopDrawerMode>('closed');
   useDrawerHistory(workshopDrawer !== 'closed', () => setWorkshopDrawer('closed'));
   const [showDiff, setShowDiff] = useState(false);
+  useDrawerHistory(showDiff, () => setShowDiff(false));
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollPositionsRef = useRef<{
+    subjectScope: string;
+    proposalId: string | null;
+    list: number;
+    proposal: number;
+    diff: number;
+  }>({
+    subjectScope: subject.scope,
+    proposalId: selectedProposalId,
+    list: 0,
+    proposal: 0,
+    diff: 0,
+  });
   const [composer, setComposer] = useState<{ open: boolean; base: ProposalSummaryView | null }>({
     open: false,
     base: null,
@@ -231,6 +246,58 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setComposerError(null);
     setDuplicateProposalMatch(null);
   }, [subject.scope]);
+
+  useEffect(() => {
+    setShowDiff(false);
+  }, [selectedProposalId]);
+
+  useLayoutEffect(() => {
+    const el = stageScrollRef.current;
+    if (!el || composer.open) {
+      return;
+    }
+    const saved = scrollPositionsRef.current;
+    if (saved.subjectScope !== subject.scope) {
+      saved.subjectScope = subject.scope;
+      saved.proposalId = selectedProposalId;
+      saved.list = 0;
+      saved.proposal = 0;
+      saved.diff = 0;
+      el.scrollTop = 0;
+      return;
+    }
+    if (saved.proposalId !== selectedProposalId) {
+      saved.proposalId = selectedProposalId;
+      if (selectedProposalId !== null) {
+        saved.proposal = 0;
+        saved.diff = 0;
+        el.scrollTop = 0;
+      } else {
+        el.scrollTop = saved.list;
+      }
+      return;
+    }
+    if (selectedProposalId !== null) {
+      el.scrollTop = showDiff ? saved.diff : saved.proposal;
+    } else {
+      el.scrollTop = saved.list;
+    }
+  }, [composer.open, selectedProposalId, showDiff, subject.scope]);
+
+  const handleStageScroll = () => {
+    const el = stageScrollRef.current;
+    if (!el || composer.open) {
+      return;
+    }
+    const saved = scrollPositionsRef.current;
+    if (selectedProposalId === null) {
+      saved.list = el.scrollTop;
+    } else if (showDiff) {
+      saved.diff = el.scrollTop;
+    } else {
+      saved.proposal = el.scrollTop;
+    }
+  };
 
   const newProposalIds = visitNew.key === visitKey ? visitNew.ids : new Set<string>();
   const selectedProposal = selectedProposalId
@@ -493,8 +560,9 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
     return (
       <div className="stack gap-2.5">
-        {showDiff && selectedCompareBaseId ? (
+        {selectedCompareBaseId && (
           <section
+            hidden={!showDiff}
             className="official-proposal-doc official-proposal-doc--seamless"
             aria-label="Comparação entre propostas"
           >
@@ -503,96 +571,98 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               candidates={subjectProposals}
               defaultBaseId={selectedCompareBaseId}
               myPubHex={myPubHex}
+              onExit={() => setShowDiff(false)}
             />
           </section>
-        ) : (
-          <article
-            className="official-proposal-doc official-proposal-doc--seamless"
-            aria-label={proposal.title}
-          >
-            <header className="proposal-detail-header">
-              {hasOriginLabels && (
-                <div className="proposal-origin-labels">
-                  {proposal.parentHashHex !== null &&
-                    (parentProposal ? (
-                      <button
-                        type="button"
-                        className="proposal-origin-label proposal-origin-label--clickable"
-                        onClick={() => openProposalPage(parentProposal.docIdHex)}
-                        title={`Abrir proposta original: ${parentProposal.title}`}
-                      >
-                        <MaterialIcon name="fork_right" className="gov-icon-xs" />
-                        <span>Ramificação de “{parentProposal.title}”</span>
-                      </button>
-                    ) : (
-                      <span className="proposal-origin-label">
-                        <MaterialIcon name="fork_right" className="gov-icon-xs" />
-                        <span>Ramificação</span>
-                      </span>
-                    ))}
-                  {matchedTemplate && (
-                    <span className="proposal-origin-label proposal-origin-label--template">
-                      <MaterialIcon name="edit_note" className="gov-icon-xs" />
-                      <span>Modelo: {matchedTemplate.title}</span>
+        )}
+
+        <article
+          hidden={Boolean(showDiff && selectedCompareBaseId)}
+          className="official-proposal-doc official-proposal-doc--seamless"
+          aria-label={proposal.title}
+        >
+          <header className="proposal-detail-header">
+            {hasOriginLabels && (
+              <div className="proposal-origin-labels">
+                {proposal.parentHashHex !== null &&
+                  (parentProposal ? (
+                    <button
+                      type="button"
+                      className="proposal-origin-label proposal-origin-label--clickable"
+                      onClick={() => openProposalPage(parentProposal.docIdHex)}
+                      title={`Abrir proposta original: ${parentProposal.title}`}
+                    >
+                      <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                      <span>Ramificação de “{parentProposal.title}”</span>
+                    </button>
+                  ) : (
+                    <span className="proposal-origin-label">
+                      <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                      <span>Ramificação</span>
                     </span>
-                  )}
-                </div>
-              )}
-              <h1 className="proposal-detail-header__title">{proposal.title}</h1>
-              <div className="proposal-detail-header__meta">
-                <span>
-                  {authorLabel} · {formatDateOnly(proposal.timestampMs)}
-                </span>
-                {proposal.deadlineUnixSeconds !== null && (
-                  <span>
-                    {' · '}
-                    {proposal.isVotingOpen ? 'Prazo ' : 'Encerrado '}
-                    {new Date(proposal.deadlineUnixSeconds * 1000).toLocaleDateString('pt-BR', {
-                      day: '2-digit',
-                      month: '2-digit',
-                    })}
+                  ))}
+                {matchedTemplate && (
+                  <span className="proposal-origin-label proposal-origin-label--template">
+                    <MaterialIcon name="edit_note" className="gov-icon-xs" />
+                    <span>Modelo: {matchedTemplate.title}</span>
                   </span>
                 )}
               </div>
-            </header>
-
-            {bodyText.length > 0 && (
-              <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
             )}
-
-            {proposal.fields.length > 0 && <ProposalFieldsRenderer fields={proposal.fields} />}
-
-            <div className="official-proposal-doc__progress">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <strong className="gov-tabular">{supportSummary}</strong>
-              </div>
-              {proposal.quorumPct !== null && (
-                <div className="progress-track" aria-hidden="true">
-                  <div
-                    className={
-                      heat.quorumReached || proposal.status === 'APPROVED'
-                        ? 'progress-fill progress-fill--consensus'
-                        : 'progress-fill'
-                    }
-                    style={{ width: `${heat.quorumProgressPct}%` }}
-                  />
-                </div>
+            <h1 className="proposal-detail-header__title">{proposal.title}</h1>
+            <div className="proposal-detail-header__meta">
+              <span>
+                {authorLabel} · {formatDateOnly(proposal.timestampMs)}
+              </span>
+              {proposal.deadlineUnixSeconds !== null && (
+                <span>
+                  {' · '}
+                  {proposal.isVotingOpen ? 'Prazo ' : 'Encerrado '}
+                  {new Date(proposal.deadlineUnixSeconds * 1000).toLocaleDateString('pt-BR', {
+                    day: '2-digit',
+                    month: '2-digit',
+                  })}
+                </span>
               )}
             </div>
+          </header>
 
-            <SupportersCollapsible
-              supporterPubs={proposal.supporterPubs}
-              members={members}
-              myPubHex={myPubHex}
-            />
-          </article>
-        )}
+          {bodyText.length > 0 && (
+            <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
+          )}
+
+          {proposal.fields.length > 0 && <ProposalFieldsRenderer fields={proposal.fields} />}
+
+          <div className="official-proposal-doc__progress">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <strong className="gov-tabular">{supportSummary}</strong>
+            </div>
+            {proposal.quorumPct !== null && (
+              <div className="progress-track" aria-hidden="true">
+                <div
+                  className={
+                    heat.quorumReached || proposal.status === 'APPROVED'
+                      ? 'progress-fill progress-fill--consensus'
+                      : 'progress-fill'
+                  }
+                  style={{ width: `${heat.quorumProgressPct}%` }}
+                />
+              </div>
+            )}
+          </div>
+
+          <SupportersCollapsible
+            supporterPubs={proposal.supporterPubs}
+            members={members}
+            myPubHex={myPubHex}
+          />
+        </article>
       </div>
     );
   };
 
   return (
-    <div className="subject-stage">
+    <div className="subject-stage" ref={stageScrollRef} onScroll={handleStageScroll}>
       {!selectedProposal && !composer.open && (
         <SubjectStageHeader
           subject={subject}

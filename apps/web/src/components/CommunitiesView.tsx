@@ -5,8 +5,7 @@ import { InvitePolicy, InvitePolicyValue } from '@sintetizing/wire';
 import { FormEvent, useEffect, useState } from 'react';
 import type { CreateCommunityInput, ProposeConfigVersionInput } from '../hooks/useExplorer.js';
 import { getInitialDefaultRelays } from '../hooks/useExplorer.js';
-import type { SeedScale } from '../utils/seed-generator.js';
-import { HIDE_TEST_TOOLS } from '../utils/env.js';
+import { HIDE_TEST_TOOLS, SEED_VALIDATION_INFO, SHOW_SEED_TOOLS } from '../utils/env.js';
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { Field, Input, TabList, Textarea } from './ui/index.js';
@@ -31,7 +30,7 @@ export interface CommunitiesViewProps {
   readonly onGenerateInvite: () => Promise<void>;
   readonly onEndorseInvite: (inviteCode: string) => Promise<void>;
   readonly onLeaveCommunity: () => Promise<void>;
-  readonly onSeedDataset: (scale: SeedScale) => Promise<void>;
+  readonly onSeedDataset: () => Promise<void>;
   readonly onEnterPlayground?: (() => void) | undefined;
 }
 
@@ -438,7 +437,7 @@ export function CommunitiesView({
           )}
         </section>
 
-        {!HIDE_TEST_TOOLS && (
+        {(SHOW_SEED_TOOLS || (!HIDE_TEST_TOOLS && onEnterPlayground)) && (
           <details
             className="progressive-details"
             onToggle={(e) => setSeedToolsOpen(e.currentTarget.open)}
@@ -446,28 +445,35 @@ export function CommunitiesView({
             <summary>
               <span className="btn-row">
                 <MaterialIcon name="science" />
-                <span>Ferramentas de teste / Seed</span>
+                <span>
+                  {SHOW_SEED_TOOLS ? 'Ferramentas de teste / Seed' : 'Ferramentas de teste'}
+                </span>
               </span>
               <MaterialIcon name={seedToolsOpen ? 'expand_less' : 'expand_more'} />
             </summary>
             <div className="progressive-details__body">
-              <p className="md-body-medium">
-                Popule rapidamente 4 comunidades, 140 membros, 24 categorias, 96 assuntos e ~320
-                propostas locais sem enviar dados para a rede.
-              </p>
-              {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
+              {SHOW_SEED_TOOLS && (
+                <>
+                  <p className="md-body-medium">{SEED_VALIDATION_INFO.description}</p>
+                  {seedProgress && <p className="md-body-medium">{seedProgress}</p>}
+                </>
+              )}
               <div className="btn-row">
-                <button
-                  type="button"
-                  className="btn btn--tonal"
-                  disabled={busy}
-                  onClick={() => void onSeedDataset('large')}
-                >
-                  <MaterialIcon name="dataset" />
-                  <span>
-                    {busy && seedProgress ? 'Gerando seed...' : 'Gerar Seed de Grande Porte'}
-                  </span>
-                </button>
+                {SHOW_SEED_TOOLS && (
+                  <button
+                    type="button"
+                    className="btn btn--tonal"
+                    disabled={busy}
+                    onClick={() => void onSeedDataset()}
+                  >
+                    <MaterialIcon name="dataset" />
+                    <span>
+                      {busy && seedProgress
+                        ? 'Gerando seed...'
+                        : `Gerar ${SEED_VALIDATION_INFO.label}`}
+                    </span>
+                  </button>
+                )}
                 {onEnterPlayground && (
                   <button
                     type="button"

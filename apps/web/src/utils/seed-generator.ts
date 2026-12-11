@@ -44,72 +44,7 @@ import {
   packDocument,
 } from '@sintetizing/wire';
 
-export type SeedScale = 'medium' | 'large' | 'stress' | 'many_proposals';
-
-export interface SeedScaleConfig {
-  readonly label: string;
-  readonly description: string;
-  readonly communities: number;
-  readonly membersPerCommunity: number;
-  readonly categoriesPerCommunity: number;
-  readonly subjectsPerCategory: number;
-  readonly generalSubjects: number;
-  readonly proposalsPerSubject: number;
-  readonly firstSubjectProposals?: number;
-  readonly maxPicksPerProposalRatio: number;
-}
-
-export const SEED_SCALE_CONFIGS: Readonly<Record<SeedScale, SeedScaleConfig>> = {
-  medium: {
-    label: 'Médio',
-    description: '2 comunidades, 15 membros/comunidade, 4 categorias, 20 assuntos, ~60 propostas',
-    communities: 2,
-    membersPerCommunity: 15,
-    categoriesPerCommunity: 4,
-    subjectsPerCategory: 2,
-    generalSubjects: 2,
-    proposalsPerSubject: 3,
-    maxPicksPerProposalRatio: 0.45,
-  },
-  large: {
-    label: 'Grande Porte',
-    description: '4 comunidades, 35 membros/comunidade, 6 categorias, 96 assuntos, ~300+ propostas',
-    communities: 4,
-    membersPerCommunity: 35,
-    categoriesPerCommunity: 6,
-    subjectsPerCategory: 3,
-    generalSubjects: 6,
-    proposalsPerSubject: 3,
-    firstSubjectProposals: 10,
-    maxPicksPerProposalRatio: 0.55,
-  },
-  stress: {
-    label: 'Massivo (Stress)',
-    description:
-      '5 comunidades, 60 membros/comunidade, 8 categorias, 200 assuntos, ~600+ propostas',
-    communities: 5,
-    membersPerCommunity: 60,
-    categoriesPerCommunity: 8,
-    subjectsPerCategory: 4,
-    generalSubjects: 8,
-    proposalsPerSubject: 3,
-    firstSubjectProposals: 15,
-    maxPicksPerProposalRatio: 0.5,
-  },
-  many_proposals: {
-    label: 'Muitas Propostas Iniciais',
-    description:
-      '1 comunidade, 20 membros, 2 categorias, 4 assuntos (1 assunto com 18 propostas iniciais)',
-    communities: 1,
-    membersPerCommunity: 20,
-    categoriesPerCommunity: 2,
-    subjectsPerCategory: 1,
-    generalSubjects: 2,
-    proposalsPerSubject: 3,
-    firstSubjectProposals: 18,
-    maxPicksPerProposalRatio: 0.45,
-  },
-};
+export type SeedScale = 'validation';
 
 export interface SeedCommunityBundle {
   readonly record: CommunityRecord;
@@ -212,49 +147,164 @@ const LAST_NAMES = [
   'Pinto',
 ] as const;
 
-const COMMUNITY_TEMPLATES = [
+interface ValidationSubjectSpec {
+  readonly title: string;
+  readonly proposalCount: number;
+  readonly mode?: (typeof DeliberationMode)[keyof typeof DeliberationMode];
+  readonly deadlineOffsetSec?: number;
+  readonly forkChain?: boolean;
+  readonly mixedForks?: boolean;
+  readonly nearQuorum?: boolean;
+}
+
+interface ValidationCategorySpec {
+  readonly title: string;
+  readonly body: string;
+  readonly subjects: readonly ValidationSubjectSpec[];
+}
+
+interface ValidationCommunitySpec {
+  readonly title: string;
+  readonly body: string;
+  readonly quorumPct: number;
+  readonly inactivityDays: number;
+  readonly membersCount: number;
+  readonly categories: readonly ValidationCategorySpec[];
+  readonly generalSubjects: number;
+  readonly includeGovernanceV2?: boolean;
+}
+
+const VALIDATION_COMMUNITIES: readonly ValidationCommunitySpec[] = [
   {
-    title: 'Assembleia Urbana Central',
-    body: 'Deliberação comunitária sobre infraestrutura, mobilidade, segurança e orçamento participativo.',
+    title: 'Validação: Propostas & Diff',
+    body: 'Comunidade de teste para validar lista longa (40 propostas), comparação Tese vs Antítese, árvore de forks, modos e prazos.',
     quorumPct: 51,
     inactivityDays: 30,
+    membersCount: 35,
+    categories: [
+      {
+        title: 'Teste: Alto Volume',
+        body: 'Assunto com 35 propostas (quase 1 por membro), misturando propostas independentes e ramificações.',
+        subjects: [
+          {
+            title: '[Alto Volume] 35 propostas (mistas e derivadas)',
+            proposalCount: 35,
+            mixedForks: true,
+          },
+        ],
+      },
+      {
+        title: 'Teste: Regras e Prazos',
+        body: 'Valida modo aberto, prazo encerrado e proposta a 1 pick do quórum.',
+        subjects: [
+          {
+            title: '[Modo Aberto] Sem quórum fixo',
+            proposalCount: 4,
+            mode: DeliberationMode.OPEN,
+          },
+          {
+            title: '[Prazo Encerrado] Votação fechada',
+            proposalCount: 3,
+            deadlineOffsetSec: -3_600,
+          },
+          {
+            title: '[Quase no Quórum] 1 pick para aprovar',
+            proposalCount: 3,
+            nearQuorum: true,
+          },
+        ],
+      },
+      {
+        title: 'Teste: Oficina & Modelos',
+        body: 'Chat ativo, rascunhos vivos e modelos comunitários para testar fluxo completo.',
+        subjects: [{ title: '[Oficina Ativa] Chat e Rascunhos', proposalCount: 3 }],
+      },
+      {
+        title: 'Infraestrutura',
+        body: 'Obras, manutenção urbana, saneamento e energia.',
+        subjects: [
+          { title: 'Plano de iluminação inteligente', proposalCount: 3 },
+          { title: 'Reforma dos espaços compartilhados', proposalCount: 3 },
+        ],
+      },
+    ],
+    generalSubjects: 2,
   },
   {
-    title: 'Coletivo Tecnologia Aberta',
-    body: 'Governança de software livre, protocolos descentralizados, infraestrutura local e padrões técnicos.',
+    title: 'Validação: Governança & Investimentos',
+    body: 'Comunidade de teste para alteração de estatuto (v2), aportes (.invt) aprovados/pendentes e múltiplas categorias.',
     quorumPct: 60,
     inactivityDays: 45,
+    membersCount: 35,
+    includeGovernanceV2: true,
+    categories: [
+      {
+        title: 'Economia Local',
+        body: 'Orçamento, compras coletivas, incentivos e fundo comum.',
+        subjects: [
+          { title: 'Orçamento anual participativo', proposalCount: 3 },
+          { title: 'Reserva de emergência comunitária', proposalCount: 3 },
+        ],
+      },
+      {
+        title: 'Governança',
+        body: 'Estatuto, transparência, auditoria e regras de consenso.',
+        subjects: [
+          { title: 'Protocolo de auditoria aberta', proposalCount: 3 },
+          { title: 'Calendário de assembleias mensais', proposalCount: 3 },
+        ],
+      },
+      {
+        title: 'Tecnologia',
+        body: 'Sistemas digitais, redes mesh, dados abertos e segurança.',
+        subjects: [
+          { title: 'Expansão da rede comunitária', proposalCount: 3 },
+          { title: 'Política de dados e privacidade', proposalCount: 3 },
+        ],
+      },
+    ],
+    generalSubjects: 2,
   },
   {
-    title: 'Conselho de Clima e Energia',
-    body: 'Planejamento de microgrids solares, arborização urbana, gestão hídrica e metas de carbono zero.',
-    quorumPct: 55,
-    inactivityDays: 30,
-  },
-  {
-    title: 'Fórum Educação e Cultura',
-    body: 'Propostas para bibliotecas comunitárias, oficinas técnicas, bolsas de estudo e festivais locais.',
+    title: 'Validação: Muitos Membros',
+    body: 'Comunidade com alto volume de membros e categorias para validar quórum, barra lateral, busca e grafo.',
     quorumPct: 50,
-    inactivityDays: 60,
-  },
-  {
-    title: 'Rede Cooperativa Regional',
-    body: 'Coordenação logística, compras coletivas, fundo mútuo e feiras de produtores independentes.',
-    quorumPct: 51,
     inactivityDays: 30,
+    membersCount: 45,
+    categories: [
+      {
+        title: 'Mobilidade',
+        body: 'Ciclovias, transporte público, acessibilidade e sinalização.',
+        subjects: [
+          { title: 'Diretrizes de acessibilidade universal', proposalCount: 3 },
+          { title: 'Conectividade entre bairros', proposalCount: 3 },
+        ],
+      },
+      {
+        title: 'Sustentabilidade',
+        body: 'Resíduos, eficiência energética, áreas verdes e água.',
+        subjects: [
+          { title: 'Programa de energia solar local', proposalCount: 3 },
+          { title: 'Sistema de coleta seletiva', proposalCount: 3 },
+        ],
+      },
+      {
+        title: 'Educação',
+        body: 'Formação contínua, oficinas, mentorias e acervos.',
+        subjects: [
+          { title: 'Oficinas de capacitação técnica', proposalCount: 3 },
+          { title: 'Acervo técnico compartilhado', proposalCount: 3 },
+        ],
+      },
+      {
+        title: 'Cultura e Lazer',
+        body: 'Eventos, praças, espaços de convivência e esportes.',
+        subjects: [{ title: 'Calendário de eventos locais', proposalCount: 3 }],
+      },
+    ],
+    generalSubjects: 2,
   },
-] as const;
-
-const CATEGORY_TEMPLATES = [
-  { title: 'Infraestrutura', body: 'Obras, manutenção urbana, saneamento e energia.' },
-  { title: 'Governança', body: 'Estatuto, transparência, auditoria e regras de consenso.' },
-  { title: 'Tecnologia', body: 'Sistemas digitais, redes mesh, dados abertos e segurança.' },
-  { title: 'Economia Local', body: 'Orçamento, compras coletivas, incentivos e fundo comum.' },
-  { title: 'Educação', body: 'Formação contínua, oficinas, mentorias e acervos.' },
-  { title: 'Sustentabilidade', body: 'Resíduos, eficiência energética, áreas verdes e água.' },
-  { title: 'Mobilidade', body: 'Ciclovias, transporte público, acessibilidade e sinalização.' },
-  { title: 'Cultura e Lazer', body: 'Eventos, praças, espaços de convivência e esportes.' },
-] as const;
+];
 
 const SUBJECT_TOPICS = [
   'Plano de iluminação inteligente',
@@ -308,11 +358,10 @@ function deterministicPick<T>(items: readonly T[], index: number): T {
  */
 export async function generateSeedDataset(params: {
   readonly identity: LocalIdentity;
-  readonly scale: SeedScale;
+  readonly scale?: SeedScale;
   readonly nowMs?: number;
   readonly onProgress?: (message: string) => void;
 }): Promise<SeedDatasetResult> {
-  const config = SEED_SCALE_CONFIGS[params.scale];
   const baseNow = params.nowMs ?? Date.now();
   const bundles: SeedCommunityBundle[] = [];
 
@@ -325,15 +374,16 @@ export async function generateSeedDataset(params: {
   let totalChatPackets = 0;
   let totalPackets = 0;
 
-  for (let cIdx = 0; cIdx < config.communities; cIdx += 1) {
-    const template = deterministicPick(COMMUNITY_TEMPLATES, cIdx);
-    const commTitle =
-      cIdx < COMMUNITY_TEMPLATES.length ? template.title : `${template.title} #${cIdx + 1}`;
+  for (let cIdx = 0; cIdx < VALIDATION_COMMUNITIES.length; cIdx += 1) {
+    const commSpec = VALIDATION_COMMUNITIES[cIdx]!;
+    const commTitle = commSpec.title;
     const communityId = `${slugify(commTitle)}-${randomSuffix(3)}`;
-    const commCreatedAt = baseNow - (config.communities - cIdx) * 86_400_000 * 7;
-    const enableInvt = cIdx === 0 || cIdx === 4;
+    const commCreatedAt = baseNow - (VALIDATION_COMMUNITIES.length - cIdx) * 86_400_000 * 7;
+    const enableInvt = cIdx === 0 || cIdx === 1;
 
-    params.onProgress?.(`Gerando comunidade ${cIdx + 1}/${config.communities}: ${commTitle}...`);
+    params.onProgress?.(
+      `Gerando comunidade ${cIdx + 1}/${VALIDATION_COMMUNITIES.length}: ${commTitle}...`,
+    );
 
     const packets: Uint8Array[] = [];
     const chatPackets: Uint8Array[] = [];
@@ -346,8 +396,8 @@ export async function generateSeedDataset(params: {
     };
 
     const statuteBody = enableInvt
-      ? `${template.body}\n\n[Livro .invt] 1 unidade = R$ 100,00 de referência na data do aporte. Em caso de saída ou falecimento, o resgate ou transferência para sucessores ocorre mediante documento .invt aprovado por quórum segundo a regra vigente na data do aporte.`
-      : template.body;
+      ? `${commSpec.body}\n\n[Livro .invt] 1 unidade = R$ 100,00 de referência na data do aporte. Em caso de saída ou falecimento, o resgate ou transferência para sucessores ocorre mediante documento .invt aprovado por quórum segundo a regra vigente na data do aporte.`
+      : commSpec.body;
 
     // 1. Genesis .cmnt (local user is founder so they can manage/invite/test everything)
     const genesisBytes = await packDocument(
@@ -360,8 +410,8 @@ export async function generateSeedDataset(params: {
           createConfigKindBlock(ConfigKind.COMMUNITY),
           createTitleBlock(commTitle),
           createBodyBlock(statuteBody),
-          createQuorumPctBlock(template.quorumPct),
-          createInactivityDaysBlock(template.inactivityDays),
+          createQuorumPctBlock(commSpec.quorumPct),
+          createInactivityDaysBlock(commSpec.inactivityDays),
           createInvitePolicyBlock(InvitePolicy.ANY_ACTIVE_MEMBER),
           ...(enableInvt ? [createInvtEnabledBlock(true)] : []),
           createAuthorNameBlock(localMember.displayName),
@@ -377,7 +427,7 @@ export async function generateSeedDataset(params: {
     const simMembers: SimulatedMember[] = [localMember];
     totalMembers += 1;
 
-    for (let mIdx = 1; mIdx < config.membersPerCommunity; mIdx += 1) {
+    for (let mIdx = 1; mIdx < commSpec.membersCount; mIdx += 1) {
       const kp = await generateEd25519Keypair();
       const firstName = deterministicPick(FIRST_NAMES, mIdx + cIdx * 7);
       const lastName = deterministicPick(LAST_NAMES, mIdx * 3 + cIdx * 5);
@@ -433,13 +483,11 @@ export async function generateSeedDataset(params: {
 
     // 3. Categorias
     const categoryIds: Uint8Array[] = [];
-    for (let catIdx = 0; catIdx < config.categoriesPerCommunity; catIdx += 1) {
-      const catTpl = deterministicPick(CATEGORY_TEMPLATES, catIdx);
-      const catTitle =
-        catIdx < CATEGORY_TEMPLATES.length ? catTpl.title : `${catTpl.title} ${catIdx + 1}`;
+    for (let catIdx = 0; catIdx < commSpec.categories.length; catIdx += 1) {
+      const catSpec = commSpec.categories[catIdx]!;
       const author = deterministicPick(simMembers, catIdx + 1);
       author.seq += 1;
-      const catScope = `${communityId}/cat-${slugify(catTitle)}-${randomSuffix(2)}`;
+      const catScope = `${communityId}/cat-${slugify(catSpec.title)}-${randomSuffix(2)}`;
       const catBytes = await packDocument(
         {
           docType: DocType.CONFIG,
@@ -448,8 +496,8 @@ export async function generateSeedDataset(params: {
           blocks: [
             createScopeBlock(catScope),
             createConfigKindBlock(ConfigKind.CATEGORY),
-            createTitleBlock(catTitle),
-            createBodyBlock(catTpl.body),
+            createTitleBlock(catSpec.title),
+            createBodyBlock(catSpec.body),
             createAuthorNameBlock(author.displayName),
             createTimestampBlock(commCreatedAt + 3_600_000 + catIdx * 30_000),
           ],
@@ -465,42 +513,31 @@ export async function generateSeedDataset(params: {
     interface SeededSubject {
       readonly scope: string;
       readonly ts: number;
+      readonly spec: ValidationSubjectSpec;
     }
     const subjects: SeededSubject[] = [];
-    const totalSubjForComm =
-      config.categoriesPerCommunity * config.subjectsPerCategory + config.generalSubjects;
+    let sIdxCounter = 0;
 
-    for (let sIdx = 0; sIdx < totalSubjForComm; sIdx += 1) {
-      const isGeneral = sIdx >= config.categoriesPerCommunity * config.subjectsPerCategory;
-      const catHash = isGeneral
-        ? null
-        : categoryIds[Math.floor(sIdx / config.subjectsPerCategory)]!;
-      const topicBase = deterministicPick(SUBJECT_TOPICS, sIdx + cIdx * 3);
-      const subjTitle = `${topicBase} (${cIdx + 1}.${sIdx + 1})`;
-      const subjScope = `${communityId}/${slugify(topicBase).slice(0, 20)}-${randomSuffix(2)}`;
+    const createSubjectPacket = async (spec: ValidationSubjectSpec, catHash: Uint8Array | null) => {
+      const sIdx = sIdxCounter;
+      sIdxCounter += 1;
+      const subjScope = `${communityId}/${slugify(spec.title).slice(0, 20)}-${randomSuffix(2)}`;
       const author = deterministicPick(simMembers, sIdx + 2);
       author.seq += 1;
       const subjTs = commCreatedAt + 7_200_000 + sIdx * 60_000;
-
-      const isOpenSubject = sIdx % 4 === 0;
+      const mode = spec.mode ?? DeliberationMode.QUORUM;
       const subjDeadlineSec =
-        sIdx % 7 === 6
-          ? Math.floor(baseNow / 1000) - 3_600
-          : sIdx % 3 === 1
-            ? Math.floor(baseNow / 1000) + 86_400 * 5
-            : null;
+        spec.deadlineOffsetSec !== undefined
+          ? Math.floor(baseNow / 1000) + spec.deadlineOffsetSec
+          : null;
 
       const blocks = [
         createScopeBlock(subjScope),
         createConfigKindBlock(ConfigKind.SUBJECT),
         ...(catHash ? [createCategoryHashBlock(catHash)] : []),
-        createTitleBlock(subjTitle),
-        createBodyBlock(
-          `Discussão estruturada para definir a melhor abordagem sobre "${subjTitle}" na comunidade ${commTitle}.`,
-        ),
-        createDeliberationModeBlock(
-          isOpenSubject ? DeliberationMode.OPEN : DeliberationMode.QUORUM,
-        ),
+        createTitleBlock(spec.title),
+        createBodyBlock(`Assunto de validação "${spec.title}" na comunidade ${commTitle}.`),
+        createDeliberationModeBlock(mode),
         ...(subjDeadlineSec !== null ? [createDeadlineBlock(subjDeadlineSec)] : []),
         createAuthorNameBlock(author.displayName),
         createTimestampBlock(subjTs),
@@ -516,29 +553,58 @@ export async function generateSeedDataset(params: {
         author.privateKey,
       );
       packets.push(subjBytes);
-      subjects.push({ scope: subjScope, ts: subjTs });
+      subjects.push({ scope: subjScope, ts: subjTs, spec });
       totalSubjects += 1;
+    };
+
+    for (let catIdx = 0; catIdx < commSpec.categories.length; catIdx += 1) {
+      const catSpec = commSpec.categories[catIdx]!;
+      const catHash = categoryIds[catIdx]!;
+      for (const subjSpec of catSpec.subjects) {
+        await createSubjectPacket(subjSpec, catHash);
+      }
+    }
+
+    for (let gIdx = 0; gIdx < commSpec.generalSubjects; gIdx += 1) {
+      const topicBase = deterministicPick(SUBJECT_TOPICS, gIdx + cIdx * 3);
+      await createSubjectPacket(
+        {
+          title: `[Geral] ${topicBase} (${cIdx + 1}.${gIdx + 1})`,
+          proposalCount: 3,
+          ...(gIdx === 0 ? { deadlineOffsetSec: 86_400 * 5 } : {}),
+        },
+        null,
+      );
     }
 
     // 5. Propostas e Picks (Picks)
     for (let sIdx = 0; sIdx < subjects.length; sIdx += 1) {
       const subj = subjects[sIdx]!;
       const subjectProposalIds: Uint8Array[] = [];
-      const isManyInitialSubject =
-        cIdx === 0 && sIdx === 0 && config.firstSubjectProposals !== undefined;
-      const proposalCount = isManyInitialSubject
-        ? config.firstSubjectProposals!
-        : config.proposalsPerSubject;
+      const proposalCount = subj.spec.proposalCount;
+      const nearQuorumRequired = Math.max(
+        1,
+        Math.ceil((simMembers.length * commSpec.quorumPct) / 100),
+      );
 
       for (let pIdx = 0; pIdx < proposalCount; pIdx += 1) {
-        const author = deterministicPick(simMembers, sIdx * 3 + pIdx + 1);
+        const author = subj.spec.mixedForks
+          ? simMembers[pIdx % simMembers.length]!
+          : deterministicPick(simMembers, sIdx * 3 + pIdx + 1);
         const propTs = subj.ts + 120_000 + pIdx * 90_000;
         const prefix = deterministicPick(PROPOSAL_PREFIXES, pIdx + sIdx);
         const propTitle = `${prefix} — Opção ${pIdx + 1}`;
-        const parentHash =
-          !isManyInitialSubject && pIdx > 0 && pIdx === proposalCount - 1
-            ? subjectProposalIds[0]
-            : undefined;
+        const parentHash = subj.spec.mixedForks
+          ? pIdx >= 28
+            ? subjectProposalIds[14 + (pIdx - 28)]
+            : pIdx >= 14
+              ? subjectProposalIds[pIdx - 14]
+              : undefined
+          : subj.spec.forkChain && pIdx > 0
+            ? subjectProposalIds[pIdx === 1 ? 0 : pIdx - 1]
+            : !subj.spec.forkChain && pIdx > 0 && pIdx === proposalCount - 1
+              ? subjectProposalIds[0]
+              : undefined;
 
         const isForkVariant = parentHash !== undefined;
         const propStructuredBlocks = isForkVariant
@@ -633,47 +699,71 @@ export async function generateSeedDataset(params: {
         subjectProposalIds.push(propDocId);
         totalProposals += 1;
 
-        // Distribui picks (PICKS) de membros distintos; deixa ~30% dos assuntos sem voto do usuário local para popular pendências
-        const maxSupporters = Math.max(
-          1,
-          Math.floor(simMembers.length * config.maxPicksPerProposalRatio),
-        );
-        const targetSupporters =
-          pIdx === 0 ? maxSupporters : Math.max(1, Math.floor(maxSupporters * (0.65 / (pIdx + 1))));
-
-        for (let vIdx = 0; vIdx < targetSupporters; vIdx += 1) {
-          // Pula o membro local (índice 0) nos primeiros 40% dos assuntos para manter pendências no Feed
-          const memberIdx =
-            sIdx % 3 !== 0 && vIdx === 0
-              ? simMembers.length - 1
-              : (vIdx + sIdx + pIdx) % simMembers.length;
-          const voter = simMembers[memberIdx]!;
-          if (voter.publicKeyHex === localMember.publicKeyHex && sIdx % 3 !== 0) {
-            continue;
+        if (subj.spec.nearQuorum) {
+          if (pIdx === 0) {
+            const needed = Math.max(1, nearQuorumRequired - 1);
+            for (let vIdx = 1; vIdx <= needed && vIdx < simMembers.length; vIdx += 1) {
+              const voter = simMembers[vIdx]!;
+              voter.seq += 1;
+              const pickBytes = await packDocument(
+                {
+                  docType: DocType.PICK,
+                  authorPub: voter.publicKey,
+                  seq: voter.seq,
+                  blocks: [
+                    createScopeBlock(subj.scope),
+                    createPickTargetBlock(propDocId),
+                    createAuthorNameBlock(voter.displayName),
+                    createTimestampBlock(propTs + 30_000 + vIdx * 5_000),
+                  ],
+                },
+                voter.privateKey,
+              );
+              packets.push(pickBytes);
+              totalPicks += 1;
+            }
           }
-          voter.seq += 1;
-          const pickBytes = await packDocument(
-            {
-              docType: DocType.PICK,
-              authorPub: voter.publicKey,
-              seq: voter.seq,
-              blocks: [
-                createScopeBlock(subj.scope),
-                createPickTargetBlock(propDocId),
-                createAuthorNameBlock(voter.displayName),
-                createTimestampBlock(propTs + 30_000 + vIdx * 5_000),
-              ],
-            },
-            voter.privateKey,
-          );
-          packets.push(pickBytes);
-          totalPicks += 1;
+        } else {
+          // Distribui picks de membros distintos; deixa parte dos assuntos sem voto do usuário local para popular pendências
+          const maxSupporters = Math.max(1, Math.floor(simMembers.length * 0.45));
+          const targetSupporters =
+            pIdx === 0
+              ? maxSupporters
+              : Math.max(1, Math.floor(maxSupporters * (0.65 / (pIdx + 1))));
+
+          for (let vIdx = 0; vIdx < targetSupporters; vIdx += 1) {
+            const memberIdx =
+              sIdx % 3 !== 0 && vIdx === 0
+                ? simMembers.length - 1
+                : (vIdx + sIdx + pIdx) % simMembers.length;
+            const voter = simMembers[memberIdx]!;
+            if (voter.publicKeyHex === localMember.publicKeyHex && sIdx % 3 !== 0) {
+              continue;
+            }
+            voter.seq += 1;
+            const pickBytes = await packDocument(
+              {
+                docType: DocType.PICK,
+                authorPub: voter.publicKey,
+                seq: voter.seq,
+                blocks: [
+                  createScopeBlock(subj.scope),
+                  createPickTargetBlock(propDocId),
+                  createAuthorNameBlock(voter.displayName),
+                  createTimestampBlock(propTs + 30_000 + vIdx * 5_000),
+                ],
+              },
+              voter.privateKey,
+            );
+            packets.push(pickBytes);
+            totalPicks += 1;
+          }
         }
       }
     }
 
-    // 6. Uma proposta de alteração de regras (v2) na primeira comunidade para testar governança no Feed
-    if (cIdx === 0 && simMembers.length > 2) {
+    // 6. Proposta de alteração de regras (v2) para testar governança no Feed
+    if (commSpec.includeGovernanceV2 && simMembers.length > 2) {
       const proposer = simMembers[1]!;
       proposer.seq += 1;
       const v2Ts = baseNow - 3_600_000;
@@ -1009,7 +1099,7 @@ export async function generateSeedDataset(params: {
 
     // 8. Sociedade / Investimentos (.invt) pré-aprovados + 1 pendente para teste imediato
     if (enableInvt && simMembers.length >= 4) {
-      const invtQuorumNeeded = Math.ceil((simMembers.length * template.quorumPct) / 100);
+      const invtQuorumNeeded = Math.ceil((simMembers.length * commSpec.quorumPct) / 100);
       const invtStartTs = commCreatedAt + 14_400_000;
 
       const seedEntries: ReadonlyArray<{
@@ -1139,7 +1229,7 @@ export async function generateSeedDataset(params: {
   return {
     bundles,
     stats: {
-      communities: config.communities,
+      communities: VALIDATION_COMMUNITIES.length,
       members: totalMembers,
       categories: totalCategories,
       subjects: totalSubjects,

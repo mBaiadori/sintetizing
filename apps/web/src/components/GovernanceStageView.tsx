@@ -58,7 +58,7 @@ export function GovernanceStageView({
   sidebarCollapsed,
   busy,
   onToggleSidebar,
-  onBackToHome,
+  onBackToHome: _onBackToHome,
   onProposeConfigVersion,
   onSupportConfigVersion,
   onLeaveCommunity,
@@ -317,15 +317,10 @@ export function GovernanceStageView({
                   <MaterialIcon name="menu" />
                 </button>
               )}
-              <button
-                type="button"
-                className="subject-stage-header__back"
-                onClick={onBackToHome}
-                aria-label="Voltar para Início"
-              >
-                <MaterialIcon name="arrow_back" />
-                <span>Início</span>
-              </button>
+              <div className="channel-title-wrap">
+                <MaterialIcon name="gavel" />
+                <span className="channel-title">Governança</span>
+              </div>
             </div>
             <div className="channel-topbar__actions">
               {projection?.epochCuration && (

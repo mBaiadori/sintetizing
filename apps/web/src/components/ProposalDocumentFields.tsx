@@ -4,7 +4,7 @@ import {
   type ProposalFieldView,
 } from '@sintetizing/domain';
 import type { ProposalDraftRecord } from '@sintetizing/storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { SaveDraftInput } from '../hooks/useExplorer.js';
 import { formatDateMs, formatDeadlineShort, formatValueAmount } from '../utils/format.js';
 import {
@@ -607,6 +607,111 @@ export function ProposalMediaFieldEditor({
   );
 }
 
+export function ProposalSingleFieldRenderer({
+  field,
+  renderedLabel,
+  renderedText,
+  renderedAmount,
+  renderedArticleNum,
+  renderedTable,
+  forceShowLabel = false,
+}: {
+  readonly field: ProposalFieldView;
+  readonly renderedLabel?: ReactNode;
+  readonly renderedText?: ReactNode;
+  readonly renderedAmount?: ReactNode;
+  readonly renderedArticleNum?: ReactNode;
+  readonly renderedTable?: ReactNode;
+  readonly forceShowLabel?: boolean | undefined;
+}) {
+  switch (field.kind) {
+    case 'SUBTITLE':
+      return <h2 className="proposal-field__subtitle">{renderedLabel ?? field.label}</h2>;
+    case 'TEXT':
+      return (
+        <section className="proposal-field-card">
+          {(forceShowLabel || !isRedundantTextLabel(field.label, field.text)) && (
+            <h3 className="proposal-field-card__label">{renderedLabel ?? field.label}</h3>
+          )}
+          <p className="proposal-field-card__text">{renderedText ?? field.text}</p>
+        </section>
+      );
+    case 'VALUE':
+      return (
+        <div className="proposal-field-value">
+          <span className="proposal-field-value__label">{renderedLabel ?? field.label}</span>
+          <strong className="proposal-field-value__amount gov-tabular">
+            {renderedAmount ?? formatValueAmount(field.amountCents, field.unit)}
+          </strong>
+        </div>
+      );
+    case 'LINK': {
+      const videoProvider = detectExternalVideoProvider(field.url);
+      return (
+        <div className="proposal-field-link">
+          <MaterialIcon name={videoProvider ? 'smart_display' : 'link'} />
+          <div className="proposal-field-link__main">
+            <span className="proposal-field-link__label">
+              {renderedLabel ??
+                (field.label || (videoProvider ? `Vídeo (${videoProvider})` : 'Link externo'))}
+              {videoProvider ? ` · Vídeo externo (${videoProvider})` : ''}
+            </span>
+            <a
+              href={field.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="proposal-field-link__url"
+            >
+              {field.url}
+            </a>
+          </div>
+        </div>
+      );
+    }
+    case 'MEDIA':
+      return <ProposalMediaFieldView field={field} />;
+    case 'TABLE':
+      return (
+        <section className="proposal-field-card">
+          {(field.label || renderedLabel) && (
+            <h3 className="proposal-field-card__label">{renderedLabel ?? field.label}</h3>
+          )}
+          <div className="proposal-field-table-wrap">
+            {renderedTable ?? (
+              <table className="proposal-field-table">
+                <thead>
+                  <tr>
+                    {field.columns.map((col, colIdx) => (
+                      <th key={colIdx}>{col || `Coluna ${colIdx + 1}`}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {field.rows.map((row, rowIdx) => (
+                    <tr key={rowIdx}>
+                      {field.columns.map((_, colIdx) => (
+                        <td key={colIdx}>{row[colIdx] ?? ''}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      );
+    case 'ARTICLE':
+      return (
+        <section className="proposal-field-card proposal-field-card--article">
+          <h3 className="proposal-field-card__label">
+            Artigo {renderedArticleNum ?? field.articleNum}
+          </h3>
+          <p className="proposal-field-card__text">{renderedText ?? field.text}</p>
+        </section>
+      );
+  }
+}
+
 export function ProposalFieldsRenderer({
   fields,
 }: {
@@ -618,94 +723,9 @@ export function ProposalFieldsRenderer({
 
   return (
     <div className="proposal-fields-view">
-      {fields.map((field) => {
-        switch (field.kind) {
-          case 'SUBTITLE':
-            return (
-              <h2 key={field.fieldId} className="proposal-field__subtitle">
-                {field.label}
-              </h2>
-            );
-          case 'TEXT':
-            return (
-              <section key={field.fieldId} className="proposal-field-card">
-                {!isRedundantTextLabel(field.label, field.text) && (
-                  <h3 className="proposal-field-card__label">{field.label}</h3>
-                )}
-                <p className="proposal-field-card__text">{field.text}</p>
-              </section>
-            );
-          case 'VALUE':
-            return (
-              <div key={field.fieldId} className="proposal-field-value">
-                <span className="proposal-field-value__label">{field.label}</span>
-                <strong className="proposal-field-value__amount gov-tabular">
-                  {formatValueAmount(field.amountCents, field.unit)}
-                </strong>
-              </div>
-            );
-          case 'LINK': {
-            const videoProvider = detectExternalVideoProvider(field.url);
-            return (
-              <div key={field.fieldId} className="proposal-field-link">
-                <MaterialIcon name={videoProvider ? 'smart_display' : 'link'} />
-                <div className="proposal-field-link__main">
-                  <span className="proposal-field-link__label">
-                    {field.label || (videoProvider ? `Vídeo (${videoProvider})` : 'Link externo')}
-                    {videoProvider ? ` · Vídeo externo (${videoProvider})` : ''}
-                  </span>
-                  <a
-                    href={field.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="proposal-field-link__url"
-                  >
-                    {field.url}
-                  </a>
-                </div>
-              </div>
-            );
-          }
-          case 'MEDIA':
-            return <ProposalMediaFieldView key={field.fieldId} field={field} />;
-          case 'TABLE':
-            return (
-              <section key={field.fieldId} className="proposal-field-card">
-                {field.label && <h3 className="proposal-field-card__label">{field.label}</h3>}
-                <div className="proposal-field-table-wrap">
-                  <table className="proposal-field-table">
-                    <thead>
-                      <tr>
-                        {field.columns.map((col, colIdx) => (
-                          <th key={colIdx}>{col || `Coluna ${colIdx + 1}`}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {field.rows.map((row, rowIdx) => (
-                        <tr key={rowIdx}>
-                          {field.columns.map((_, colIdx) => (
-                            <td key={colIdx}>{row[colIdx] ?? ''}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            );
-          case 'ARTICLE':
-            return (
-              <section
-                key={field.fieldId}
-                className="proposal-field-card proposal-field-card--article"
-              >
-                <h3 className="proposal-field-card__label">Artigo {field.articleNum}</h3>
-                <p className="proposal-field-card__text">{field.text}</p>
-              </section>
-            );
-        }
-      })}
+      {fields.map((field) => (
+        <ProposalSingleFieldRenderer key={field.fieldId} field={field} />
+      ))}
     </div>
   );
 }

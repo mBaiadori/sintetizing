@@ -650,37 +650,17 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
               <span>Gerar identidade local</span>
             </Button>
             {!HIDE_TEST_TOOLS && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn--tonal"
-                  disabled={explorer.busy}
-                  onClick={() =>
-                    void explorer.seedLargeDataset('large', displayNameInput.trim() || undefined)
-                  }
-                >
-                  <MaterialIcon name="dataset" />
-                  <span>
-                    {explorer.busy && explorer.seedProgress
-                      ? 'Gerando seed...'
-                      : 'Popular Seed de Grande Porte'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--outlined"
-                  disabled={explorer.busy}
-                  onClick={onEnterPlayground}
-                >
-                  <MaterialIcon name="science" />
-                  <span>Experimentar Playground (com Bots)</span>
-                </button>
-              </>
+              <button
+                type="button"
+                className="btn btn--outlined"
+                disabled={explorer.busy}
+                onClick={onEnterPlayground}
+              >
+                <MaterialIcon name="science" />
+                <span>Experimentar Playground (com Bots)</span>
+              </button>
             )}
           </div>
-          {!HIDE_TEST_TOOLS && explorer.seedProgress && (
-            <p className="md-body-medium mt-3">{explorer.seedProgress}</p>
-          )}
         </form>
       </div>
     );
@@ -996,7 +976,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                   onGenerateInvite={() => explorer.generateInvite()}
                   onEndorseInvite={explorer.endorseInvite}
                   onLeaveCommunity={explorer.leaveCommunity}
-                  onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+                  onSeedDataset={() => explorer.seedLargeDataset()}
                   onEnterPlayground={playgroundMode ? undefined : onEnterPlayground}
                 />
               </div>
@@ -1056,7 +1036,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
           onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
           onOpenCommunity={(communityId) => navigateAndClose({ kind: 'feed', communityId })}
           onNotifyStatus={explorer.notifyStatus}
-          onSeedDataset={(scale) => explorer.seedLargeDataset(scale)}
+          onSeedDataset={() => explorer.seedLargeDataset()}
           onResetAllData={async () => {
             await explorer.resetAllData();
             navigate({ kind: 'root' }, { replace: true });

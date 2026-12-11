@@ -33,10 +33,10 @@ interface SortTab {
 }
 
 const BASE_SORT_TABS: readonly SortTab[] = [
-  { key: 'picksReceived', label: 'Picks recebidos', icon: 'pick' },
-  { key: 'picksGiven', label: 'Picks dados', icon: 'how_to_vote' },
+  { key: 'picksReceived', label: 'Recebidos', icon: 'pick' },
+  { key: 'picksGiven', label: 'Dados', icon: 'how_to_vote' },
   { key: 'proposals', label: 'Propostas', icon: 'description' },
-  { key: 'leading', label: 'Propostas líder', icon: 'star' },
+  { key: 'leading', label: 'Líder', icon: 'star' },
   { key: 'invites', label: 'Convites', icon: 'person_add' },
 ];
 

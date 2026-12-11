@@ -1,9 +1,42 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+function devPwaPlugin(): Plugin {
+  const isDevPwa = process.env.VITE_DEV_PWA === '1';
+  return {
+    name: 'dev-pwa-manifest',
+    apply(_config, { command }) {
+      return command === 'serve' || isDevPwa;
+    },
+    configureServer(server) {
+      server.middlewares.use('/manifest.webmanifest', (_req, res) => {
+        const devManifest = path.resolve(__dirname, 'public/manifest.dev.webmanifest');
+        res.setHeader('Content-Type', 'application/manifest+json');
+        res.end(fs.readFileSync(devManifest, 'utf-8'));
+      });
+    },
+    configurePreviewServer(server) {
+      if (!isDevPwa) return;
+      server.middlewares.use('/manifest.webmanifest', (_req, res) => {
+        const devManifest = path.resolve(__dirname, 'public/manifest.dev.webmanifest');
+        res.setHeader('Content-Type', 'application/manifest+json');
+        res.end(fs.readFileSync(devManifest, 'utf-8'));
+      });
+    },
+    transformIndexHtml(html) {
+      return html.replace('/icon-192.svg', '/icon-192-dev.svg');
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  define: {
+    __DEV_PWA__: JSON.stringify(process.env.VITE_DEV_PWA === '1'),
+  },
+  plugins: [react(), tailwindcss(), devPwaPlugin()],
   server: {
     allowedHosts: ['.trycloudflare.com', 'sintetize.app', '.sintetize.app'],
     proxy: {
