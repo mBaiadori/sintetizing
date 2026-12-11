@@ -1,6 +1,8 @@
 import {
   BUILTIN_TEMPLATE_CATEGORIES,
+  buildLexicalCorpus,
   projectCommunityFiles,
+  searchLexicalCorpus,
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
 } from '@sintetizing/domain';
@@ -34,9 +36,11 @@ import type { AppViewMode } from './components/NavigationRail.js';
 import { NotificationsModal } from './components/NotificationsModal.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
+import { SimilaritySuggestionsBanner } from './components/SimilaritySuggestionsBanner.js';
 import { SubjectStageView } from './components/subject/SubjectStageView.js';
 import { Badge, Button, Dialog, Field, Input, Textarea } from './components/ui/index.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
+import { useDebouncedValue } from './hooks/useDebouncedValue.js';
 import {
   buildProposalShareUrl,
   getInitialDefaultRelays,
@@ -554,6 +558,61 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
     />
   ) : null;
 
+  const debouncedCatTitle = useDebouncedValue(newCatTitle, 250);
+  const debouncedCatBody = useDebouncedValue(newCatBody, 250);
+  const debouncedSubjectTitle = useDebouncedValue(newSubjectTitle, 250);
+  const debouncedSubjectBody = useDebouncedValue(newSubjectBody, 250);
+
+  const categoriesCorpus = useMemo(
+    () =>
+      buildLexicalCorpus(
+        (projection?.categories ?? []).map((cat) => ({
+          id: cat.docIdHex,
+          item: cat,
+          title: cat.title,
+          body: cat.body,
+        })),
+      ),
+    [projection?.categories],
+  );
+
+  const subjectsCorpus = useMemo(
+    () =>
+      buildLexicalCorpus(
+        (projection?.subjects ?? []).map((subj) => ({
+          id: subj.docIdHex,
+          item: subj,
+          title: subj.title,
+          body: subj.body,
+        })),
+      ),
+    [projection?.subjects],
+  );
+
+  const similarCategories = useMemo(() => {
+    if (!showNewCategoryForm || debouncedCatTitle.trim().length < 4) {
+      return [];
+    }
+    return searchLexicalCorpus(categoriesCorpus, {
+      title: debouncedCatTitle,
+      body: debouncedCatBody,
+      minScore: 0.48,
+      limit: 3,
+    });
+  }, [categoriesCorpus, debouncedCatBody, debouncedCatTitle, showNewCategoryForm]);
+
+  const similarSubjects = useMemo(() => {
+    if (newSubjectModalCategoryId === null || debouncedSubjectTitle.trim().length < 4) {
+      return [];
+    }
+    return searchLexicalCorpus(subjectsCorpus, {
+      title: debouncedSubjectTitle,
+      body: debouncedSubjectBody,
+      minScore: 0.45,
+      limit: 3,
+    });
+  }, [debouncedSubjectBody, debouncedSubjectTitle, newSubjectModalCategoryId, subjectsCorpus]);
+
   if (explorer.loading) {
     return (
       <div className="explorer-shell">
@@ -731,6 +790,41 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
       newSubject: false,
     });
   };
+
+  const categorySimilarityItems = similarCategories.map((match) => ({
+    id: match.id,
+    title: match.item.title,
+    meta: `${match.item.subjectCount} ${match.item.subjectCount === 1 ? 'assunto' : 'assuntos'}`,
+    percent: match.percent,
+    actionLabel: 'Abrir',
+    onSelect: () => {
+      closeNewCategoryModal();
+      handleSelectCategory(match.item.docIdHex);
+    },
+  }));
+
+  const subjectSimilarityItems = similarSubjects.map((match) => {
+    const catId =
+      match.item.categoryHashHex && knownCategoryIds.has(match.item.categoryHashHex)
+        ? match.item.categoryHashHex
+        : GENERAL_CATEGORY_ID;
+    const catLabel =
+      catId === GENERAL_CATEGORY_ID
+        ? 'Geral'
+        : (categories.find((c) => c.docIdHex === catId)?.title ?? 'Geral');
+    const propCountLabel = `${match.item.proposalCount} ${match.item.proposalCount === 1 ? 'proposta' : 'propostas'}`;
+    return {
+      id: match.id,
+      title: match.item.title,
+      meta: `${catLabel} · ${match.item.isExpired ? 'Encerrado' : 'Em aberto'} · ${propCountLabel}`,
+      percent: match.percent,
+      actionLabel: 'Ir para assunto',
+      onSelect: () => {
+        closeNewSubjectModal();
+        handleSelectSubjectFromTree(catId, match.item.scope);
+      },
+    };
+  });
 
   const handleOpenGraph = (focus?: GraphFocus) => {
     if (!activeCommunityId) {
@@ -1753,6 +1847,11 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       placeholder="Ex.: Obras, iluminação e manutenção"
                     />
                   </Field>
+                  <SimilaritySuggestionsBanner
+                    heading="Categorias parecidas já existem"
+                    subtitle="Você pode continuar criando ou abrir uma existente."
+                    items={categorySimilarityItems}
+                  />
                   <div className="mt-1 flex flex-wrap gap-2">
                     <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="visibility" />
@@ -1779,6 +1878,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       </li>
                     )}
                   </ul>
+                  <SimilaritySuggestionsBanner
+                    heading="Atenção: há categorias com nome próximo"
+                    items={categorySimilarityItems}
+                  />
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="send" />
@@ -1865,6 +1968,11 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       placeholder="Contexto inicial para a discussão..."
                     />
                   </Field>
+                  <SimilaritySuggestionsBanner
+                    heading="Assuntos parecidos na comunidade"
+                    subtitle="Evite dividir apoios — confira se algum já trata do mesmo tema."
+                    items={subjectSimilarityItems}
+                  />
                   <Field label="Modelo de proposta (opcional)">
                     <SelectMenu
                       value={newSubjectTemplateHashHex}
@@ -1916,6 +2024,11 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       </li>
                     )}
                   </ul>
+                  <SimilaritySuggestionsBanner
+                    heading="Assuntos parecidos encontrados"
+                    subtitle="Publicar mesmo assim criará um novo assunto independente."
+                    items={subjectSimilarityItems}
+                  />
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="send" />

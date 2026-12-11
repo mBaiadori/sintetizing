@@ -1,6 +1,9 @@
 import {
+  analyzeProposalDraftSimilarity,
   buildChatSynthesisExportMarkdown,
+  buildLexicalCorpus,
   buildProposalDraftExportMarkdown,
+  buildProposalsLexicalCorpus,
   buildSubjectSynthesisExportMarkdown,
   computeProposalContentHash,
   convertProposalFieldsToTemplateExamples,
@@ -11,6 +14,7 @@ import {
   type ProposalSummaryView,
   type ProposalTemplateSummaryView,
   resolveSubjectSuggestedTemplate,
+  searchLexicalCorpus,
   type SharedDraftView,
   type SubjectSummaryView,
   type SubjectWorkshopView,
@@ -19,6 +23,7 @@ import {
 import type { StoredChatFileRecord } from '@sintetizing/storage';
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useComposerHistory } from '../../hooks/useComposerHistory.js';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useDrawerHistory } from '../../hooks/useDrawerHistory.js';
 import type {
   CreateProposalInput,
@@ -45,6 +50,7 @@ import {
   validateProposalDocument,
 } from '../ProposalDocumentFields.js';
 import { SelectMenu } from '../SelectMenu.js';
+import { SimilaritySuggestionsBanner } from '../SimilaritySuggestionsBanner.js';
 import { SubjectWorkshopPanel } from '../SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
 import { Button, Dialog, Field, Input } from '../ui/index.js';
@@ -183,6 +189,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   const [newTplCategoryId, setNewTplCategoryId] = useState('');
   const [newTplUseExamples, setNewTplUseExamples] = useState(true);
   const [newTplError, setNewTplError] = useState<string | null>(null);
+  const [dismissedSimilarKey, setDismissedSimilarKey] = useState<string | null>(null);
+  const [dismissedTitleOnlyWarning, setDismissedTitleOnlyWarning] = useState(false);
   const [visitNew, setVisitNew] = useState<{ key: string; ids: ReadonlySet<string> }>(() => ({
     key: '',
     ids: new Set(),
@@ -215,6 +223,104 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       myPubHex ? (subjectProposals.find((p) => p.supporterPubs.includes(myPubHex)) ?? null) : null,
     [myPubHex, subjectProposals],
   );
+  const proposalsCorpus = useMemo(
+    () => buildProposalsLexicalCorpus(subjectProposals),
+    [subjectProposals],
+  );
+  const templatesCorpus = useMemo(
+    () =>
+      buildLexicalCorpus(
+        props.templates.map((tpl) => ({
+          id: tpl.docIdHex,
+          item: tpl,
+          title: tpl.title,
+          body: tpl.body,
+        })),
+      ),
+    [props.templates],
+  );
+  const debouncedComposerDraft = useDebouncedValue(
+    useMemo(
+      () => ({
+        title: composerTitle,
+        deadlineInput: composerDeadlineInput,
+        fields: composerFields,
+      }),
+      [composerDeadlineInput, composerFields, composerTitle],
+    ),
+    280,
+  );
+  const debouncedNewTplTitle = useDebouncedValue(newTplTitle, 250);
+
+  const draftSimilarityReport = useMemo(() => {
+    if (!composer.open) {
+      return null;
+    }
+    const isFreeform = appliedTemplate === null;
+    const effectiveFields = isFreeform
+      ? debouncedComposerDraft.fields.filter((f) => !(f.kind === 'TEXT' && !f.text.trim()))
+      : debouncedComposerDraft.fields;
+    if (
+      composer.base === null &&
+      debouncedComposerDraft.title.trim().length < 4 &&
+      effectiveFields.length === 0
+    ) {
+      return null;
+    }
+    const effectiveDeadline =
+      localInputToUnixSeconds(debouncedComposerDraft.deadlineInput) ??
+      subject.deadlineUnixSeconds ??
+      null;
+    return analyzeProposalDraftSimilarity({
+      scope: subject.scope,
+      title: debouncedComposerDraft.title,
+      fields: effectiveFields,
+      deadlineUnixSeconds: effectiveDeadline,
+      baseProposal: composer.base,
+      existingProposals: subjectProposals,
+      corpus: proposalsCorpus,
+      minSimilarityScore: 0.52,
+      limit: 3,
+    });
+  }, [
+    appliedTemplate,
+    composer.base,
+    composer.open,
+    debouncedComposerDraft,
+    proposalsCorpus,
+    subject.deadlineUnixSeconds,
+    subject.scope,
+    subjectProposals,
+  ]);
+
+  const similarTemplates = useMemo(() => {
+    if (!templateModalSource || debouncedNewTplTitle.trim().length < 4) {
+      return [];
+    }
+    return searchLexicalCorpus(templatesCorpus, {
+      title: debouncedNewTplTitle,
+      minScore: 0.52,
+      limit: 2,
+    });
+  }, [debouncedNewTplTitle, templateModalSource, templatesCorpus]);
+
+  const activeExactDuplicate =
+    duplicateProposalMatch ??
+    (draftSimilarityReport && draftSimilarityReport.branchChangeKind !== 'UNCHANGED_FROM_BASE'
+      ? draftSimilarityReport.exactOpenDuplicate
+      : null);
+
+  const similarProposalsKey = draftSimilarityReport
+    ? draftSimilarityReport.similarProposals.map((item) => item.proposal.docIdHex).join(',')
+    : '';
+
+  const visibleSimilarProposals =
+    draftSimilarityReport &&
+    similarProposalsKey.length > 0 &&
+    dismissedSimilarKey !== similarProposalsKey
+      ? draftSimilarityReport.similarProposals
+      : [];
+
   const visitKey = `${communityId}:${subject.scope}`;
 
   // "Abriu, Viu, Está Visto": captura novidades na entrada e limpa o não-lido automaticamente
@@ -328,6 +434,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setDuplicateProposalMatch(null);
     setConfirmPublishOpen(false);
     setTemplateOfferDismissed(false);
+    setDismissedSimilarKey(null);
+    setDismissedTitleOnlyWarning(false);
   };
 
   const closeComposer = () => {
@@ -337,6 +445,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setDuplicateProposalMatch(null);
     setConfirmPublishOpen(false);
     setTemplateOfferDismissed(false);
+    setDismissedSimilarKey(null);
+    setDismissedTitleOnlyWarning(false);
   };
 
   const openCreateTemplateModal = (proposal: ProposalSummaryView) => {
@@ -661,16 +771,67 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       <div className="subject-stage-body">
         {composer.open ? (
           <div className="stack gap-2.5">
-            {duplicateProposalMatch && (
+            {composer.base && draftSimilarityReport?.branchChangeKind === 'UNCHANGED_FROM_BASE' && (
+              <div
+                className={`${duplicateProposalMatch ? 'banner banner--warning' : 'banner banner--info'} flex flex-wrap items-center justify-between gap-2`}
+                role="status"
+              >
+                <span className="flex items-center gap-2 text-xs font-medium">
+                  <MaterialIcon name="fork_right" className="shrink-0 text-[18px]" />
+                  <span>
+                    Esta ramificação ainda está idêntica à proposta original. Edite algum ponto
+                    antes de publicar
+                    {composer.base.isVotingOpen ? ' ou volte para apoiar a original.' : '.'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--outlined !min-h-[32px] !px-2.5 !text-xs"
+                  onClick={() => {
+                    const targetId = composer.base?.docIdHex;
+                    if (targetId) {
+                      closeComposer();
+                      openProposalPage(targetId);
+                    }
+                  }}
+                >
+                  <span>{composer.base.isVotingOpen ? 'Ir para original' : 'Ver original'}</span>
+                </button>
+              </div>
+            )}
+            {composer.base &&
+              draftSimilarityReport?.branchChangeKind === 'TITLE_ONLY_CHANGE' &&
+              !dismissedTitleOnlyWarning && (
+                <div
+                  className="banner banner--warning flex flex-wrap items-center justify-between gap-2"
+                  role="status"
+                >
+                  <span className="flex items-center gap-2 text-xs font-medium">
+                    <MaterialIcon name="warning" className="shrink-0 text-[18px]" />
+                    <span>
+                      Apenas o título foi alterado em relação à proposta original — os demais campos
+                      continuam idênticos.
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--outlined !min-h-[30px] !px-2 !text-xs"
+                    onClick={() => setDismissedTitleOnlyWarning(true)}
+                  >
+                    <span>Dispensar</span>
+                  </button>
+                </div>
+              )}
+            {activeExactDuplicate && (
               <div className="banner banner--warning flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Proposta existente: <strong>{duplicateProposalMatch.title}</strong>
+                  Proposta existente: <strong>{activeExactDuplicate.title}</strong>
                 </span>
                 <button
                   type="button"
                   className="btn btn--outlined"
                   onClick={() => {
-                    const targetId = duplicateProposalMatch.docIdHex;
+                    const targetId = activeExactDuplicate.docIdHex;
                     closeComposer();
                     openProposalPage(targetId);
                   }}
@@ -679,6 +840,59 @@ export function SubjectStageView(props: SubjectStageViewProps) {
                 </button>
               </div>
             )}
+            {!activeExactDuplicate &&
+              draftSimilarityReport?.exactClosedDuplicate &&
+              draftSimilarityReport.branchChangeKind !== 'UNCHANGED_FROM_BASE' && (
+                <div
+                  className="banner banner--info flex flex-wrap items-center justify-between gap-2"
+                  role="status"
+                >
+                  <span className="text-xs">
+                    Já existe uma proposta encerrada idêntica:{' '}
+                    <strong>{draftSimilarityReport.exactClosedDuplicate.title}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn--outlined !min-h-[30px] !px-2.5 !text-xs"
+                    onClick={() => {
+                      const targetId = draftSimilarityReport.exactClosedDuplicate?.docIdHex;
+                      if (targetId) {
+                        closeComposer();
+                        openProposalPage(targetId);
+                      }
+                    }}
+                  >
+                    <span>Ver encerrada</span>
+                  </button>
+                </div>
+              )}
+            <SimilaritySuggestionsBanner
+              heading="Propostas parecidas neste assunto"
+              subtitle={
+                visibleSimilarProposals.some((item) => item.sharedReferenceCount > 0)
+                  ? 'Encontramos referência/anexo em comum ou texto próximo — confira se vale apoiar ou comparar.'
+                  : 'Confira se alguma proposta existente já atende sua ideia antes de publicar.'
+              }
+              items={visibleSimilarProposals.map((item) => {
+                const statusLabel = item.proposal.isVotingOpen
+                  ? `Aberta · ${item.proposal.pickCount} ${item.proposal.pickCount === 1 ? 'apoio' : 'apoios'}`
+                  : item.proposal.status === 'APPROVED'
+                    ? 'Aprovada'
+                    : 'Encerrada';
+                return {
+                  id: item.proposal.docIdHex,
+                  title: item.proposal.title,
+                  meta: statusLabel,
+                  percent: item.percent,
+                  actionLabel: 'Abrir',
+                  onSelect: () => {
+                    closeComposer();
+                    openProposalPage(item.proposal.docIdHex);
+                  },
+                };
+              })}
+              onDismiss={() => setDismissedSimilarKey(similarProposalsKey)}
+            />
             <ProposalDocumentEditor
               subject={subject}
               baseProposal={composer.base}
@@ -1130,6 +1344,19 @@ export function SubjectStageView(props: SubjectStageViewProps) {
                 }}
               />
             </Field>
+            <SimilaritySuggestionsBanner
+              heading="Já existe um modelo parecido"
+              items={similarTemplates.map((match) => ({
+                id: match.id,
+                title: match.item.title,
+                meta: match.item.originSubjectTitle
+                  ? `Origem: ${match.item.originSubjectTitle}`
+                  : `${match.item.fields.length} campos`,
+                percent: match.percent,
+                actionLabel: 'Ver modelos',
+                onSelect: () => setTemplateModalSource(null),
+              }))}
+            />
             <Field label="Categoria de modelos">
               <SelectMenu
                 value={newTplCategoryId}

@@ -1,16 +1,20 @@
 import {
   BUILTIN_TEMPLATE_CATEGORIES,
+  buildLexicalCorpus,
   CommunityProjection,
   computeProposalContentHash,
+  extractProposalSearchSignature,
   instantiateTemplateFields,
   MemberView,
   ProposalFieldView,
   ProposalSummaryView,
   ProposalTemplateSummaryView,
+  searchLexicalCorpus,
   SubjectSummaryView,
   TemplateCategorySummaryView,
 } from '@sintetizing/domain';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
 import type {
   CreateProposalTemplateInput,
   CreateTemplateCategoryInput,
@@ -26,6 +30,7 @@ import {
   ProposalFieldsRenderer,
 } from './ProposalDocumentFields.js';
 import { SelectMenu } from './SelectMenu.js';
+import { SimilaritySuggestionsBanner } from './SimilaritySuggestionsBanner.js';
 import { SupportersCollapsible } from './SupportersCollapsible.js';
 import { Badge, Button, Dialog, Drawer, Field, Input, TabList } from './ui/index.js';
 
@@ -157,6 +162,38 @@ export function CommunityTemplatesView({
   const [tplFields, setTplFields] = useState<readonly ProposalFieldView[]>(() => [
     createDefaultField('TEXT'),
   ]);
+
+  const templatesCorpus = useMemo(
+    () =>
+      buildLexicalCorpus(
+        allTemplates.map((tpl) => {
+          const sig = extractProposalSearchSignature(tpl.fields);
+          return {
+            id: tpl.docIdHex,
+            item: tpl,
+            title: tpl.title,
+            body: sig.bodyText || tpl.body,
+            exactKeys: sig.exactKeys,
+          };
+        }),
+      ),
+    [allTemplates],
+  );
+  const debouncedTplTitle = useDebouncedValue(tplTitle, 280);
+  const debouncedTplFields = useDebouncedValue(tplFields, 280);
+  const similarNewTemplates = useMemo(() => {
+    if (drawerMode !== 'new-template' || debouncedTplTitle.trim().length < 4) {
+      return [];
+    }
+    const sig = extractProposalSearchSignature(debouncedTplFields);
+    return searchLexicalCorpus(templatesCorpus, {
+      title: debouncedTplTitle,
+      body: sig.bodyText,
+      exactKeys: sig.exactKeys,
+      minScore: 0.52,
+      limit: 3,
+    });
+  }, [debouncedTplFields, debouncedTplTitle, drawerMode, templatesCorpus]);
 
   const [forkTitle, setForkTitle] = useState('');
   const [forkDeadlinePlaceholder, setForkDeadlinePlaceholder] = useState('');
@@ -579,6 +616,26 @@ export function CommunityTemplatesView({
               Preencha os campos com exemplos ou instruções (ex.: “Ex.: Descreva o orçamento...”)
               para orientar quem criar propostas usando este modelo.
             </p>
+            {similarNewTemplates.length > 0 && (
+              <div className="mb-3">
+                <SimilaritySuggestionsBanner
+                  heading="Modelos parecidos já existem"
+                  subtitle="Você pode criar uma melhoria sobre um modelo existente em vez de duplicar."
+                  items={similarNewTemplates.map((match) => ({
+                    id: match.id,
+                    title: match.item.title,
+                    meta: `${match.item.fields.length} campos · ${match.item.pickCount} apoios`,
+                    percent: match.percent,
+                    actionLabel: 'Abrir modelo',
+                    onSelect: () => {
+                      setDrawerMode('closed');
+                      onSelectCategory(match.item.categoryId);
+                      onSelectTemplate(match.item.docIdHex);
+                    },
+                  }))}
+                />
+              </div>
+            )}
             <ProposalDocumentComposer
               modeLabel="Novo Modelo"
               submitLabel="publicar modelo"
