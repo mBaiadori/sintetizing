@@ -945,40 +945,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
             <div className="subview-scroll">
               <div className="subview-container">
                 <CommunitiesView
-                  myPubHex={myPubHex}
-                  selectedCommunity={explorer.selectedCommunity}
-                  projection={projection}
-                  generatedInviteCode={explorer.generatedInviteCode}
-                  activeTab={communitiesTab}
                   busy={explorer.busy}
                   seedProgress={explorer.seedProgress}
-                  onChangeTab={(nextTab) => {
-                    if (nextTab === 'add') {
-                      navigate({ kind: 'add-community' });
-                    } else if (explorer.selectedCommunityId) {
-                      navigate({
-                        kind: 'community-settings',
-                        communityId: explorer.selectedCommunityId,
-                        tab: nextTab,
-                      });
-                    }
-                  }}
-                  onGoToWorkspace={() => {
-                    if (explorer.selectedCommunityId) {
-                      navigate({
-                        kind: 'feed',
-                        communityId: explorer.selectedCommunityId,
-                      });
-                    }
-                  }}
                   onCreateCommunity={explorer.createCommunity}
                   onJoinWithInvite={explorer.joinWithInvite}
-                  onUpdateRelays={explorer.updateRelays}
-                  onProposeConfigVersion={explorer.proposeConfigVersion}
-                  onSupportConfigVersion={explorer.supportConfigVersion}
-                  onGenerateInvite={() => explorer.generateInvite()}
-                  onEndorseInvite={explorer.endorseInvite}
-                  onLeaveCommunity={explorer.leaveCommunity}
                   onSeedDataset={() => explorer.seedLargeDataset()}
                   onEnterPlayground={playgroundMode ? undefined : onEnterPlayground}
                 />
@@ -1240,6 +1210,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
           onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
           onGenerateInvite={() => explorer.generateInvite()}
           onEndorseInvite={explorer.endorseInvite}
+          onCombineGeneratedInvite={explorer.combineGeneratedInvite}
         />
       )}
 

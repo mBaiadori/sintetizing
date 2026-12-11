@@ -3,6 +3,7 @@ import { BUILTIN_TEMPLATE_CATEGORY_IDS, getTemplatePickScope } from '@sintetizin
 import type { CommunityRecord, LocalIdentity } from '@sintetizing/storage';
 import {
   calculateDocId,
+  COMMUNITY_ADVANCED_DEFAULTS,
   ConfigKind,
   createAuthorNameBlock,
   createBodyBlock,
@@ -445,7 +446,7 @@ export async function generateSeedDataset(params: {
       });
 
       let endorsementBytes: Uint8Array | null = null;
-      if (simMembers.length > 5) {
+      if (simMembers.length > COMMUNITY_ADVANCED_DEFAULTS.bootstrapMaxMembers.defaultValue) {
         const endorser = simMembers[mIdx % simMembers.length]!;
         endorsementBytes = await endorseSignedInvite({
           communityId,

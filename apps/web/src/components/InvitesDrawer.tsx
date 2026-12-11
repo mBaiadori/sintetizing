@@ -1,5 +1,10 @@
+import { bytesToHex } from '@noble/hashes/utils';
 import type { CommunityProjection } from '@sintetizing/domain';
-import { decodeInviteCode } from '@sintetizing/network';
+import {
+  decodeInviteCode,
+  extractInviteCodesFromText,
+  mergeInviteCodes,
+} from '@sintetizing/network';
 import { InvitePolicy, parseInviteProof } from '@sintetizing/wire';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
@@ -14,7 +19,9 @@ export interface InvitesDrawerProps {
   readonly busy: boolean;
   readonly onClose: () => void;
   readonly onGenerateInvite: () => Promise<void>;
-  readonly onEndorseInvite: (inviteCode: string) => Promise<void>;
+  readonly onEndorseInvite: (inviteCode: string | readonly string[]) => Promise<void>;
+  readonly onCombineGeneratedInvite?:
+    ((inviteCodes: string | readonly string[]) => Promise<void>) | undefined;
 }
 
 function copyText(text: string): void {
@@ -33,8 +40,11 @@ export function InvitesDrawer({
   onClose,
   onGenerateInvite,
   onEndorseInvite,
+  onCombineGeneratedInvite,
 }: InvitesDrawerProps) {
   const [endorseInput, setEndorseInput] = useState('');
+  const [combineInputs, setCombineInputs] = useState<string[]>(['']);
+  const [showCombineForm, setShowCombineForm] = useState(false);
   const [inviteSearchQuery, setInviteSearchQuery] = useState('');
   const [inviteFilter, setInviteFilter] = useState<'all' | 'mine' | 'sponsored' | 'endorsed'>(
     'all',
@@ -60,7 +70,9 @@ export function InvitesDrawer({
     setShowInviteRulesInfo(false);
     setShowGeneratedInvite(false);
     setShowEndorseForm(false);
+    setShowCombineForm(false);
     setEndorseInput('');
+    setCombineInputs(['']);
   }, [communityId]);
 
   useEffect(() => {
@@ -81,53 +93,92 @@ export function InvitesDrawer({
   const canGenerateInvite = Boolean(
     projection && isMyMemberActive && !isFounderBlocked && !isInCooldown,
   );
-  const cooldownNames = (inviteRules?.cooldownInviterPubs ?? []).map(
-    (hex) => projection?.members.find((m) => m.pubHex === hex)?.displayName ?? shortHex(hex),
-  );
+  const requiredEndorsements = inviteRules?.requiredEndorsementsEffective ?? 0;
+  const configuredEndorsements = inviteRules?.requiredEndorsementsConfigured ?? 1;
   const availableEndorsers = useMemo(() => {
-    const cooldownSet = new Set(inviteRules?.cooldownInviterPubs ?? []);
     return (projection?.members ?? []).filter(
-      (m) => m.status === 'ACTIVE' && m.pubHex !== myPubHex && !cooldownSet.has(m.pubHex),
+      (m) => m.status === 'ACTIVE' && m.pubHex !== myPubHex,
     );
-  }, [inviteRules?.cooldownInviterPubs, myPubHex, projection?.members]);
+  }, [myPubHex, projection?.members]);
 
   const generatedInviteMeta = useMemo(() => {
     if (!generatedInviteCode) return null;
     try {
       const decoded = decodeInviteCode(generatedInviteCode);
       const proof = parseInviteProof(decoded.proofBytes);
+      const endorserHexs = (decoded.endorsements ?? []).map((bytes) =>
+        bytesToHex(bytes.subarray(0, 32)),
+      );
       return {
-        hasEndorsement: decoded.endorsementBytes !== undefined,
+        inviterHex: bytesToHex(proof.inviterPub),
+        endorserHexs,
+        endorsementCount: endorserHexs.length,
         expiresAtMs: proof.expiresAtMs,
       };
     } catch {
-      return { hasEndorsement: false, expiresAtMs: null };
+      return {
+        inviterHex: null,
+        endorserHexs: [] as string[],
+        endorsementCount: 0,
+        expiresAtMs: null,
+      };
     }
   }, [generatedInviteCode]);
 
-  const endorseValidationError = useMemo(() => {
+  const endorsePreview = useMemo(() => {
     const trimmed = endorseInput.trim();
-    if (!trimmed) return null;
-    if (generatedInviteCode && trimmed === generatedInviteCode.trim()) {
-      return 'Você não pode co-assinar um convite gerado por você mesmo. Envie este código para outro membro ativo co-assinar.';
-    }
+    if (!trimmed) return { error: null, count: 0 };
     try {
-      const decoded = decodeInviteCode(trimmed);
+      const extracted = extractInviteCodesFromText(trimmed);
+      const decoded = mergeInviteCodes(extracted.length > 0 ? extracted : [trimmed]);
       if (decoded.communityId !== communityId) {
-        return 'Este convite pertence a outra comunidade.';
-      }
-      if (decoded.endorsementBytes !== undefined) {
-        return 'Este convite já possui dupla assinatura.';
+        return { error: 'Este convite pertence a outra comunidade.', count: 0 };
       }
       const parsed = parseInviteProof(decoded.proofBytes);
       if (parsed.expiresAtMs < Date.now()) {
-        return 'Este convite já expirou.';
+        return { error: 'Este convite já expirou.', count: 0 };
+      }
+      if (bytesToHex(parsed.inviterPub) === myPubHex) {
+        return {
+          error:
+            'Você é o padrinho deste convite. Se quiser juntar assinaturas de colegas, use "Juntar endossos" no convite gerado.',
+          count: 0,
+        };
+      }
+      const endorsers = (decoded.endorsements ?? []).map((b) => bytesToHex(b.subarray(0, 32)));
+      if (endorsers.includes(myPubHex)) {
+        return { error: 'Você já co-assinou este convite.', count: endorsers.length };
+      }
+      return { error: null, count: endorsers.length };
+    } catch (err: unknown) {
+      return {
+        error: err instanceof Error ? err.message : 'Código de convite inválido.',
+        count: 0,
+      };
+    }
+  }, [communityId, endorseInput, myPubHex]);
+  const endorseValidationError = endorsePreview.error;
+
+  const combineValidationError = useMemo(() => {
+    const rawCodes = combineInputs.flatMap((text) => extractInviteCodesFromText(text));
+    if (combineInputs.every((v) => !v.trim())) {
+      return null;
+    }
+    if (rawCodes.length === 0) {
+      return 'Cole ao menos um código stze-inv:... válido.';
+    }
+    try {
+      const merged = mergeInviteCodes(
+        generatedInviteCode ? [generatedInviteCode, ...rawCodes] : rawCodes,
+      );
+      if (merged.communityId !== communityId) {
+        return 'Os códigos não pertencem a esta comunidade.';
       }
       return null;
-    } catch {
-      return 'Código de convite inválido.';
+    } catch (err: unknown) {
+      return err instanceof Error ? err.message : 'Códigos incompatíveis para combinação.';
     }
-  }, [communityId, endorseInput, generatedInviteCode]);
+  }, [combineInputs, communityId, generatedInviteCode]);
 
   const memberNameByHex = useMemo(() => {
     const map = new Map<string, string>();
@@ -155,20 +206,20 @@ export function InvitesDrawer({
           inviteFilter === 'all' &&
           m.pubHex !== selectedInviteMemberHex &&
           m.invitedByPubHex !== selectedInviteMemberHex &&
-          m.endorsedByPubHex !== selectedInviteMemberHex
+          !m.endorsedByPubHexs.includes(selectedInviteMemberHex)
         ) {
           return false;
         }
         if (inviteFilter === 'sponsored' && m.invitedByPubHex !== inviteFilterTargetHex) {
           return false;
         }
-        if (inviteFilter === 'endorsed' && m.endorsedByPubHex !== inviteFilterTargetHex) {
+        if (inviteFilter === 'endorsed' && !m.endorsedByPubHexs.includes(inviteFilterTargetHex)) {
           return false;
         }
         if (
           inviteFilter === 'mine' &&
           m.invitedByPubHex !== inviteFilterTargetHex &&
-          m.endorsedByPubHex !== inviteFilterTargetHex
+          !m.endorsedByPubHexs.includes(inviteFilterTargetHex)
         ) {
           return false;
         }
@@ -177,13 +228,14 @@ export function InvitesDrawer({
         const sponsorName = m.invitedByPubHex
           ? (memberNameByHex.get(m.invitedByPubHex) ?? m.invitedByPubHex).toLowerCase()
           : '';
-        const endorserName = m.endorsedByPubHex
-          ? (memberNameByHex.get(m.endorsedByPubHex) ?? m.endorsedByPubHex).toLowerCase()
-          : '';
+        const endorsersText = m.endorsedByPubHexs
+          .map((hex) => memberNameByHex.get(hex) ?? hex)
+          .join(' ')
+          .toLowerCase();
         return (
           invitedName.includes(normalizedInviteSearch) ||
           sponsorName.includes(normalizedInviteSearch) ||
-          endorserName.includes(normalizedInviteSearch)
+          endorsersText.includes(normalizedInviteSearch)
         );
       }),
     [
@@ -206,6 +258,20 @@ export function InvitesDrawer({
     await onEndorseInvite(endorseInput);
     setEndorseInput('');
   };
+
+  const handleCombineSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onCombineGeneratedInvite || combineValidationError) return;
+    const rawCodes = combineInputs.flatMap((text) => extractInviteCodesFromText(text));
+    if (rawCodes.length === 0) return;
+    await onCombineGeneratedInvite(rawCodes);
+    setCombineInputs(['']);
+    setShowCombineForm(false);
+  };
+
+  const generatedEndorsementCount = generatedInviteMeta?.endorsementCount ?? 0;
+  const generatedNeedsMore = requiredEndorsements > generatedEndorsementCount;
+  const missingEndorsementsCount = Math.max(0, requiredEndorsements - generatedEndorsementCount);
 
   return (
     <>
@@ -309,38 +375,82 @@ export function InvitesDrawer({
               )}
 
               {showInviteRulesInfo && projection && inviteRules && (
-                <div className="kv-strip">
-                  <div className="kv-box">
-                    <span className="md-label-medium">Segurança de convites</span>
-                    <strong className="md-title-medium">
+                <div className="rounded-[var(--radius-md)] border border-outline-variant bg-surface-container/50 p-3 text-xs text-on-surface-variant">
+                  <div className="mb-1.5 font-semibold text-on-surface">
+                    Como funcionam os convites nesta comunidade
+                  </div>
+                  <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
+                    <li>
+                      <strong>Quem convida:</strong>{' '}
                       {isFounderOnly
-                        ? 'Somente fundador'
-                        : inviteRules.requiresEndorsement
-                          ? `Dupla confirmação (acima de ${inviteRules.bootstrapMaxMembers} membros)`
-                          : `Fase inicial (${activeMembersCount} de ${inviteRules.bootstrapMaxMembers}) · 1 assinatura`}
-                    </strong>
-                    {inviteRules.requiresEndorsement && (
-                      <span className="md-label-medium mt-1">
-                        Rotação: {inviteRules.rotationWindowSize} ingresso(s)
-                        {cooldownNames.length > 0
-                          ? ` · Em espera: ${cooldownNames.join(', ')}`
-                          : ''}
-                      </span>
+                        ? 'apenas o fundador pode gerar convites.'
+                        : 'qualquer membro ativo pode apadrinhar um novo participante.'}
+                    </li>
+                    {!isFounderOnly && (
+                      <li>
+                        <strong>Fase inicial:</strong> até{' '}
+                        <strong>{inviteRules.bootstrapMaxMembers}</strong> membros ativos, basta a
+                        assinatura do padrinho.
+                      </li>
                     )}
-                  </div>
+                    {!isFounderOnly && (
+                      <li>
+                        <strong>Endossos configurados:</strong>{' '}
+                        {configuredEndorsements === 0
+                          ? 'nenhum endosso adicional exigido.'
+                          : `${configuredEndorsements} endosso(s) de outros membros ativos após a fase inicial.`}
+                        {inviteRules.requiresEndorsement &&
+                          requiredEndorsements < configuredEndorsements && (
+                            <>
+                              {' '}
+                              (Ajustado automaticamente para <strong>
+                                {requiredEndorsements}
+                              </strong>{' '}
+                              porque há {activeMembersCount} membros ativos disponíveis no momento.)
+                            </>
+                          )}
+                      </li>
+                    )}
+                    {!isFounderOnly && inviteRules.requiresEndorsement && (
+                      <li>
+                        <strong>Rodízio:</strong> quem convidou aguarda{' '}
+                        {inviteRules.rotationWindowSize} entrada(s) antes de gerar outro convite,
+                        mas continua podendo endossar convites de colegas.
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
 
-                  <div className="kv-box">
-                    <span className="md-label-medium">Sua elegibilidade</span>
-                    <strong className="md-title-medium">
-                      {!isMyMemberActive
-                        ? 'Apenas membros ativos podem convidar'
-                        : isFounderBlocked
-                          ? 'Restrito ao fundador'
-                          : isInCooldown
-                            ? 'Em espera na rotação'
-                            : 'Elegível para apadrinhar'}
-                    </strong>
-                  </div>
+              {projection && isMyMemberActive && !isFounderOnly && requiredEndorsements > 0 && (
+                <div className="rounded-[var(--radius-sm)] border border-outline-variant/60 bg-surface-container/50 px-3 py-2.5 text-xs">
+                  {availableEndorsers.length > 0 ? (
+                    <div className="flex flex-col gap-1.5">
+                      <span className="font-medium text-on-surface-variant">
+                        Disponíveis para endossar agora ({availableEndorsers.length}):
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {availableEndorsers.map((m) => {
+                          const label = m.displayName ?? shortHex(m.pubHex);
+                          return (
+                            <span
+                              key={m.pubHex}
+                              className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface px-2 py-0.5 text-[11px] font-medium text-on-surface"
+                            >
+                              <span className="member-avatar h-4 w-4 text-[9px]" aria-hidden="true">
+                                {getInitials(label)}
+                              </span>
+                              <span>{label}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-on-surface-variant">
+                      Nenhum outro membro ativo disponível para endossar no momento.
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -350,21 +460,15 @@ export function InvitesDrawer({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold text-on-surface">
-                          {generatedInviteMeta?.hasEndorsement
-                            ? 'Convite endossado'
-                            : inviteRules?.requiresEndorsement
-                              ? 'Convite gerado (1/2 assinaturas)'
-                              : 'Convite pronto'}
+                          {requiredEndorsements === 0
+                            ? 'Convite pronto'
+                            : generatedNeedsMore
+                              ? `Convite com ${generatedEndorsementCount} de ${requiredEndorsements} endosso(s)`
+                              : `Convite endossado (${generatedEndorsementCount}/${requiredEndorsements})`}
                         </span>
-                        <span
-                          className={`chip ${
-                            inviteRules?.requiresEndorsement && !generatedInviteMeta?.hasEndorsement
-                              ? ''
-                              : 'chip--stze'
-                          }`}
-                        >
-                          {inviteRules?.requiresEndorsement && !generatedInviteMeta?.hasEndorsement
-                            ? 'Aguarda co-assinatura'
+                        <span className={`chip ${generatedNeedsMore ? '' : 'chip--stze'}`}>
+                          {generatedNeedsMore
+                            ? `Falta(m) ${missingEndorsementsCount}`
                             : 'Pronto para uso'}
                         </span>
                       </div>
@@ -418,54 +522,123 @@ export function InvitesDrawer({
                     </button>
                   </div>
 
-                  {inviteRules?.requiresEndorsement && !generatedInviteMeta?.hasEndorsement && (
-                    <div className="flex flex-col gap-2">
-                      <div
-                        className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-warning/40 bg-warning-container px-3 py-2 text-xs font-medium text-on-warning-container"
-                        role="status"
-                      >
-                        <MaterialIcon name="warning" className="gov-icon-xs mt-0.5 shrink-0" />
-                        <span>
-                          Falta 1 assinatura: envie este código para outro membro ativo co-assinar
-                          antes de compartilhar com o convidado.
+                  {generatedInviteMeta && generatedInviteMeta.endorserHexs.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-on-surface-variant">
+                      <span>Endossado por:</span>
+                      {generatedInviteMeta.endorserHexs.map((hex) => (
+                        <span
+                          key={hex}
+                          className="rounded-full bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface"
+                        >
+                          {memberNameByHex.get(hex) ?? shortHex(hex)}
                         </span>
-                      </div>
+                      ))}
+                    </div>
+                  )}
 
-                      <div className="rounded-[var(--radius-sm)] border border-outline-variant/60 bg-surface-container/50 px-3 py-2 text-xs">
-                        {availableEndorsers.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-on-surface-variant">
-                              Disponíveis na rotação ({availableEndorsers.length}):
-                            </span>
-                            {availableEndorsers.slice(0, 3).map((m) => {
-                              const label = m.displayName ?? shortHex(m.pubHex);
-                              return (
-                                <span
-                                  key={m.pubHex}
-                                  className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface px-2 py-0.5 text-[11px] font-medium text-on-surface"
+                  {generatedNeedsMore && (
+                    <div
+                      className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-warning/40 bg-warning-container px-3 py-2 text-xs font-medium text-on-warning-container"
+                      role="status"
+                    >
+                      <MaterialIcon name="warning" className="gov-icon-xs mt-0.5 shrink-0" />
+                      <span>
+                        Falta(m) {missingEndorsementsCount} endosso(s): envie este código para{' '}
+                        {missingEndorsementsCount === 1
+                          ? 'um membro disponível co-assinar'
+                          : 'membros disponíveis co-assinarem'}{' '}
+                        antes de compartilhar com o convidado.
+                      </span>
+                    </div>
+                  )}
+
+                  {onCombineGeneratedInvite && !isFounderOnly && (
+                    <div className="flex flex-col gap-2 border-t border-outline-variant/50 pt-2">
+                      <button
+                        type="button"
+                        className="btn btn--xs btn--ghost self-start"
+                        onClick={() => setShowCombineForm((prev) => !prev)}
+                        aria-expanded={showCombineForm}
+                      >
+                        <MaterialIcon name="published_with_changes" className="gov-icon-xs" />
+                        <span>
+                          {showCombineForm
+                            ? 'Ocultar combinação de endossos'
+                            : 'Juntar códigos devolvidos por colegas'}
+                        </span>
+                      </button>
+
+                      {showCombineForm && (
+                        <form
+                          className="flex flex-col gap-2"
+                          onSubmit={(e) => void handleCombineSubmit(e)}
+                        >
+                          <p className="m-0 text-xs text-on-surface-variant">
+                            Se mais de uma pessoa endossou este convite ao mesmo tempo, cole os
+                            códigos devolvidos para somar todas as assinaturas.
+                          </p>
+                          {combineInputs.map((val, idx) => (
+                            <div key={idx} className="flex items-start gap-1.5">
+                              <textarea
+                                className="textarea mono min-h-[56px] flex-1"
+                                value={val}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
+                                  setCombineInputs((prev) =>
+                                    prev.map((item, i) => (i === idx ? nextVal : item)),
+                                  );
+                                }}
+                                placeholder={`Código endossado #${idx + 1} (stze-inv:...)`}
+                                aria-label={`Código endossado ${idx + 1}`}
+                              />
+                              {combineInputs.length > 1 && (
+                                <button
+                                  type="button"
+                                  className="icon-btn shrink-0"
+                                  onClick={() =>
+                                    setCombineInputs((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  title="Remover campo"
+                                  aria-label="Remover campo"
                                 >
-                                  <span
-                                    className="member-avatar h-4 w-4 text-[9px]"
-                                    aria-hidden="true"
-                                  >
-                                    {getInitials(label)}
-                                  </span>
-                                  <span>{label}</span>
-                                </span>
-                              );
-                            })}
-                            {availableEndorsers.length > 3 && (
-                              <span className="text-[11px] text-on-surface-variant">
-                                +{availableEndorsers.length - 3}
-                              </span>
-                            )}
+                                  <MaterialIcon name="close" className="gov-icon-xs" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          {combineValidationError && (
+                            <div
+                              className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-error/60 bg-warning-container px-3 py-2 text-xs font-medium text-error"
+                              role="alert"
+                            >
+                              <MaterialIcon name="error" className="gov-icon-xs mt-0.5 shrink-0" />
+                              <span>{combineValidationError}</span>
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              className="btn btn--xs btn--outlined"
+                              onClick={() => setCombineInputs((prev) => [...prev, ''])}
+                            >
+                              <MaterialIcon name="add" className="gov-icon-xs" />
+                              <span>Outro código</span>
+                            </button>
+                            <button
+                              type="submit"
+                              className="btn btn--xs btn--tonal"
+                              disabled={
+                                busy ||
+                                combineInputs.every((v) => !v.trim()) ||
+                                Boolean(combineValidationError)
+                              }
+                            >
+                              <MaterialIcon name="published_with_changes" className="gov-icon-xs" />
+                              <span>Combinar assinaturas</span>
+                            </button>
                           </div>
-                        ) : (
-                          <span className="text-on-surface-variant">
-                            Nenhum membro ativo disponível fora da rotação no momento.
-                          </span>
-                        )}
-                      </div>
+                        </form>
+                      )}
                     </div>
                   )}
                 </div>
@@ -499,8 +672,15 @@ export function InvitesDrawer({
                       className="textarea mono"
                       value={endorseInput}
                       onChange={(e) => setEndorseInput(e.target.value)}
-                      placeholder="Cole aqui o código de convite enviado pelo padrinho"
+                      placeholder="Cole aqui o código de convite enviado pelo padrinho (ou já parcialmente endossado)"
                     />
+                    {endorseInput.trim() && !endorseValidationError && (
+                      <p className="mt-1.5 text-xs text-on-surface-variant">
+                        Assinaturas atuais neste código: {endorsePreview.count}
+                        {requiredEndorsements > 0 ? ` de ${requiredEndorsements}` : ''} (será
+                        adicionada a sua).
+                      </p>
+                    )}
                     {endorseValidationError && (
                       <div
                         className="mt-2 flex items-start gap-2 rounded-[var(--radius-sm)] border border-error/60 bg-warning-container px-3 py-2 text-xs font-medium text-error"
@@ -650,9 +830,10 @@ export function InvitesDrawer({
                       const sponsorName = m.invitedByPubHex
                         ? (memberNameByHex.get(m.invitedByPubHex) ?? shortHex(m.invitedByPubHex))
                         : '—';
-                      const endorserName = m.endorsedByPubHex
-                        ? (memberNameByHex.get(m.endorsedByPubHex) ?? shortHex(m.endorsedByPubHex))
-                        : null;
+                      const endorserNames = m.endorsedByPubHexs.map(
+                        (hex) => memberNameByHex.get(hex) ?? shortHex(hex),
+                      );
+                      const endorserSummary = endorserNames.join(', ');
                       const isExpanded = expandedInvitePubHex === m.pubHex;
                       return (
                         <div
@@ -684,13 +865,13 @@ export function InvitesDrawer({
                                   />
                                   <span className="truncate">{sponsorName}</span>
                                 </span>
-                                {endorserName && (
+                                {endorserSummary && (
                                   <span
                                     className="inline-flex items-center gap-1"
-                                    title={`Co-assinado por ${endorserName}`}
+                                    title={`Co-assinado por ${endorserSummary}`}
                                   >
                                     <span aria-hidden="true">✓</span>
-                                    <span className="truncate">{endorserName}</span>
+                                    <span className="truncate">{endorserSummary}</span>
                                   </span>
                                 )}
                               </div>
@@ -715,11 +896,11 @@ export function InvitesDrawer({
                                   Convidado por <strong>{sponsorName}</strong>
                                 </span>
                               </span>
-                              {endorserName && (
+                              {endorserSummary && (
                                 <span className="inline-flex items-center gap-1.5">
                                   <MaterialIcon name="verified_user" className="gov-icon-xs" />
                                   <span>
-                                    Co-assinado por <strong>{endorserName}</strong>
+                                    Co-assinado por <strong>{endorserSummary}</strong>
                                   </span>
                                 </span>
                               )}

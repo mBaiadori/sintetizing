@@ -5,6 +5,7 @@ import {
   COMMUNITY_ADVANCED_DEFAULTS,
   type CommunityAdvancedParams,
   ConfigKind,
+  DEFAULT_INVITE_ENDORSEMENTS,
   DeliberationMode,
   DocType,
   DraftStatus,
@@ -21,6 +22,7 @@ import {
   readDraftIdBlock,
   readDraftStatusBlock,
   readInactivityDaysBlock,
+  readInviteEndorsementsBlock,
   readInvitePolicyBlock,
   readInvtEnabledBlock,
   readInvtQuorumPctBlock,
@@ -90,8 +92,8 @@ export const INVITE_BOOTSTRAP_MAX_MEMBERS =
   COMMUNITY_ADVANCED_DEFAULTS.bootstrapMaxMembers.defaultValue;
 
 /**
- * Calcula a janela de rotação (cooldown) para padrinhos de convite.
- * Durante o bootstrap (N <= 5) ou quando a política é FOUNDER_ONLY, retorna 0.
+ * Calcula a janela de rotação (cooldown) para padrinhos de convite,
+ * garantindo que ao menos 1 membro ativo permaneça elegível (anti-deadlock).
  */
 export function computeInviteRotationWindow(
   activeMemberCount: number,
@@ -99,10 +101,39 @@ export function computeInviteRotationWindow(
   bootstrapMaxMembers: number = INVITE_BOOTSTRAP_MAX_MEMBERS,
   maxRotationWindow: number = COMMUNITY_ADVANCED_DEFAULTS.inviteRotationWindow.defaultValue,
 ): number {
-  if (invitePolicy === InvitePolicy.FOUNDER_ONLY || activeMemberCount <= bootstrapMaxMembers) {
+  if (
+    invitePolicy === InvitePolicy.FOUNDER_ONLY ||
+    activeMemberCount <= bootstrapMaxMembers ||
+    activeMemberCount <= 1
+  ) {
     return 0;
   }
-  return Math.max(1, Math.min(maxRotationWindow, Math.floor((activeMemberCount - 1) / 3)));
+  const rawWindow = Math.max(
+    1,
+    Math.min(maxRotationWindow, Math.floor((activeMemberCount - 1) / 3)),
+  );
+  return Math.min(rawWindow, Math.max(0, activeMemberCount - 1));
+}
+
+/**
+ * Calcula quantos endossos distintos são efetivamente exigidos dado o total de membros ativos.
+ * Quando há menos membros ativos disponíveis além do padrinho do que o valor configurado,
+ * reduz automaticamente para `activeMemberCount - 1` (anti-deadlock).
+ */
+export function computeEffectiveRequiredEndorsements(params: {
+  readonly activeMemberCount: number;
+  readonly invitePolicy: InvitePolicyValue;
+  readonly bootstrapMaxMembers: number;
+  readonly configuredEndorsements: number;
+}): number {
+  if (
+    params.invitePolicy === InvitePolicy.FOUNDER_ONLY ||
+    params.activeMemberCount <= params.bootstrapMaxMembers ||
+    params.configuredEndorsements <= 0
+  ) {
+    return 0;
+  }
+  return Math.min(params.configuredEndorsements, Math.max(0, params.activeMemberCount - 1));
 }
 
 export { computeQuorumRequired };
@@ -187,6 +218,7 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
   const quorumBlock = env.doc.blocks.find((b) => b.tag === Tag.QUORUM_PCT);
   const inactivityBlock = env.doc.blocks.find((b) => b.tag === Tag.INACTIVITY_DAYS);
   const invitePolicyBlock = env.doc.blocks.find((b) => b.tag === Tag.INVITE_POLICY);
+  const inviteEndorsementsBlock = env.doc.blocks.find((b) => b.tag === Tag.INVITE_ENDORSEMENTS);
   const parentBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_HASH);
   const parentCommBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_COMMUNITY_HASH);
   const invtEnabledBlock = env.doc.blocks.find((b) => b.tag === Tag.INVT_ENABLED);
@@ -216,6 +248,9 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
     invitePolicy: invitePolicyBlock
       ? readInvitePolicyBlock(invitePolicyBlock)
       : InvitePolicy.ANY_ACTIVE_MEMBER,
+    inviteEndorsements: inviteEndorsementsBlock
+      ? readInviteEndorsementsBlock(inviteEndorsementsBlock)
+      : DEFAULT_INVITE_ENDORSEMENTS,
     parentCommunityHashHex: parentCommBlock ? bytesToHex(parentCommBlock.value) : null,
     invtEnabled: invtEnabledBlock ? readInvtEnabledBlock(invtEnabledBlock) : false,
     invtQuorumPct: invtQuorumBlock ? readInvtQuorumPctBlock(invtQuorumBlock) : null,
@@ -982,6 +1017,8 @@ export async function projectCommunityState(
       activeMemberCount: 0,
       inviteRules: {
         bootstrapMaxMembers: INVITE_BOOTSTRAP_MAX_MEMBERS,
+        requiredEndorsementsConfigured: DEFAULT_INVITE_ENDORSEMENTS,
+        requiredEndorsementsEffective: 0,
         requiresEndorsement: false,
         rotationWindowSize: 0,
         cooldownInviterPubs: [],
@@ -1028,6 +1065,7 @@ export async function projectCommunityState(
     isFounder: true,
     invitedByPubHex: null,
     endorsedByPubHex: null,
+    endorsedByPubHexs: [],
     joinedAtMs: genesis.timestampMs,
     lastActivityMs: genesis.timestampMs,
     activityTimestamps: [genesis.timestampMs],
@@ -1057,7 +1095,191 @@ export async function projectCommunityState(
     }
   }
 
-  // Processa entradas MEMB_JOIN por convite assinado em ordem cronológica
+  // Pré-coleta todos os COMMUNITY_PICK para avançar a linha do tempo .cmnt causalmente antes de cada MEMB_JOIN
+  const allCommunityPicks: PickEventRecord[] = [];
+  for (const env of verified) {
+    if (env.doc.docType !== DocType.COMMUNITY_PICK || env.scope !== communityId) {
+      continue;
+    }
+    const targetBlock = env.doc.blocks.find((b) => b.tag === Tag.PICK_TARGET);
+    if (!targetBlock) {
+      continue;
+    }
+    const target = readPickTargetBlock(targetBlock);
+    if (!target.targetHash) {
+      continue;
+    }
+    allCommunityPicks.push({
+      docIdHex: env.docIdHex,
+      scope: env.scope,
+      authorPubHex: env.authorPubHex,
+      seq: env.doc.seq,
+      timestampMs: env.timestampMs,
+      targetHex: bytesToHex(target.targetHash),
+    });
+  }
+  allCommunityPicks.sort(compareChronological);
+
+  // Estado causal da cadeia .cmnt (v1 -> v2 -> v3...)
+  let currentActive: ParsedCmntDraft = genesis;
+  let currentActivatedAtMs = genesis.timestampMs;
+  const timeline: ConfigTimelineEntry[] = [{ draft: genesis, activatedAtMs: genesis.timestampMs }];
+  const activatedAtMap = new Map<string, number>([[genesis.docIdHex, genesis.timestampMs]]);
+  const versionIndexMap = new Map<string, number>([[genesis.docIdHex, 1]]);
+  const statusMap = new Map<string, ConfigVersionStatus>([[genesis.docIdHex, 'ACTIVE']]);
+  const resolvedAdvancedParamsById = new Map<string, CommunityAdvancedParams>([
+    [
+      genesis.docIdHex,
+      resolveCommunityAdvancedParams(
+        getDefaultCommunityAdvancedParams(),
+        genesis.advancedParamsPatch,
+      ),
+    ],
+  ]);
+  const childrenMap = new Map<string, ParsedCmntDraft[]>();
+
+  for (const draft of cmntDrafts) {
+    if (draft.parentHashHex) {
+      const list = childrenMap.get(draft.parentHashHex) ?? [];
+      list.push(draft);
+      childrenMap.set(draft.parentHashHex, list);
+    }
+  }
+
+  let nextVersionNum = 2;
+  const visitedConfigs = new Set<string>([genesis.docIdHex]);
+
+  const advanceConfigTimeline = (maxTimestampMs: number, allowNowFallback: boolean): void => {
+    while (true) {
+      const children = (childrenMap.get(currentActive.docIdHex) ?? []).filter(
+        (c) => !visitedConfigs.has(c.docIdHex),
+      );
+      if (children.length === 0) {
+        break;
+      }
+
+      let winner: ParsedCmntDraft | null = null;
+      let winnerActivatedAtMs = 0;
+
+      const eligiblePicks = allCommunityPicks.filter((pick) => {
+        if (pick.timestampMs > maxTimestampMs) {
+          return false;
+        }
+        const member = membersMap.get(pick.authorPubHex);
+        return member !== undefined && member.joinedAtMs <= pick.timestampMs;
+      });
+
+      const runningPicks = new Map<string, PickEventRecord>();
+      for (const pick of eligiblePicks) {
+        const prev = runningPicks.get(pick.authorPubHex);
+        if (!prev || isNewerSeqOrTime(pick, prev)) {
+          runningPicks.set(pick.authorPubHex, pick);
+        }
+
+        if (pick.timestampMs < currentActivatedAtMs) {
+          continue;
+        }
+
+        const activeAtPick = getActiveMembersAtJoin(
+          membersMap,
+          activityByPub,
+          leavesByPub,
+          currentActive.inactivityDays,
+          pick.timestampMs,
+        );
+        const requiredAtPick = computeQuorumRequired(activeAtPick.size, currentActive.quorumPct);
+        if (activeAtPick.size === 0 || requiredAtPick <= 0) {
+          continue;
+        }
+
+        let bestChild: ParsedCmntDraft | null = null;
+        let bestCount = -1;
+        for (const child of children) {
+          if (child.timestampMs > pick.timestampMs) {
+            continue;
+          }
+          let count = 0;
+          for (const authorHex of activeAtPick) {
+            if (runningPicks.get(authorHex)?.targetHex === child.docIdHex) {
+              count += 1;
+            }
+          }
+          if (count >= requiredAtPick) {
+            if (
+              bestChild === null ||
+              count > bestCount ||
+              (count === bestCount && compareChronological(child, bestChild) < 0)
+            ) {
+              bestChild = child;
+              bestCount = count;
+            }
+          }
+        }
+
+        if (bestChild) {
+          winner = bestChild;
+          winnerActivatedAtMs = pick.timestampMs;
+          break;
+        }
+      }
+
+      if (!winner && allowNowFallback) {
+        const latestEligiblePicks = latestPickByAuthor(eligiblePicks);
+        const activeAtNow = getActiveMembersAtJoin(
+          membersMap,
+          activityByPub,
+          leavesByPub,
+          currentActive.inactivityDays,
+          nowMs,
+        );
+        const requiredAtNow = computeQuorumRequired(activeAtNow.size, currentActive.quorumPct);
+        if (activeAtNow.size > 0 && requiredAtNow > 0) {
+          let bestCount = -1;
+          for (const child of children) {
+            let count = 0;
+            for (const authorHex of activeAtNow) {
+              if (latestEligiblePicks.get(authorHex)?.targetHex === child.docIdHex) {
+                count += 1;
+              }
+            }
+            if (count >= requiredAtNow) {
+              if (
+                winner === null ||
+                count > bestCount ||
+                (count === bestCount && compareChronological(child, winner) < 0)
+              ) {
+                winner = child;
+                bestCount = count;
+                winnerActivatedAtMs = Math.max(currentActivatedAtMs, child.timestampMs, nowMs);
+              }
+            }
+          }
+        }
+      }
+
+      if (!winner) {
+        break;
+      }
+
+      statusMap.set(currentActive.docIdHex, 'SUPERSEDED');
+      statusMap.set(winner.docIdHex, 'ACTIVE');
+      versionIndexMap.set(winner.docIdHex, nextVersionNum++);
+      activatedAtMap.set(winner.docIdHex, winnerActivatedAtMs);
+      const parentAdvanced =
+        resolvedAdvancedParamsById.get(currentActive.docIdHex) ??
+        getDefaultCommunityAdvancedParams();
+      resolvedAdvancedParamsById.set(
+        winner.docIdHex,
+        resolveCommunityAdvancedParams(parentAdvanced, winner.advancedParamsPatch),
+      );
+      visitedConfigs.add(winner.docIdHex);
+      timeline.push({ draft: winner, activatedAtMs: winnerActivatedAtMs });
+      currentActive = winner;
+      currentActivatedAtMs = winnerActivatedAtMs;
+    }
+  };
+
+  // Processa entradas MEMB_JOIN por convite assinado em ordem cronológica contra o .cmnt vigente no momento
   const joinPackets = verified
     .filter((v) => v.doc.docType === DocType.MEMB_JOIN && v.scope === communityId)
     .sort(compareChronological);
@@ -1086,11 +1308,19 @@ export async function projectCommunityState(
     if (usedInviteKeys.has(inviteKey)) {
       continue;
     }
+
+    advanceConfigTimeline(joinTs, false);
+    const activeAdvancedAtJoin =
+      resolvedAdvancedParamsById.get(currentActive.docIdHex) ?? getDefaultCommunityAdvancedParams();
+
     const inviter = membersMap.get(inviterHex);
     if (!inviter) {
       continue;
     }
-    if (genesis.invitePolicy === InvitePolicy.FOUNDER_ONLY && inviterHex !== genesis.authorPubHex) {
+    if (
+      currentActive.invitePolicy === InvitePolicy.FOUNDER_ONLY &&
+      inviterHex !== genesis.authorPubHex
+    ) {
       continue;
     }
 
@@ -1098,48 +1328,66 @@ export async function projectCommunityState(
       membersMap,
       activityByPub,
       leavesByPub,
-      genesis.inactivityDays,
+      currentActive.inactivityDays,
       joinTs,
     );
     if (!activeAtJoin.has(inviterHex)) {
       continue;
     }
 
-    const requiresEndorsement =
-      genesis.invitePolicy !== InvitePolicy.FOUNDER_ONLY &&
-      activeAtJoin.size > INVITE_BOOTSTRAP_MAX_MEMBERS;
+    const activePolicyAtJoin = currentActive.invitePolicy;
+    const bootstrapMaxAtJoin = activeAdvancedAtJoin.bootstrapMaxMembers;
+    const effectiveRequiredEndorsements = computeEffectiveRequiredEndorsements({
+      activeMemberCount: activeAtJoin.size,
+      invitePolicy: activePolicyAtJoin,
+      bootstrapMaxMembers: bootstrapMaxAtJoin,
+      configuredEndorsements: currentActive.inviteEndorsements,
+    });
 
-    if (requiresEndorsement) {
-      const windowSize = computeInviteRotationWindow(activeAtJoin.size, genesis.invitePolicy);
+    if (
+      activePolicyAtJoin !== InvitePolicy.FOUNDER_ONLY &&
+      activeAtJoin.size > bootstrapMaxAtJoin
+    ) {
+      const windowSize = computeInviteRotationWindow(
+        activeAtJoin.size,
+        activePolicyAtJoin,
+        bootstrapMaxAtJoin,
+        activeAdvancedAtJoin.inviteRotationWindow,
+      );
       const cooldownInviters = computeCooldownInviters(acceptedJoins, activeAtJoin, windowSize);
       if (cooldownInviters.includes(inviterHex)) {
         continue;
       }
     }
 
-    let endorsedByPubHex: string | null = null;
-    const endorsementBlock = joinEnv.doc.blocks.find((b) => b.tag === Tag.INVITE_ENDORSEMENT);
-    if (endorsementBlock) {
+    const validEndorsers: string[] = [];
+    const seenEndorsers = new Set<string>();
+    const endorsementBlocks = joinEnv.doc.blocks.filter((b) => b.tag === Tag.INVITE_ENDORSEMENT);
+    for (const endorsementBlock of endorsementBlocks) {
       const verifiedEndorsement = await verifyInviteEndorsement(
         communityId,
         inviteBlock.value,
         endorsementBlock.value,
       );
-      if (verifiedEndorsement) {
-        const endorserHex = bytesToHex(verifiedEndorsement.endorserPub);
-        if (
-          endorserHex !== inviterHex &&
-          endorserHex !== joinEnv.authorPubHex &&
-          activeAtJoin.has(endorserHex)
-        ) {
-          endorsedByPubHex = endorserHex;
-        }
+      if (!verifiedEndorsement) {
+        continue;
+      }
+      const endorserHex = bytesToHex(verifiedEndorsement.endorserPub);
+      if (
+        endorserHex !== inviterHex &&
+        endorserHex !== joinEnv.authorPubHex &&
+        activeAtJoin.has(endorserHex) &&
+        !seenEndorsers.has(endorserHex)
+      ) {
+        seenEndorsers.add(endorserHex);
+        validEndorsers.push(endorserHex);
       }
     }
 
-    if (requiresEndorsement && !endorsedByPubHex) {
+    if (validEndorsers.length < effectiveRequiredEndorsements) {
       continue;
     }
+    const endorsedByPubHex = validEndorsers[0] ?? null;
 
     const existing = membersMap.get(joinEnv.authorPubHex);
     const hasLeftBeforeJoin =
@@ -1157,6 +1405,7 @@ export async function projectCommunityState(
         isFounder: false,
         invitedByPubHex: inviterHex,
         endorsedByPubHex,
+        endorsedByPubHexs: validEndorsers,
         joinedAtMs: joinTs,
         lastActivityMs: joinTs,
         activityTimestamps: [joinTs],
@@ -1173,6 +1422,7 @@ export async function projectCommunityState(
       existing.leftSeq = null;
       existing.invitedByPubHex = inviterHex;
       existing.endorsedByPubHex = endorsedByPubHex;
+      existing.endorsedByPubHexs = validEndorsers;
       existing.joinedAtMs = joinTs;
       existing.lastActivityMs = Math.max(existing.lastActivityMs, joinTs);
       existing.activityTimestamps.push(joinTs);
@@ -1186,6 +1436,9 @@ export async function projectCommunityState(
       acceptedJoins.push({ inviterHex, memberPubHex: joinEnv.authorPubHex });
     }
   }
+
+  // Consolida ativações .cmnt restantes até nowMs (incluindo fallback por inatividade atual)
+  advanceConfigTimeline(Number.POSITIVE_INFINITY, true);
 
   // Consolida nomes, atividade recente, picks e saídas voluntárias
   for (const env of sortedVerified) {
@@ -1258,147 +1511,6 @@ export async function projectCommunityState(
   const sortedCommunityPicks = [...communityPicksRaw].sort(compareChronological);
   const latestCommunityPickMap = latestPickByAuthor(sortedCommunityPicks);
 
-  // Resolução iterativa da cadeia .cmnt (v1 -> v2 -> v3...) com linha do tempo histórica (activatedAtMs)
-  let currentActive: ParsedCmntDraft = genesis;
-  let currentActivatedAtMs = genesis.timestampMs;
-  const timeline: ConfigTimelineEntry[] = [{ draft: genesis, activatedAtMs: genesis.timestampMs }];
-  const activatedAtMap = new Map<string, number>([[genesis.docIdHex, genesis.timestampMs]]);
-  const versionIndexMap = new Map<string, number>([[genesis.docIdHex, 1]]);
-  const statusMap = new Map<string, ConfigVersionStatus>([[genesis.docIdHex, 'ACTIVE']]);
-  const resolvedAdvancedParamsById = new Map<string, CommunityAdvancedParams>([
-    [
-      genesis.docIdHex,
-      resolveCommunityAdvancedParams(
-        getDefaultCommunityAdvancedParams(),
-        genesis.advancedParamsPatch,
-      ),
-    ],
-  ]);
-  const childrenMap = new Map<string, ParsedCmntDraft[]>();
-
-  for (const draft of cmntDrafts) {
-    if (draft.parentHashHex) {
-      const list = childrenMap.get(draft.parentHashHex) ?? [];
-      list.push(draft);
-      childrenMap.set(draft.parentHashHex, list);
-    }
-  }
-
-  let nextVersionNum = 2;
-  const visitedConfigs = new Set<string>([genesis.docIdHex]);
-
-  while (true) {
-    const children = (childrenMap.get(currentActive.docIdHex) ?? []).filter(
-      (c) => !visitedConfigs.has(c.docIdHex),
-    );
-    if (children.length === 0) {
-      break;
-    }
-
-    let winner: ParsedCmntDraft | null = null;
-    let winnerActivatedAtMs = 0;
-
-    // Replay cronológico para determinar em qual timestamp exato a nova .cmnt atingiu quórum
-    const runningPicks = new Map<string, PickEventRecord>();
-    for (const pick of sortedCommunityPicks) {
-      const prev = runningPicks.get(pick.authorPubHex);
-      if (!prev || isNewerSeqOrTime(pick, prev)) {
-        runningPicks.set(pick.authorPubHex, pick);
-      }
-
-      if (pick.timestampMs < currentActivatedAtMs) {
-        continue;
-      }
-
-      const activeAtPick = getActiveMembersSetAt(
-        membersMap,
-        currentActive.inactivityDays,
-        pick.timestampMs,
-      );
-      const requiredAtPick = computeQuorumRequired(activeAtPick.size, currentActive.quorumPct);
-      if (activeAtPick.size === 0 || requiredAtPick <= 0) {
-        continue;
-      }
-
-      let bestChild: ParsedCmntDraft | null = null;
-      let bestCount = -1;
-      for (const child of children) {
-        if (child.timestampMs > pick.timestampMs) {
-          continue;
-        }
-        let count = 0;
-        for (const authorHex of activeAtPick) {
-          if (runningPicks.get(authorHex)?.targetHex === child.docIdHex) {
-            count += 1;
-          }
-        }
-        if (count >= requiredAtPick) {
-          if (
-            bestChild === null ||
-            count > bestCount ||
-            (count === bestCount && compareChronological(child, bestChild) < 0)
-          ) {
-            bestChild = child;
-            bestCount = count;
-          }
-        }
-      }
-
-      if (bestChild) {
-        winner = bestChild;
-        winnerActivatedAtMs = pick.timestampMs;
-        break;
-      }
-    }
-
-    // Fallback no instante nowMs caso inatividade recente de membros tenha reduzido o denominador
-    if (!winner) {
-      const activeAtNow = getActiveMembersSetAt(membersMap, currentActive.inactivityDays, nowMs);
-      const requiredAtNow = computeQuorumRequired(activeAtNow.size, currentActive.quorumPct);
-      if (activeAtNow.size > 0 && requiredAtNow > 0) {
-        let bestCount = -1;
-        for (const child of children) {
-          let count = 0;
-          for (const authorHex of activeAtNow) {
-            if (latestCommunityPickMap.get(authorHex)?.targetHex === child.docIdHex) {
-              count += 1;
-            }
-          }
-          if (count >= requiredAtNow) {
-            if (
-              winner === null ||
-              count > bestCount ||
-              (count === bestCount && compareChronological(child, winner) < 0)
-            ) {
-              winner = child;
-              bestCount = count;
-              winnerActivatedAtMs = Math.max(currentActivatedAtMs, child.timestampMs, nowMs);
-            }
-          }
-        }
-      }
-    }
-
-    if (!winner) {
-      break;
-    }
-
-    statusMap.set(currentActive.docIdHex, 'SUPERSEDED');
-    statusMap.set(winner.docIdHex, 'ACTIVE');
-    versionIndexMap.set(winner.docIdHex, nextVersionNum++);
-    activatedAtMap.set(winner.docIdHex, winnerActivatedAtMs);
-    const parentAdvanced =
-      resolvedAdvancedParamsById.get(currentActive.docIdHex) ?? getDefaultCommunityAdvancedParams();
-    resolvedAdvancedParamsById.set(
-      winner.docIdHex,
-      resolveCommunityAdvancedParams(parentAdvanced, winner.advancedParamsPatch),
-    );
-    visitedConfigs.add(winner.docIdHex);
-    timeline.push({ draft: winner, activatedAtMs: winnerActivatedAtMs });
-    currentActive = winner;
-    currentActivatedAtMs = winnerActivatedAtMs;
-  }
-
   // Constrói conjunto final de membros ativos usando inactivityDays da versão ativa final
   const activeMembersFinalSet = new Set<string>();
   for (const m of membersMap.values()) {
@@ -1416,11 +1528,17 @@ export async function projectCommunityState(
     currentActiveAdvancedParams.bootstrapMaxMembers,
     currentActiveAdvancedParams.inviteRotationWindow,
   );
+  const effectiveRequiredEndorsements = computeEffectiveRequiredEndorsements({
+    activeMemberCount: activeMembersFinalSet.size,
+    invitePolicy: currentActive.invitePolicy,
+    bootstrapMaxMembers: currentActiveAdvancedParams.bootstrapMaxMembers,
+    configuredEndorsements: currentActive.inviteEndorsements,
+  });
   const inviteRules: InvitePolicyRulesView = {
     bootstrapMaxMembers: currentActiveAdvancedParams.bootstrapMaxMembers,
-    requiresEndorsement:
-      currentActive.invitePolicy !== InvitePolicy.FOUNDER_ONLY &&
-      activeMembersFinalSet.size > currentActiveAdvancedParams.bootstrapMaxMembers,
+    requiredEndorsementsConfigured: currentActive.inviteEndorsements,
+    requiredEndorsementsEffective: effectiveRequiredEndorsements,
+    requiresEndorsement: effectiveRequiredEndorsements > 0,
     rotationWindowSize,
     cooldownInviterPubs: computeCooldownInviters(
       acceptedJoins,
@@ -1461,6 +1579,7 @@ export async function projectCommunityState(
       quorumPct: draft.quorumPct,
       inactivityDays: draft.inactivityDays,
       invitePolicy: draft.invitePolicy,
+      inviteEndorsements: draft.inviteEndorsements,
       parentCommunityHashHex: draft.parentCommunityHashHex,
       invtEnabled: draft.invtEnabled,
       invtQuorumPct: draft.invtQuorumPct,
@@ -1522,6 +1641,7 @@ export async function projectCommunityState(
         isFounder: m.isFounder,
         invitedByPubHex: m.invitedByPubHex,
         endorsedByPubHex: m.endorsedByPubHex,
+        endorsedByPubHexs: m.endorsedByPubHexs,
         joinedAtMs: m.joinedAtMs,
         lastActivityMs: m.lastActivityMs,
         status,

@@ -29,6 +29,7 @@ import {
   createFieldValueBlock,
   createInactivityDaysBlock,
   createInviteEndorsementBlock,
+  createInviteEndorsementsBlock,
   createInvitePolicyBlock,
   createInviteProofBlock,
   createInvtEnabledBlock,
@@ -77,6 +78,7 @@ import {
   readFieldValueBlock,
   readInactivityDaysBlock,
   readInviteEndorsementBlock,
+  readInviteEndorsementsBlock,
   readInvitePolicyBlock,
   readInvtEnabledBlock,
   readInvtInvestorPubBlock,
@@ -1253,5 +1255,81 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
         reference: '',
       }),
     ).toThrow();
+  });
+
+  it('empacota INVITE_ENDORSEMENTS (56) sem teto artificial e múltiplos INVITE_ENDORSEMENT no MEMB_JOIN', async () => {
+    const founder = await makeKeyPair();
+    const endorserA = await makeKeyPair();
+    const endorserB = await makeKeyPair();
+    const guest = await makeKeyPair();
+    const communityId = 'comunidade-endossos';
+    const nowMs = 1_760_000_600_000;
+
+    const cmntBytes = await packDocument(
+      {
+        docType: DocType.CONFIG,
+        authorPub: founder.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(communityId),
+          createConfigKindBlock(ConfigKind.COMMUNITY),
+          createTitleBlock('Comunidade Endossos Livres'),
+          createBodyBlock('Estatuto de teste com 25 endossos.'),
+          createQuorumPctBlock(51),
+          createInvitePolicyBlock(InvitePolicy.ANY_ACTIVE_MEMBER),
+          createInviteEndorsementsBlock(25),
+          createTimestampBlock(nowMs),
+        ],
+      },
+      founder.priv,
+    );
+    const cmntDoc = await unpackAndVerifyDocument(cmntBytes);
+    expect(
+      readInviteEndorsementsBlock(cmntDoc.blocks.find((b) => b.tag === Tag.INVITE_ENDORSEMENTS)!),
+    ).toBe(25);
+    expect(() => createInviteEndorsementsBlock(0)).not.toThrow();
+    expect(() => createInviteEndorsementsBlock(-1)).toThrow();
+
+    const proof = await createSignedInvite({
+      communityId,
+      inviterPub: founder.pub,
+      inviterPrivateKey: founder.priv,
+      issuedAtMs: nowMs,
+      expiresAtMs: nowMs + 3_600_000,
+      nonce: 77,
+    });
+    const endA = await endorseSignedInvite({
+      communityId,
+      proofBytes: proof,
+      endorserPub: endorserA.pub,
+      endorserPrivateKey: endorserA.priv,
+    });
+    const endB = await endorseSignedInvite({
+      communityId,
+      proofBytes: proof,
+      endorserPub: endorserB.pub,
+      endorserPrivateKey: endorserB.priv,
+    });
+
+    const joinBytes = await packDocument(
+      {
+        docType: DocType.MEMB_JOIN,
+        authorPub: guest.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(communityId),
+          createInviteProofBlock(proof),
+          createInviteEndorsementBlock(endA),
+          createInviteEndorsementBlock(endB),
+          createTimestampBlock(nowMs + 1000),
+        ],
+      },
+      guest.priv,
+    );
+    const joinDoc = await unpackAndVerifyDocument(joinBytes);
+    const endorsements = joinDoc.blocks
+      .filter((b) => b.tag === Tag.INVITE_ENDORSEMENT)
+      .map(readInviteEndorsementBlock);
+    expect(endorsements).toHaveLength(2);
   });
 });

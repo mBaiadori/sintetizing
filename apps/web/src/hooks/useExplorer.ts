@@ -9,10 +9,11 @@ import {
   SubjectWorkshopView,
 } from '@sintetizing/domain';
 import {
-  decodeInviteCode,
   DEFAULT_PUBLIC_NOSTR_RELAYS,
   encodeInviteCode,
+  extractInviteCodesFromText,
   getDefaultLocalRelayUrl,
+  mergeInviteCodes,
   normalizeRelayList,
   NostrTransport,
 } from '@sintetizing/network';
@@ -31,6 +32,7 @@ import {
   ConfigKind,
   createActiveCmntHashBlock,
   createActiveMembersTableBlock,
+  createAdvancedParamBlock,
   createAuthorNameBlock,
   createBodyBlock,
   createCategoryHashBlock,
@@ -50,6 +52,7 @@ import {
   createFieldValueBlock,
   createInactivityDaysBlock,
   createInviteEndorsementBlock,
+  createInviteEndorsementsBlock,
   createInvitePolicyBlock,
   createInviteProofBlock,
   createInvtEnabledBlock,
@@ -102,12 +105,26 @@ import { buildRouteHref } from '../utils/router.js';
 import { SHOW_SEED_TOOLS } from '../utils/env.js';
 import type { SeedScale } from '../utils/seed-generator.js';
 
+function parseInviteInputCodes(rawInviteInput: string | readonly string[]): string[] {
+  if (typeof rawInviteInput === 'string') {
+    const extracted = extractInviteCodesFromText(rawInviteInput);
+    return extracted.length > 0 ? extracted : [rawInviteInput];
+  }
+  const extracted = rawInviteInput.flatMap((item) => extractInviteCodesFromText(item));
+  if (extracted.length > 0) {
+    return extracted;
+  }
+  return rawInviteInput.map((item) => item.trim()).filter(Boolean);
+}
+
 export interface CreateCommunityInput {
   readonly title: string;
   readonly body: string;
   readonly quorumPct: number;
   readonly inactivityDays: number;
   readonly invitePolicy: InvitePolicyValue;
+  readonly inviteEndorsements?: number | undefined;
+  readonly bootstrapMaxMembers?: number | undefined;
   readonly invtEnabled?: boolean | undefined;
   readonly invtQuorumPct?: number | null | undefined;
   readonly mediaServerUrl?: string | null | undefined;
@@ -121,6 +138,8 @@ export interface ProposeConfigVersionInput {
   readonly quorumPct: number;
   readonly inactivityDays: number;
   readonly invitePolicy: InvitePolicyValue;
+  readonly inviteEndorsements?: number | undefined;
+  readonly bootstrapMaxMembers?: number | undefined;
   readonly invtEnabled?: boolean | undefined;
   readonly invtQuorumPct?: number | null | undefined;
   readonly mediaServerUrl?: string | null | undefined;
@@ -855,6 +874,15 @@ export function useExplorer(options?: UseExplorerOptions) {
         const relays = normalizeRelayList(input.relays);
         const nowMs = Date.now();
 
+        const inviteBlocks: TLVBlock[] = [
+          createInvitePolicyBlock(input.invitePolicy),
+          ...(input.inviteEndorsements !== undefined
+            ? [createInviteEndorsementsBlock(input.inviteEndorsements)]
+            : []),
+          ...(input.bootstrapMaxMembers !== undefined
+            ? [createAdvancedParamBlock('bootstrapMaxMembers', input.bootstrapMaxMembers)]
+            : []),
+        ];
         const invtBlocks: TLVBlock[] = input.invtEnabled
           ? [
               createInvtEnabledBlock(true),
@@ -884,7 +912,7 @@ export function useExplorer(options?: UseExplorerOptions) {
               createBodyBlock(input.body.trim() || 'Estatuto inicial da comunidade'),
               createQuorumPctBlock(input.quorumPct),
               createInactivityDaysBlock(input.inactivityDays),
-              createInvitePolicyBlock(input.invitePolicy),
+              ...inviteBlocks,
               ...invtBlocks,
               ...mediaBlocks,
               createAuthorNameBlock(identity.displayName),
@@ -917,6 +945,15 @@ export function useExplorer(options?: UseExplorerOptions) {
         }
         const store = storeRef.current!;
         const seq = await store.getNextSeq(selectedCommunity.communityId, identity.publicKeyHex);
+        const inviteBlocks: TLVBlock[] = [
+          createInvitePolicyBlock(input.invitePolicy),
+          ...(input.inviteEndorsements !== undefined
+            ? [createInviteEndorsementsBlock(input.inviteEndorsements)]
+            : []),
+          ...(input.bootstrapMaxMembers !== undefined
+            ? [createAdvancedParamBlock('bootstrapMaxMembers', input.bootstrapMaxMembers)]
+            : []),
+        ];
         const invtBlocks: TLVBlock[] = [
           createInvtEnabledBlock(Boolean(input.invtEnabled)),
           ...(input.invtEnabled && input.invtQuorumPct !== undefined && input.invtQuorumPct !== null
@@ -945,7 +982,7 @@ export function useExplorer(options?: UseExplorerOptions) {
               createBodyBlock(input.body.trim() || 'Proposta de atualização de regras'),
               createQuorumPctBlock(input.quorumPct),
               createInactivityDaysBlock(input.inactivityDays),
-              createInvitePolicyBlock(input.invitePolicy),
+              ...inviteBlocks,
               ...invtBlocks,
               ...mediaBlocks,
               createAuthorNameBlock(identity.displayName),
@@ -1023,7 +1060,7 @@ export function useExplorer(options?: UseExplorerOptions) {
   );
 
   const endorseInvite = useCallback(
-    (rawInviteCode: string) =>
+    (rawInviteInput: string | readonly string[]) =>
       runAction(async () => {
         if (!identity || !selectedCommunity) {
           throw new Error('Selecione uma comunidade primeiro.');
@@ -1032,7 +1069,7 @@ export function useExplorer(options?: UseExplorerOptions) {
         if (!myMember || myMember.status !== 'ACTIVE') {
           throw new Error('Apenas membros ativos da comunidade podem endossar convites.');
         }
-        const decoded = decodeInviteCode(rawInviteCode);
+        const decoded = mergeInviteCodes(parseInviteInputCodes(rawInviteInput));
         if (decoded.communityId !== selectedCommunity.communityId) {
           throw new Error(
             `Este convite pertence à comunidade "${decoded.communityId}", não à comunidade selecionada.`,
@@ -1050,6 +1087,13 @@ export function useExplorer(options?: UseExplorerOptions) {
             'O endosso deve ser assinado por outro membro ativo distinto do padrinho.',
           );
         }
+        const existingEndorsements = decoded.endorsements ?? [];
+        const alreadyEndorsedByMe = existingEndorsements.some(
+          (bytes) => bytesToHex(bytes.subarray(0, 32)) === identity.publicKeyHex,
+        );
+        if (alreadyEndorsedByMe) {
+          throw new Error('Você já co-assinou este convite.');
+        }
 
         const endorsementBytes = await endorseSignedInvite({
           communityId: decoded.communityId,
@@ -1058,30 +1102,74 @@ export function useExplorer(options?: UseExplorerOptions) {
           endorserPrivateKey: identity.privateKey,
         });
 
+        const nextEndorsements = [...existingEndorsements, endorsementBytes];
         const endorsedCode = encodeInviteCode({
           communityId: decoded.communityId,
           proofBytes: decoded.proofBytes,
           relays: decoded.relays.length > 0 ? decoded.relays : selectedCommunity.relays,
-          endorsementBytes,
+          endorsements: nextEndorsements,
         });
         setGeneratedInviteCode(endorsedCode);
-        return 'Convite co-assinado (endossado) com sucesso! Envie o novo código ao convidado.';
+        const required = projection?.inviteRules.requiredEndorsementsEffective ?? 1;
+        return required > 1
+          ? `Convite co-assinado (${nextEndorsements.length}/${required} endossos).`
+          : 'Convite co-assinado (endossado) com sucesso! Envie o novo código ao convidado.';
       }),
     [identity, projection, runAction, selectedCommunity],
   );
 
+  const combineGeneratedInvite = useCallback(
+    (rawInviteInput: string | readonly string[]) =>
+      runAction(async () => {
+        if (!selectedCommunity) {
+          throw new Error('Selecione uma comunidade primeiro.');
+        }
+        const rawList =
+          typeof rawInviteInput === 'string'
+            ? extractInviteCodesFromText(rawInviteInput)
+            : rawInviteInput.flatMap((item) => extractInviteCodesFromText(item));
+        if (rawList.length === 0) {
+          throw new Error('Cole ao menos um código de convite válido para combinar.');
+        }
+        const codesToMerge = generatedInviteCode ? [generatedInviteCode, ...rawList] : rawList;
+        const merged = mergeInviteCodes(codesToMerge);
+        if (merged.communityId !== selectedCommunity.communityId) {
+          throw new Error(
+            `Este convite pertence à comunidade "${merged.communityId}", não à comunidade selecionada.`,
+          );
+        }
+        const verifiedProof = await verifyInviteProof(merged.communityId, merged.proofBytes);
+        if (!verifiedProof) {
+          throw new Error('Convite inválido ou assinatura do padrinho corrompida.');
+        }
+        const mergedCode = encodeInviteCode({
+          communityId: merged.communityId,
+          proofBytes: merged.proofBytes,
+          relays: merged.relays.length > 0 ? merged.relays : selectedCommunity.relays,
+          endorsements: merged.endorsements,
+        });
+        setGeneratedInviteCode(mergedCode);
+        const count = merged.endorsements?.length ?? 0;
+        return `${count} endosso(s) reunido(s) no convite.`;
+      }),
+    [generatedInviteCode, runAction, selectedCommunity],
+  );
+
   const joinWithInvite = useCallback(
-    (rawInviteCode: string) =>
+    (rawInviteInput: string | readonly string[]) =>
       runAction(async () => {
         if (!identity) {
           throw new Error('Crie sua identidade primeiro.');
         }
-        const decoded = decodeInviteCode(rawInviteCode);
+        const decoded = mergeInviteCodes(parseInviteInputCodes(rawInviteInput));
         const relays = decoded.relays.length > 0 ? decoded.relays : getInitialDefaultRelays();
         const nowMs = Date.now();
 
         const store = storeRef.current!;
         const seq = await store.getNextSeq(decoded.communityId, identity.publicKeyHex);
+        const endorsementBlocks = (decoded.endorsements ?? []).map((bytes) =>
+          createInviteEndorsementBlock(bytes),
+        );
         const rawBytes = await packDocument(
           {
             docType: DocType.MEMB_JOIN,
@@ -1090,9 +1178,7 @@ export function useExplorer(options?: UseExplorerOptions) {
             blocks: [
               createScopeBlock(decoded.communityId),
               createInviteProofBlock(decoded.proofBytes),
-              ...(decoded.endorsementBytes
-                ? [createInviteEndorsementBlock(decoded.endorsementBytes)]
-                : []),
+              ...endorsementBlocks,
               createAuthorNameBlock(identity.displayName),
               createTimestampBlock(nowMs),
             ],
@@ -2055,6 +2141,7 @@ export function useExplorer(options?: UseExplorerOptions) {
     supportConfigVersion,
     generateInvite,
     endorseInvite,
+    combineGeneratedInvite,
     joinWithInvite,
     leaveCommunity,
     createCategory,

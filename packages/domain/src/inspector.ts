@@ -31,6 +31,7 @@ import {
   readFieldTextBlock,
   readFieldValueBlock,
   readInactivityDaysBlock,
+  readInviteEndorsementsBlock,
   readInvitePolicyBlock,
   readInvtEnabledBlock,
   readInvtInvestorPubBlock,
@@ -98,6 +99,7 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.SUBJECT_HASH]: 'SUBJECT_HASH',
   [Tag.FIELD_METRIC]: 'FIELD_METRIC',
   [Tag.FIELD_CITATION]: 'FIELD_CITATION',
+  [Tag.INVITE_ENDORSEMENTS]: 'INVITE_ENDORSEMENTS',
 };
 
 function shortHex(hex: string): string {
@@ -179,6 +181,10 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
         policy === InvitePolicy.FOUNDER_ONLY ? 'FOUNDER_ONLY (2)' : 'ANY_ACTIVE_MEMBER (1)';
       break;
     }
+
+    case Tag.INVITE_ENDORSEMENTS:
+      displayValue = `${readInviteEndorsementsBlock(block)} endosso(s)`;
+      break;
 
     case Tag.PICK_TARGET: {
       const target = readPickTargetBlock(block);

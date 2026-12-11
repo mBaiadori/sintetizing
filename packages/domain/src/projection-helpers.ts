@@ -48,6 +48,7 @@ export interface ParsedCmntDraft {
   readonly quorumPct: number;
   readonly inactivityDays: number;
   readonly invitePolicy: InvitePolicyValue;
+  readonly inviteEndorsements: number;
   readonly parentCommunityHashHex: string | null;
   readonly invtEnabled: boolean;
   readonly invtQuorumPct: number | null;
@@ -70,6 +71,7 @@ export interface MutableMemberState {
   isFounder: boolean;
   invitedByPubHex: string | null;
   endorsedByPubHex: string | null;
+  endorsedByPubHexs: string[];
   joinedAtMs: number;
   lastActivityMs: number;
   activityTimestamps: number[];

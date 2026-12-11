@@ -78,6 +78,8 @@ export function GovernanceStageView({
   const [v2Quorum, setV2Quorum] = useState(51);
   const [v2Inactivity, setV2Inactivity] = useState(30);
   const [v2Policy, setV2Policy] = useState<InvitePolicyValue>(InvitePolicy.ANY_ACTIVE_MEMBER);
+  const [v2InviteEndorsements, setV2InviteEndorsements] = useState(1);
+  const [v2BootstrapMaxMembers, setV2BootstrapMaxMembers] = useState(10);
   const [v2InvtEnabled, setV2InvtEnabled] = useState(false);
   const [v2InvtQuorum, setV2InvtQuorum] = useState('');
   const [v2MediaUrl, setV2MediaUrl] = useState('');
@@ -102,6 +104,8 @@ export function GovernanceStageView({
       setV2Quorum(src.quorumPct);
       setV2Inactivity(src.inactivityDays);
       setV2Policy(src.invitePolicy);
+      setV2InviteEndorsements(src.inviteEndorsements);
+      setV2BootstrapMaxMembers(src.advancedParams.bootstrapMaxMembers);
       setV2InvtEnabled(src.invtEnabled);
       setV2InvtQuorum(src.invtQuorumPct !== null ? String(src.invtQuorumPct) : '');
       setV2MediaUrl(src.mediaServerUrl ?? '');
@@ -154,6 +158,8 @@ export function GovernanceStageView({
       quorumPct: v2Quorum,
       inactivityDays: v2Inactivity,
       invitePolicy: v2Policy,
+      inviteEndorsements: v2InviteEndorsements,
+      bootstrapMaxMembers: v2BootstrapMaxMembers,
       invtEnabled: v2InvtEnabled,
       invtQuorumPct: v2InvtEnabled ? parseOptionalQuorum(v2InvtQuorum) : null,
       mediaServerUrl: v2MediaUrl.trim() || null,
@@ -187,6 +193,16 @@ export function GovernanceStageView({
               label: 'Convites',
               base: formatPolicyLabel(compareBaseVersion.invitePolicy),
               target: formatPolicyLabel(ver.invitePolicy),
+            },
+            {
+              label: 'Endossos por convite',
+              base: `${compareBaseVersion.inviteEndorsements}`,
+              target: `${ver.inviteEndorsements}`,
+            },
+            {
+              label: 'Fase inicial livre (membros)',
+              base: `${compareBaseVersion.advancedParams.bootstrapMaxMembers}`,
+              target: `${ver.advancedParams.bootstrapMaxMembers}`,
             },
             {
               label: 'Investimentos',
@@ -273,6 +289,11 @@ export function GovernanceStageView({
               <div className="kv-box">
                 <span className="md-label-medium">Política de convites</span>
                 <strong className="md-title-medium">{formatPolicyLabel(ver.invitePolicy)}</strong>
+                <span className="md-label-medium mt-0.5">
+                  {ver.invitePolicy === InvitePolicy.FOUNDER_ONLY
+                    ? 'Sem endosso adicional'
+                    : `${ver.inviteEndorsements} endosso(s) acima de ${ver.advancedParams.bootstrapMaxMembers} membros`}
+                </span>
               </div>
               <div className="kv-box">
                 <span className="md-label-medium">Investimentos</span>
@@ -656,6 +677,45 @@ export function GovernanceStageView({
                       </select>
                     </div>
                   </div>
+                  {v2Policy !== InvitePolicy.FOUNDER_ONLY && (
+                    <div className="field-grid">
+                      <div className="field">
+                        <label htmlFor="gov-v2-endorsements">
+                          Endossos por convite (padrão 1 · 0 = livre)
+                        </label>
+                        <input
+                          id="gov-v2-endorsements"
+                          className="input"
+                          type="number"
+                          min={0}
+                          value={v2InviteEndorsements}
+                          onChange={(e) => {
+                            const parsed = Number.parseInt(e.target.value, 10);
+                            setV2InviteEndorsements(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                          }}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="gov-v2-bootstrap">
+                          Fase inicial livre até (membros ativos)
+                        </label>
+                        <input
+                          id="gov-v2-bootstrap"
+                          className="input"
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={v2BootstrapMaxMembers}
+                          onChange={(e) => {
+                            const parsed = Number.parseInt(e.target.value, 10);
+                            setV2BootstrapMaxMembers(
+                              Number.isNaN(parsed) ? 10 : Math.min(100, Math.max(1, parsed)),
+                            );
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   <details
                     className="advanced-toggle"
                     open={v2AdvancedOpen}

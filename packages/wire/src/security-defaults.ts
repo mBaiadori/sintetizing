@@ -98,9 +98,9 @@ export const COMMUNITY_ADVANCED_DEFAULTS = {
   bootstrapMaxMembers: {
     id: AdvancedParamId.BOOTSTRAP_MAX_MEMBERS,
     key: 'bootstrapMaxMembers',
-    defaultValue: 5,
-    min: 2,
-    max: 20,
+    defaultValue: 10,
+    min: 1,
+    max: 100,
     unit: 'membros',
   },
   inviteRotationWindow: {

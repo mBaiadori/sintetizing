@@ -23,7 +23,9 @@ export interface MembersViewProps {
   readonly busy: boolean;
   readonly onToggleSidebar: () => void;
   readonly onGenerateInvite: () => Promise<void>;
-  readonly onEndorseInvite: (inviteCode: string) => Promise<void>;
+  readonly onEndorseInvite: (inviteCode: string | readonly string[]) => Promise<void>;
+  readonly onCombineGeneratedInvite?:
+    ((inviteCodes: string | readonly string[]) => Promise<void>) | undefined;
 }
 
 interface SortTab {
@@ -77,6 +79,7 @@ export function MembersView({
   onToggleSidebar,
   onGenerateInvite,
   onEndorseInvite,
+  onCombineGeneratedInvite,
 }: MembersViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<MemberSortKey>('picksReceived');
@@ -331,6 +334,7 @@ export function MembersView({
         onClose={() => setInvitesOpen(false)}
         onGenerateInvite={onGenerateInvite}
         onEndorseInvite={onEndorseInvite}
+        onCombineGeneratedInvite={onCombineGeneratedInvite}
       />
     </div>
   );

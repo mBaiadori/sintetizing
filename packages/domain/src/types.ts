@@ -106,6 +106,7 @@ export interface CommunityConfigVersion {
   readonly quorumPct: number;
   readonly inactivityDays: number;
   readonly invitePolicy: InvitePolicyValue;
+  readonly inviteEndorsements: number;
   readonly parentCommunityHashHex: string | null;
   readonly invtEnabled: boolean;
   readonly invtQuorumPct: number | null;
@@ -129,6 +130,7 @@ export interface MemberView {
   readonly isFounder: boolean;
   readonly invitedByPubHex: string | null;
   readonly endorsedByPubHex: string | null;
+  readonly endorsedByPubHexs: readonly string[];
   readonly joinedAtMs: number;
   readonly lastActivityMs: number;
   readonly status: MemberStatus;
@@ -138,6 +140,8 @@ export interface MemberView {
 
 export interface InvitePolicyRulesView {
   readonly bootstrapMaxMembers: number;
+  readonly requiredEndorsementsConfigured: number;
+  readonly requiredEndorsementsEffective: number;
   readonly requiresEndorsement: boolean;
   readonly rotationWindowSize: number;
   readonly cooldownInviterPubs: readonly string[];

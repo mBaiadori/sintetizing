@@ -9,6 +9,7 @@ import { encodeInviteCode } from '@sintetizing/network';
 import type { LocalIdentity, SintetizeLocalStore } from '@sintetizing/storage';
 import {
   calculateDocId,
+  COMMUNITY_ADVANCED_DEFAULTS,
   ConfigKind,
   createAuthorNameBlock,
   createBodyBlock,
@@ -192,7 +193,7 @@ export function hasSavedPlayground(): boolean {
 async function joinMemberViaInvite(params: {
   communityId: string;
   inviter: LocalIdentity;
-  endorser: LocalIdentity | null;
+  endorsers: readonly LocalIdentity[];
   joiner: LocalIdentity;
   seq: number;
   nowMs: number;
@@ -207,14 +208,16 @@ async function joinMemberViaInvite(params: {
     nonce: nonceView.getUint32(0, false),
   });
 
-  const endorsementBytes = params.endorser
-    ? await endorseSignedInvite({
-        communityId: params.communityId,
-        proofBytes,
-        endorserPub: params.endorser.publicKey,
-        endorserPrivateKey: params.endorser.privateKey,
-      })
-    : null;
+  const endorsementBlocks: TLVBlock[] = [];
+  for (const endorser of params.endorsers) {
+    const endorsementBytes = await endorseSignedInvite({
+      communityId: params.communityId,
+      proofBytes,
+      endorserPub: endorser.publicKey,
+      endorserPrivateKey: endorser.privateKey,
+    });
+    endorsementBlocks.push(createInviteEndorsementBlock(endorsementBytes));
+  }
 
   return packDocument(
     {
@@ -224,7 +227,7 @@ async function joinMemberViaInvite(params: {
       blocks: [
         createScopeBlock(params.communityId),
         createInviteProofBlock(proofBytes),
-        ...(endorsementBytes ? [createInviteEndorsementBlock(endorsementBytes)] : []),
+        ...endorsementBlocks,
         createAuthorNameBlock(params.joiner.displayName),
         createTimestampBlock(params.nowMs),
       ],
@@ -292,7 +295,8 @@ export async function bootstrapPlaygroundCommunity(params: {
         ? params.humanIdentity
         : activeMembers[i % activeMembers.length]!;
     const needsEndorsement =
-      params.input.invitePolicy !== InvitePolicy.FOUNDER_ONLY && activeMembers.length > 5;
+      params.input.invitePolicy !== InvitePolicy.FOUNDER_ONLY &&
+      activeMembers.length > COMMUNITY_ADVANCED_DEFAULTS.bootstrapMaxMembers.defaultValue;
     const endorser = needsEndorsement
       ? (activeMembers.find((m) => m.publicKeyHex !== inviter.publicKeyHex) ?? null)
       : null;
@@ -300,7 +304,7 @@ export async function bootstrapPlaygroundCommunity(params: {
     const joinBytes = await joinMemberViaInvite({
       communityId,
       inviter,
-      endorser,
+      endorsers: endorser ? [endorser] : [],
       joiner: bot.identity,
       seq: 1,
       nowMs: nowMs + (i + 1) * 1_000,
@@ -481,23 +485,28 @@ export async function inviteExtraBotIntoCommunity(params: {
     inviter = eligible;
   }
 
-  const needsEndorsement = params.projection.inviteRules.requiresEndorsement;
-  const endorser = needsEndorsement
-    ? (candidateIdentities.find(
-        (id) =>
-          id.publicKeyHex !== inviter.publicKeyHex &&
-          activeMembers.some((m) => m.pubHex === id.publicKeyHex),
-      ) ?? null)
-    : null;
+  const requiredEndorsements = params.projection.inviteRules.requiredEndorsementsEffective;
+  const endorsers =
+    requiredEndorsements > 0
+      ? candidateIdentities
+          .filter(
+            (id) =>
+              id.publicKeyHex !== inviter.publicKeyHex &&
+              activeMembers.some((m) => m.pubHex === id.publicKeyHex),
+          )
+          .slice(0, requiredEndorsements)
+      : [];
 
-  if (needsEndorsement && !endorser) {
-    throw new Error('É necessário outro membro ativo para confirmar o convite em dupla.');
+  if (endorsers.length < requiredEndorsements) {
+    throw new Error(
+      `São necessários ${requiredEndorsements} membro(s) ativo(s) disponível(is) para endossar este convite.`,
+    );
   }
 
   const joinBytes = await joinMemberViaInvite({
     communityId: params.communityId,
     inviter,
-    endorser,
+    endorsers,
     joiner: bot.identity,
     seq: 1,
     nowMs,
@@ -516,9 +525,10 @@ export async function inviteExtraBotIntoCommunity(params: {
           ?.archetype ?? 'builder',
       kind: 'invite',
       title: `${bot.identity.displayName} entrou na comunidade`,
-      detail: endorser
-        ? `Convidado por ${inviter.displayName} com confirmação dupla de ${endorser.displayName}.`
-        : `Convidado por ${inviter.displayName} (bootstrap até 5 membros).`,
+      detail:
+        endorsers.length > 0
+          ? `Convidado por ${inviter.displayName} com ${endorsers.length} endosso(s) (${endorsers.map((e) => e.displayName).join(', ')}).`
+          : `Convidado por ${inviter.displayName} (entrada direta).`,
       communityId: params.communityId,
       createdAtMs: nowMs,
     },
@@ -559,7 +569,7 @@ export async function generatePendingInviteFromBot(params: {
     relays: [],
   });
 
-  const needsEndorsement = params.projection.inviteRules.requiresEndorsement;
+  const requiredEndorsements = params.projection.inviteRules.requiredEndorsementsEffective;
   return {
     inviteCode,
     inviterBot,
@@ -570,9 +580,10 @@ export async function generatePendingInviteFromBot(params: {
       archetype: inviterBot.archetype,
       kind: 'invite',
       title: `${inviterBot.identity.displayName} gerou um convite`,
-      detail: needsEndorsement
-        ? 'Comunidade >5 membros: precisa de confirmação em dupla na aba Membros!'
-        : 'Código de convite pronto para testar entrada/endosso na aba Membros.',
+      detail:
+        requiredEndorsements > 0
+          ? `Precisa de ${requiredEndorsements} endosso(s) na aba Membros!`
+          : 'Código de convite pronto para testar entrada/endosso na aba Membros.',
       communityId: params.communityId,
       inviteCode,
       createdAtMs: nowMs,

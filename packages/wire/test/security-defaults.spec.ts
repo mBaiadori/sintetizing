@@ -37,7 +37,7 @@ describe('Constantes centrais de segurança e Tag.ADVANCED_PARAM (46)', () => {
     expect(defaults.maxClockSkewSec).toBe(COMMUNITY_ADVANCED_DEFAULTS.maxClockSkewSec.defaultValue);
     expect(defaults.epochDays).toBe(30);
     expect(defaults.maxSubjectsPerEpoch).toBe(20);
-    expect(defaults.bootstrapMaxMembers).toBe(5);
+    expect(defaults.bootstrapMaxMembers).toBe(10);
     expect(RELAY_INFRA_DEFAULTS.maxConnectionsPerIp).toBeGreaterThan(0);
     expect(RELAY_INFRA_DEFAULTS.maxBytesPerMinPerIp).toBeGreaterThan(0);
   });

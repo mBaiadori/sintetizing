@@ -336,6 +336,10 @@ export function validateBlock(block: TLVBlock): void {
       readFieldCitationBlock(block);
       break;
 
+    case Tag.INVITE_ENDORSEMENTS:
+      readInviteEndorsementsBlock(block);
+      break;
+
     default:
       break;
   }
@@ -739,6 +743,30 @@ export function createInvitePolicyBlock(policy: InvitePolicyValue): TLVBlock {
     throw new Error(`INVITE_POLICY inválida: ${String(policy)}.`);
   }
   return { tag: Tag.INVITE_POLICY, value: new Uint8Array([policy]) };
+}
+
+/**
+ * Cria o bloco `Tag.INVITE_ENDORSEMENTS (56)` com a quantidade de endossos exigida por convite (Uint32BE >= 0, sem teto).
+ */
+export function createInviteEndorsementsBlock(count: number): TLVBlock {
+  if (!Number.isInteger(count) || count < 0 || count > 0xffffffff) {
+    throw new Error(
+      `INVITE_ENDORSEMENTS (56) inválido: esperado inteiro >= 0 (até ${0xffffffff}). Recebido: ${count}.`,
+    );
+  }
+  const value = new Uint8Array(4);
+  const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
+  view.setUint32(0, count, false);
+  return { tag: Tag.INVITE_ENDORSEMENTS, value };
+}
+
+/**
+ * Lê e valida a quantidade de endossos exigida por convite em `Tag.INVITE_ENDORSEMENTS (56)`.
+ */
+export function readInviteEndorsementsBlock(block: TLVBlock): number {
+  assertExactBytes(block.value, 4, 'INVITE_ENDORSEMENTS (56)');
+  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
+  return view.getUint32(0, false);
 }
 
 export function createPickTargetBlock(target: number | Uint8Array): TLVBlock {

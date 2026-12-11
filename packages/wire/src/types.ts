@@ -138,7 +138,10 @@ export const Tag = {
   SUBJECT_HASH: 53,
   FIELD_METRIC: 54,
   FIELD_CITATION: 55,
+  INVITE_ENDORSEMENTS: 56,
 } as const;
+
+export const DEFAULT_INVITE_ENDORSEMENTS = 1;
 
 export const MEDIA_MIME_MAX_BYTES = {
   'image/webp': 512_000,
