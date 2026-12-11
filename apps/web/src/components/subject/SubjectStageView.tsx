@@ -27,7 +27,6 @@ import type {
   SendChatMessageInput,
 } from '../../hooks/useExplorer.js';
 import { computeHeatInfo, shortHex } from '../../utils/format.js';
-import { downloadTextFile, slugifyFilename } from '../../utils/file-download.js';
 import { inferProposalTemplate } from '../../utils/proposal-origin.js';
 import type { GraphFocus } from '../../utils/sankey-graph.js';
 import {
@@ -402,26 +401,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       workshop: props.workshop,
       includeWorkshop: true,
     });
-  };
-
-  const handleDownloadFileForAi = () => {
-    if (aiModalMode === 'chat') {
-      const markdown = buildChatSynthesisExportMarkdown({
-        categoryTitle: props.categoryTitle,
-        subject,
-        workshop: props.workshop ?? null,
-      });
-      downloadTextFile(`sintetize-chat-${slugifyFilename(subject.title)}.md`, markdown);
-      return;
-    }
-    const markdown = buildSubjectSynthesisExportMarkdown({
-      categoryTitle: props.categoryTitle,
-      subject,
-      proposals: subjectProposals,
-      workshop: props.workshop,
-      includeWorkshop: true,
-    });
-    downloadTextFile(`sintetize-assunto-${slugifyFilename(subject.title)}.md`, markdown);
   };
 
   const handleApplyImportedProposal = (imported: ImportedProposalData) => {
@@ -1081,7 +1060,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         existingProposals={subjectProposals}
         onClose={() => setAiModalMode(null)}
         onBuildTextPrompt={buildAiTextPrompt}
-        onDownloadFilePrompt={handleDownloadFileForAi}
         onApplyImported={handleApplyImportedProposal}
         onOpenExistingProposal={(docIdHex) => {
           closeComposer();

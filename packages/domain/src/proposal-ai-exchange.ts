@@ -94,25 +94,33 @@ function formatFieldAsMarkdown(field: ProposalFieldView): string {
 }
 
 function buildSchemaPromptSection(): string {
-  return `## Instruções de Resposta (Formato Obrigatório)
+  return `## Como Conduzir Esta Conversa e Formato da Resposta
 
-Responda com **apenas 1 proposta** dentro de um único bloco \`\`\`json ... \`\`\` seguindo exatamente o contrato \`${PROPOSAL_EXCHANGE_FORMAT}\`:
+Responda sempre em **duas partes**, para que a pessoa possa discutir e ajustar a proposta com você antes de levá-la de volta ao Sintetize:
+
+### Parte 1 — Análise e Conversa (para a pessoa)
+- Comece apresentando uma leitura clara e humana do material: pontos de convergência, divergências ou trade-offs importantes, lacunas de informação e eventuais perguntas ou sugestões de melhoria.
+- Convide a pessoa a conversar, questionar ou pedir ajustes.
+- **Em todas as rodadas da conversa:** se a pessoa pedir mudanças, responda normalmente em texto claro e **sempre entregue ao final o bloco \`\`\`json ... \`\`\` atualizado** para que ela possa copiar sua resposta completa e colar no Sintetize quando estiver satisfeita.
+
+### Parte 2 — Bloco Importável (Formato Obrigatório \`${PROPOSAL_EXCHANGE_FORMAT}\`)
+Ao final da resposta, inclua **apenas 1 proposta** dentro de um único bloco \`\`\`json ... \`\`\` seguindo exatamente este contrato:
 
 - \`format\`: sempre \`"${PROPOSAL_EXCHANGE_FORMAT}"\`
 - \`title\`: string objetiva de 5 a 160 bytes UTF-8
 - \`synthesisNote\`: (opcional) resumo curto de convergências e trade-offs atendidos (máx. ${MAX_SYNTHESIS_NOTE_CHARS} caracteres)
 - \`fields\`: lista não vazia (até ${MAX_IMPORT_FIELDS} blocos) usando apenas os tipos abaixo:
-  - \`SUBTITLE\`: \`{ "kind": "SUBTITLE", "label": "Título da seção (1..160 bytes)" }\`
-  - \`TEXT\`: \`{ "kind": "TEXT", "label": "Rótulo (0..120 bytes)", "text": "Conteúdo (1..4000 bytes)" }\`
-  - \`VALUE\`: \`{ "kind": "VALUE", "label": "Rótulo (1..120 bytes)", "amount": 1450.5, "unit": "BRL (1..16 bytes)" }\` (use números decimais em \`amount\`)
-  - \`LINK\`: \`{ "kind": "LINK", "label": "Rótulo (0..120 bytes)", "url": "https://..." }\`
-  - \`TABLE\`: \`{ "kind": "TABLE", "label": "Rótulo (0..120 bytes)", "columns": ["Col 1", "Col 2"], "rows": [["A", "B"]] }\` (1..12 colunas, 1..200 linhas)
-  - \`ARTICLE\`: \`{ "kind": "ARTICLE", "articleNum": 1, "label": "Art. 1", "text": "Regra (1..2000 bytes)" }\`
-  - \`METRIC\`: \`{ "kind": "METRIC", "label": "Rótulo (1..120 bytes)", "value": 0.0042, "uncertainty": 0.0005, "unit": "p (0..16 bytes)" }\` (\`uncertainty\` opcional)
-  - \`CITATION\`: \`{ "kind": "CITATION", "label": "Rótulo (0..120 bytes)", "relation": "CITES" | "EXTENDS" | "REPLICATES" | "REFUTES", "reference": "DOI / arXiv / Autor (Ano)", "targetDocIdHex": "opcional 64 hex", "url": "opcional https://..." }\`
+  - \`SUBTITLE\`: \`{ "kind": "SUBTITLE", "label": "Título da seção (1..160 bytes)" }\` — organize seções longas
+  - \`TEXT\`: \`{ "kind": "TEXT", "label": "Rótulo (0..120 bytes)", "text": "Conteúdo (1..4000 bytes)" }\` — justificativa, contexto e detalhamento
+  - \`VALUE\`: \`{ "kind": "VALUE", "label": "Rótulo (1..120 bytes)", "amount": 1450.5, "unit": "BRL (1..16 bytes)" }\` — orçamento, custos ou valores monetários (use decimais em \`amount\`)
+  - \`LINK\`: \`{ "kind": "LINK", "label": "Rótulo (0..120 bytes)", "url": "https://..." }\` — links de apoio
+  - \`TABLE\`: \`{ "kind": "TABLE", "label": "Rótulo (0..120 bytes)", "columns": ["Col 1", "Col 2"], "rows": [["A", "B"]] }\` — cronogramas, comparativos ou orçamentos tabulados (1..12 colunas, 1..200 linhas)
+  - \`ARTICLE\`: \`{ "kind": "ARTICLE", "articleNum": 1, "label": "Art. 1", "text": "Regra (1..2000 bytes)" }\` — regras, cláusulas ou normas numeradas
+  - \`METRIC\`: \`{ "kind": "METRIC", "label": "Rótulo (1..120 bytes)", "value": 0.0042, "uncertainty": 0.0005, "unit": "p (0..16 bytes)" }\` — indicadores quantitativos ou científicos (\`uncertainty\` opcional)
+  - \`CITATION\`: \`{ "kind": "CITATION", "label": "Rótulo (0..120 bytes)", "relation": "CITES" | "EXTENDS" | "REPLICATES" | "REFUTES", "reference": "DOI / arXiv / Autor (Ano)", "targetDocIdHex": "opcional 64 hex", "url": "opcional https://..." }\` — fontes e referências verificáveis
 - **Não** invente campos \`MEDIA\`. Preserve números, prazos e valores exatos presentes nos dados.
 
-Exemplo de saída esperada:
+Exemplo do bloco ao final da sua resposta:
 
 \`\`\`json
 {
@@ -165,7 +173,7 @@ export function buildSubjectSynthesisExportMarkdown(params: {
     '# Solicitação de Síntese Neutra — Sintetize',
     '',
     'Você é o **Secretário Neutro de Mediação** do Sintetize.',
-    'Sua tarefa é analisar o assunto e as propostas abaixo, identificar onde há convergência real, explicitar os trade-offs objetivos e compor **1 única proposta de síntese equilibrada** que maximize consenso sem inventar números nem tomar partido.',
+    'Sua tarefa é analisar o assunto e as propostas abaixo, conversar com a pessoa sobre onde há convergência real e quais são os trade-offs objetivos, e ajudá-la a compor e refinar **1 única proposta de síntese equilibrada** que maximize consenso sem inventar números nem tomar partido.',
     '',
     buildSchemaPromptSection(),
     '',
@@ -267,7 +275,7 @@ export function buildChatSynthesisExportMarkdown(params: {
     '# Síntese de Conversa do Chat — Sintetize',
     '',
     'Você é o **Secretário Neutro de Mediação** do Sintetize.',
-    'Sua tarefa é ler a conversa abaixo, filtrar ruídos emocionais e mensagens paralelas, extrair fatos, números, restrições e ideias em comum, e transformar tudo em **1 única proposta clara e objetiva**.',
+    'Sua tarefa é ler a conversa abaixo, filtrar ruídos emocionais e mensagens paralelas, conversar com a pessoa sobre os pontos levantados (fatos, números, restrições e ideias em comum) e ajudá-la a transformar tudo em **1 única proposta clara e objetiva**.',
     '',
     buildSchemaPromptSection(),
     '',
@@ -332,7 +340,7 @@ export function buildProposalDraftExportMarkdown(params: {
   const lines: string[] = [
     '# Assistente de Redação de Proposta — Sintetize',
     '',
-    'Ajude-me a redigir ou aprimorar **1 proposta clara, estruturada e objetiva** para o assunto abaixo.',
+    'Ajude-me a discutir, redigir e aprimorar **1 proposta clara, estruturada e objetiva** para o assunto abaixo, conversando comigo sobre melhorias antes e durante o refinamento.',
     '',
     buildSchemaPromptSection(),
     '',

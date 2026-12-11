@@ -5,11 +5,80 @@ import {
   type ProposalSummaryView,
   type SubjectSummaryView,
 } from '@sintetizing/domain';
-import { WIRE_CONSTANTS } from '@sintetizing/wire';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MaterialIcon, type MaterialIconName } from '../MaterialIcon.js';
 
 export type AiAssistantModalMode = 'subject' | 'proposal' | 'chat';
+
+export type AiProviderId = 'gemini' | 'claude' | 'chatgpt';
+
+interface AiProviderOption {
+  readonly id: AiProviderId;
+  readonly name: string;
+  readonly description: string;
+  readonly url: string;
+}
+
+const AI_PROVIDERS: readonly AiProviderOption[] = [
+  {
+    id: 'gemini',
+    name: 'Gemini',
+    description: 'Google Gemini (web ou app no celular)',
+    url: 'https://gemini.google.com/app',
+  },
+  {
+    id: 'claude',
+    name: 'Claude',
+    description: 'Anthropic Claude (web ou app no celular)',
+    url: 'https://claude.ai/new',
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    description: 'OpenAI ChatGPT (web ou app no celular)',
+    url: 'https://chatgpt.com/',
+  },
+];
+
+const PREFERRED_AI_PROVIDER_KEY = 'sintetize.ai.preferred_provider.v1';
+
+function isAiProviderId(value: string): value is AiProviderId {
+  return value === 'gemini' || value === 'claude' || value === 'chatgpt';
+}
+
+function loadPreferredAiProvider(): AiProviderId | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(PREFERRED_AI_PROVIDER_KEY);
+    return raw && isAiProviderId(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePreferredAiProvider(providerId: AiProviderId): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(PREFERRED_AI_PROVIDER_KEY, providerId);
+  } catch {
+    // ignore storage quota or privacy mode errors
+  }
+}
+
+function getOrderedProviders(preferredId: AiProviderId | null): readonly AiProviderOption[] {
+  if (!preferredId) {
+    return AI_PROVIDERS;
+  }
+  const preferred = AI_PROVIDERS.find((p) => p.id === preferredId);
+  if (!preferred) {
+    return AI_PROVIDERS;
+  }
+  return [preferred, ...AI_PROVIDERS.filter((p) => p.id !== preferredId)];
+}
 
 export interface ProposalAiAssistantModalProps {
   readonly open: boolean;
@@ -18,7 +87,6 @@ export interface ProposalAiAssistantModalProps {
   readonly existingProposals: readonly ProposalSummaryView[];
   readonly onClose: () => void;
   readonly onBuildTextPrompt: () => string;
-  readonly onDownloadFilePrompt: () => void;
   readonly onApplyImported: (proposal: ImportedProposalData) => void;
   readonly onOpenExistingProposal: (docIdHex: string) => void;
 }
@@ -27,10 +95,19 @@ interface ActionRowProps {
   readonly icon: MaterialIconName;
   readonly title: string;
   readonly subtitle: string;
+  readonly badge?: string | undefined;
+  readonly trailingIcon?: MaterialIconName;
   readonly onClick: () => void;
 }
 
-function AiActionRow({ icon, title, subtitle, onClick }: ActionRowProps) {
+function AiActionRow({
+  icon,
+  title,
+  subtitle,
+  badge,
+  trailingIcon = 'chevron_right',
+  onClick,
+}: ActionRowProps) {
   return (
     <button
       type="button"
@@ -41,18 +118,25 @@ function AiActionRow({ icon, title, subtitle, onClick }: ActionRowProps) {
         <MaterialIcon name={icon} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-on-surface">{title}</span>
+        <span className="flex items-center gap-2">
+          <span className="block text-sm font-semibold text-on-surface">{title}</span>
+          {badge && (
+            <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-medium text-primary">
+              {badge}
+            </span>
+          )}
+        </span>
         <span className="block text-xs text-on-surface-variant">{subtitle}</span>
       </span>
-      <MaterialIcon name="chevron_right" className="text-on-surface-variant" />
+      <MaterialIcon name={trailingIcon} className="text-on-surface-variant" />
     </button>
   );
 }
 
 /**
- * Modal simples de IA sem jargão técnico:
- * - No assunto: Enviar/Receber como texto e Enviar/Receber como arquivo.
- * - Na proposta e no chat: apenas Enviar/Receber como texto.
+ * Modal simples de IA com apenas duas ações principais:
+ * - "Enviar para IA": copia o Markdown único e abre a seleção de modelo (Gemini, Claude, ChatGPT).
+ * - "Receber da IA": lê a resposta copiada da IA e preenche a proposta.
  */
 export function ProposalAiAssistantModal({
   open,
@@ -61,21 +145,27 @@ export function ProposalAiAssistantModal({
   existingProposals,
   onClose,
   onBuildTextPrompt,
-  onDownloadFilePrompt,
   onApplyImported,
   onOpenExistingProposal,
 }: ProposalAiAssistantModalProps) {
+  const [step, setStep] = useState<'main' | 'choose_provider'>('main');
+  const [preferredProvider, setPreferredProvider] = useState<AiProviderId | null>(() =>
+    loadPreferredAiProvider(),
+  );
+  const [copiedPromptFallback, setCopiedPromptFallback] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [duplicateMatch, setDuplicateMatch] = useState<ProposalSummaryView | null>(null);
   const [manualPasteOpen, setManualPasteOpen] = useState(false);
   const [manualText, setManualText] = useState('');
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) {
       return;
     }
+    setStep('main');
+    setPreferredProvider(loadPreferredAiProvider());
+    setCopiedPromptFallback(null);
     setFeedback(null);
     setErrorMsg(null);
     setDuplicateMatch(null);
@@ -131,27 +221,39 @@ export function ProposalAiAssistantModal({
     onClose();
   };
 
-  const handleSendAsText = async () => {
+  const handleSendToAi = async () => {
     setErrorMsg(null);
     setDuplicateMatch(null);
+    setManualPasteOpen(false);
+    setCopiedPromptFallback(null);
+
     const prompt = onBuildTextPrompt();
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error('Clipboard API unavailable');
       }
       await navigator.clipboard.writeText(prompt);
-      setFeedback('Texto copiado! Agora cole no chat da sua IA.');
+      setFeedback('Conteúdo copiado! Escolha sua IA abaixo para abrir e colar.');
     } catch {
-      if (mode === 'subject') {
-        onDownloadFilePrompt();
-        setFeedback('Não foi possível copiar direto; baixamos o arquivo para você enviar à IA.');
-      } else {
-        setErrorMsg('Não foi possível copiar automaticamente neste navegador.');
-      }
+      setCopiedPromptFallback(prompt);
+      setFeedback(
+        'Não foi possível copiar automaticamente. Copie o texto abaixo e escolha sua IA:',
+      );
     }
+    setStep('choose_provider');
   };
 
-  const handleReceiveAsText = async () => {
+  const handleSelectProvider = (provider: AiProviderOption) => {
+    savePreferredAiProvider(provider.id);
+    setPreferredProvider(provider.id);
+    window.open(provider.url, '_blank', 'noopener,noreferrer');
+    setFeedback(
+      `${provider.name} aberto em outra aba! Cole o texto lá para conversar e, ao final, copie a resposta para trazer de volta.`,
+    );
+  };
+
+  const handleReceiveFromAi = async () => {
+    setStep('main');
     setFeedback(null);
     setErrorMsg(null);
     setDuplicateMatch(null);
@@ -171,34 +273,7 @@ export function ProposalAiAssistantModal({
     }
   };
 
-  const handleSendAsFile = () => {
-    setErrorMsg(null);
-    setDuplicateMatch(null);
-    onDownloadFilePrompt();
-    setFeedback('Arquivo baixado! Envie-o no chat da sua IA.');
-  };
-
-  const handleFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) {
-      return;
-    }
-    if (file.size > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
-      setFeedback(null);
-      setDuplicateMatch(null);
-      setErrorMsg('Esse arquivo é grande demais. Envie um arquivo de texto menor.');
-      return;
-    }
-    try {
-      const content = await file.text();
-      processIncomingText(content);
-    } catch {
-      setFeedback(null);
-      setDuplicateMatch(null);
-      setErrorMsg('Não foi possível ler o arquivo escolhido.');
-    }
-  };
+  const orderedProviders = getOrderedProviders(preferredProvider);
 
   return (
     <div
@@ -214,12 +289,30 @@ export function ProposalAiAssistantModal({
         className="detail-drawer workshop-sheet"
         role="dialog"
         aria-modal="true"
-        aria-label="Usar IA"
+        aria-label={step === 'choose_provider' ? 'Escolher IA' : 'Usar IA'}
       >
         <header className="detail-drawer__header">
           <div className="detail-drawer__context">
-            <MaterialIcon name="auto_awesome" />
-            <span className="detail-drawer__subject">Usar IA</span>
+            {step === 'choose_provider' ? (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  setStep('main');
+                  setFeedback(null);
+                  setCopiedPromptFallback(null);
+                }}
+                aria-label="Voltar"
+                title="Voltar"
+              >
+                <MaterialIcon name="arrow_back" />
+              </button>
+            ) : (
+              <MaterialIcon name="auto_awesome" />
+            )}
+            <span className="detail-drawer__subject">
+              {step === 'choose_provider' ? 'Escolher IA' : 'Usar IA'}
+            </span>
           </div>
           <button
             type="button"
@@ -233,68 +326,87 @@ export function ProposalAiAssistantModal({
         </header>
 
         <div className="workshop-sheet__body stack gap-3 p-4">
-          <p className="text-sm text-on-surface-variant">
-            {mode === 'subject'
-              ? 'Leve este assunto para sua IA e traga uma proposta pronta para revisar.'
-              : mode === 'chat'
-                ? 'Transforme a conversa deste chat em uma proposta pronta para revisar.'
-                : 'Peça ajuda à sua IA para escrever ou melhorar esta proposta.'}
-          </p>
-
-          <div className="stack gap-2">
-            <AiActionRow
-              icon="content_copy"
-              title="Enviar como texto"
-              subtitle={
-                mode === 'subject'
-                  ? 'Copia tudo pronto para colar na sua IA (assuntos menores)'
+          {step === 'main' ? (
+            <>
+              <p className="text-sm text-on-surface-variant">
+                {mode === 'subject'
+                  ? 'Leve este assunto para conversar com sua IA e traga uma proposta pronta para revisar.'
                   : mode === 'chat'
-                    ? 'Copia a conversa pronta para colar na sua IA'
-                    : 'Copia o rascunho pronto para colar na sua IA'
-              }
-              onClick={() => void handleSendAsText()}
-            />
+                    ? 'Leve a conversa deste chat para sua IA e transforme em uma proposta pronta para revisar.'
+                    : 'Converse com sua IA para escrever ou aprimorar esta proposta.'}
+              </p>
 
-            <AiActionRow
-              icon="edit_note"
-              title="Receber como texto"
-              subtitle="Pega a resposta copiada da IA e preenche a proposta"
-              onClick={() => void handleReceiveAsText()}
-            />
-
-            {mode === 'subject' && (
-              <>
+              <div className="stack gap-2">
                 <AiActionRow
-                  icon="download"
-                  title="Enviar como arquivo"
-                  subtitle="Baixa um arquivo para anexar na IA (assuntos maiores)"
-                  onClick={handleSendAsFile}
+                  icon="send"
+                  title="Enviar para IA"
+                  subtitle="Copia tudo pronto e abre sua IA preferida para conversar"
+                  onClick={() => void handleSendToAi()}
                 />
 
                 <AiActionRow
-                  icon="upload_file"
-                  title="Receber como arquivo"
-                  subtitle="Escolhe o arquivo com a resposta da IA"
-                  onClick={() => fileInputRef.current?.click()}
+                  icon="edit_note"
+                  title="Receber da IA"
+                  subtitle="Pega a resposta copiada da IA e preenche a proposta"
+                  onClick={() => void handleReceiveFromAi()}
                 />
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-on-surface-variant">
+                Escolha qual IA você quer abrir. Sua escolha fica salva para aparecer primeiro na
+                próxima vez.
+              </p>
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,.md,.txt,application/json,text/markdown,text/plain"
-                  className="hidden"
-                  onChange={(e) => void handleFileSelected(e)}
-                />
-              </>
-            )}
-          </div>
+              <div className="stack gap-2">
+                {orderedProviders.map((provider) => (
+                  <AiActionRow
+                    key={provider.id}
+                    icon={preferredProvider === provider.id ? 'star' : 'auto_awesome'}
+                    title={provider.name}
+                    subtitle={provider.description}
+                    badge={preferredProvider === provider.id ? 'Preferido' : undefined}
+                    trailingIcon="open_in_new"
+                    onClick={() => handleSelectProvider(provider)}
+                  />
+                ))}
+              </div>
+
+              {copiedPromptFallback !== null && (
+                <div className="stack gap-2 rounded-[var(--radius-md)] border border-border-subtle bg-surface-container/30 p-3">
+                  <span className="text-xs text-on-surface-variant">
+                    Selecione e copie o conteúdo abaixo para colar na IA:
+                  </span>
+                  <textarea
+                    readOnly
+                    rows={4}
+                    className="w-full rounded-[var(--radius-md)] border border-border-subtle bg-surface-paper p-2.5 text-xs text-on-surface focus:border-primary focus:outline-none"
+                    value={copiedPromptFallback}
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  className="btn btn--outlined"
+                  onClick={() => void handleReceiveFromAi()}
+                >
+                  <MaterialIcon name="edit_note" />
+                  <span>Já tenho a resposta · Receber da IA</span>
+                </button>
+              </div>
+            </>
+          )}
 
           {feedback && (
             <div
               className="flex items-center gap-2 rounded-[var(--radius-md)] border border-border-subtle bg-surface-container/60 px-3 py-2.5 text-sm text-on-surface"
               role="status"
             >
-              <MaterialIcon name="check_circle" className="text-primary" />
+              <MaterialIcon name="check_circle" className="shrink-0 text-primary" />
               <span>{feedback}</span>
             </div>
           )}
