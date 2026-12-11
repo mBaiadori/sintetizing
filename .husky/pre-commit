@@ -1,1 +1,8 @@
 pnpm exec lint-staged
+
+if ! git diff --cached package.json | grep -q '"version"'; then
+  echo ""
+  echo "💡 Lembrete de release: se este commit vai para produção/PWA, rode depois:"
+  echo "   pnpm release:patch | pnpm release:minor | pnpm release:major"
+  echo ""
+fi
