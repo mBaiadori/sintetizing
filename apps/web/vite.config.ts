@@ -56,11 +56,32 @@ self.addEventListener('activate', (event) => {
   };
 }
 
+function pwaCacheVersionPlugin(): Plugin {
+  const isDevPwa = process.env.VITE_DEV_PWA === '1';
+  return {
+    name: 'pwa-cache-version',
+    apply: 'build',
+    closeBundle() {
+      if (isDevPwa) return;
+      const rootPkgPath = path.resolve(__dirname, '../../package.json');
+      const distSwPath = path.resolve(__dirname, 'dist/sw.js');
+      if (!fs.existsSync(rootPkgPath) || !fs.existsSync(distSwPath)) return;
+      const { version } = JSON.parse(fs.readFileSync(rootPkgPath, 'utf-8')) as { version: string };
+      const swContent = fs.readFileSync(distSwPath, 'utf-8');
+      const updated = swContent.replace(
+        /const CACHE_NAME = '[^']+';/,
+        `const CACHE_NAME = 'sintetize-pwa-v${version}';`,
+      );
+      fs.writeFileSync(distSwPath, updated, 'utf-8');
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     __DEV_PWA__: JSON.stringify(process.env.VITE_DEV_PWA === '1'),
   },
-  plugins: [react(), tailwindcss(), devPwaPlugin()],
+  plugins: [react(), tailwindcss(), devPwaPlugin(), pwaCacheVersionPlugin()],
   server: {
     allowedHosts: ['.trycloudflare.com', 'sintetize.app', '.sintetize.app'],
     proxy: {
