@@ -1180,13 +1180,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               fields={composerFields}
               error={composerError}
               busy={busy}
-              draftStatusText={
-                draftSaveState === 'saving'
-                  ? 'Salvando…'
-                  : draftSaveState === 'saved'
-                    ? 'Salvo neste aparelho'
-                    : null
-              }
+              draftSaveState={draftSaveState}
               onBack={pauseComposer}
               onAcceptSuggestedTemplate={
                 suggestedTemplate
@@ -1243,8 +1237,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         ) : (
           <>
             {subjectLocalDrafts.length > 0 && (
-              <section className="local-drafts-block" aria-label="Rascunhos locais">
-                <div className="local-drafts-block__label">Rascunhos locais</div>
+              <section className="local-drafts-block" aria-label="Meus Rascunhos">
+                <div className="local-drafts-block__label">Meus Rascunhos</div>
                 {subjectLocalDrafts.map((draft) => {
                   const parentTitle = draft.parentHashHex
                     ? proposals.find((p) => p.docIdHex === draft.parentHashHex)?.title

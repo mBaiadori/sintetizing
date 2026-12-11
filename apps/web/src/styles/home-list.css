@@ -5,6 +5,7 @@
   min-height: 100%;
   padding-top: 4px;
   padding-bottom: calc(var(--gov-bottom-nav-height) + 88px);
+  touch-action: pan-y pinch-zoom;
 }
 
 .home-filter-pills {

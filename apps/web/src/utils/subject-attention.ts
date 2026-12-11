@@ -19,7 +19,7 @@ export type SubjectAttentionKind =
   | 'DECIDED'
   | 'EXPIRED_NO_WINNER';
 
-export type HomeFilterTab = 'needs-review' | 'new-proposals' | 'open' | 'approved' | 'all';
+export type HomeFilterTab = 'needs-review' | 'all' | 'new-proposals' | 'open' | 'approved';
 
 export interface UrgencyCue {
   readonly tone: 'warning' | 'consensus' | 'primary' | 'neutral';

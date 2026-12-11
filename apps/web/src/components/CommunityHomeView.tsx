@@ -1,6 +1,6 @@
 import type { CommunityProjection } from '@sintetizing/domain';
 import type { CommunityRecord, ProposalDraftRecord } from '@sintetizing/storage';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GENERAL_CATEGORY_ID } from '../utils/format.js';
 import { formatDraftUpdatedAt } from '../utils/local-drafts.js';
 import type { AppRoute } from '../utils/router.js';
@@ -53,6 +53,12 @@ const FILTER_TABS: ReadonlyArray<{
     description: 'Assuntos aguardando sua análise ou voto',
   },
   {
+    id: 'all',
+    label: 'Todos',
+    icon: 'dataset',
+    description: 'Todos os assuntos desta comunidade',
+  },
+  {
     id: 'new-proposals',
     label: 'Novidades',
     icon: 'dynamic_feed',
@@ -69,12 +75,6 @@ const FILTER_TABS: ReadonlyArray<{
     label: 'Aprovados',
     icon: 'check_circle',
     description: 'Decisões já aprovadas pela comunidade',
-  },
-  {
-    id: 'all',
-    label: 'Todos',
-    icon: 'dataset',
-    description: 'Todos os assuntos desta comunidade',
   },
 ];
 
@@ -320,6 +320,64 @@ export function CommunityHomeView({
       window.sessionStorage.setItem(`sintetize:home-tab:${communityId}`, tab);
     }
   };
+
+  const swipeStartRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+
+  const handleSurfaceTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    if (
+      e.target instanceof Element &&
+      e.target.closest('input, textarea, [contenteditable="true"]')
+    ) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    if (!touch) return;
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleSurfaceTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    if (!start) return;
+    if (e.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    if (!touch) return;
+    const dx = Math.abs(touch.clientX - start.x);
+    const dy = Math.abs(touch.clientY - start.y);
+    if (dy > 32 && dy > dx) {
+      swipeStartRef.current = null;
+    }
+  };
+
+  const handleSurfaceTouchCancel = () => {
+    swipeStartRef.current = null;
+  };
+
+  const handleSurfaceTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    const touch = e.changedTouches[0];
+    if (!start || !touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.4) {
+      return;
+    }
+    const direction: 1 | -1 = dx < 0 ? 1 : -1;
+    const currentIndex = FILTER_TABS.findIndex((t) => t.id === activeTab);
+    const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+    const nextTab = FILTER_TABS[(baseIndex + direction + FILTER_TABS.length) % FILTER_TABS.length];
+    if (nextTab) {
+      setActiveTab(nextTab.id);
+    }
+  };
   const [autoCommunityId, setAutoCommunityId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -482,7 +540,13 @@ export function CommunityHomeView({
         </div>
       </header>
 
-      <div className="subview-scroll home-list-surface">
+      <div
+        className="subview-scroll home-list-surface"
+        onTouchStart={handleSurfaceTouchStart}
+        onTouchMove={handleSurfaceTouchMove}
+        onTouchEnd={handleSurfaceTouchEnd}
+        onTouchCancel={handleSurfaceTouchCancel}
+      >
         {searchOpen && (
           <div className="home-search-bar">
             <input
@@ -580,7 +644,7 @@ export function CommunityHomeView({
             {showDraftsSection && onOpenDraft && (
               <section
                 className="slack-category-section home-cat-section"
-                aria-label="Rascunhos locais"
+                aria-label="Meus Rascunhos"
               >
                 <button
                   type="button"
@@ -589,7 +653,7 @@ export function CommunityHomeView({
                   onClick={() => setDraftsExpanded((prev) => !prev)}
                 >
                   <MaterialIcon name={draftsExpanded ? 'expand_more' : 'chevron_right'} />
-                  <span className="slack-category-header__title">Rascunhos locais</span>
+                  <span className="slack-category-header__title">Meus Rascunhos</span>
                   <span className="slack-category-header__count">{visibleDrafts.length}</span>
                 </button>
                 {draftsExpanded &&

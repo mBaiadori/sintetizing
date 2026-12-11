@@ -1077,8 +1077,8 @@
 
 .proposal-notion-draft-status {
   flex-shrink: 0;
-  font-size: 0.75rem;
-  font-weight: 400;
+  display: inline-flex;
+  align-items: center;
   color: var(--md-sys-color-outline);
 }
 

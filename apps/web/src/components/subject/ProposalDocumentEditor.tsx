@@ -29,7 +29,7 @@ export interface ProposalDocumentEditorProps {
   readonly fields: readonly ProposalFieldView[];
   readonly error: string | null;
   readonly busy: boolean;
-  readonly draftStatusText?: string | null | undefined;
+  readonly draftSaveState?: 'idle' | 'saving' | 'saved' | undefined;
   readonly onBack?: (() => void) | undefined;
   readonly onChangeTitle: (value: string) => void;
   readonly onChangeDeadlineInput: (value: string) => void;
@@ -118,7 +118,7 @@ export function ProposalDocumentEditor({
   fields,
   error,
   busy,
-  draftStatusText = null,
+  draftSaveState = 'idle',
   onBack,
   onChangeTitle,
   onChangeDeadlineInput,
@@ -321,9 +321,18 @@ export function ProposalDocumentEditor({
             ) : (
               <span className="truncate">{subject.title}</span>
             )}
-            {draftStatusText && (
-              <span className="proposal-notion-draft-status" aria-live="polite">
-                {draftStatusText}
+            {draftSaveState !== 'idle' && (
+              <span
+                className="proposal-notion-draft-status"
+                title={draftSaveState === 'saving' ? 'Salvando…' : 'Salvo neste aparelho'}
+                aria-label={draftSaveState === 'saving' ? 'Salvando rascunho' : 'Rascunho salvo'}
+              >
+                <MaterialIcon
+                  name={draftSaveState === 'saving' ? 'sync' : 'save'}
+                  className={
+                    draftSaveState === 'saving' ? 'gov-icon-xs animate-spin' : 'gov-icon-xs'
+                  }
+                />
               </span>
             )}
           </div>
