@@ -29,6 +29,8 @@ export interface ProposalDocumentEditorProps {
   readonly fields: readonly ProposalFieldView[];
   readonly error: string | null;
   readonly busy: boolean;
+  readonly draftStatusText?: string | null | undefined;
+  readonly onBack?: (() => void) | undefined;
   readonly onChangeTitle: (value: string) => void;
   readonly onChangeDeadlineInput: (value: string) => void;
   readonly onChangeFields: (fields: readonly ProposalFieldView[]) => void;
@@ -116,6 +118,8 @@ export function ProposalDocumentEditor({
   fields,
   error,
   busy,
+  draftStatusText = null,
+  onBack,
   onChangeTitle,
   onChangeDeadlineInput,
   onChangeFields,
@@ -303,7 +307,25 @@ export function ProposalDocumentEditor({
       >
         <header className="proposal-detail-header">
           <div className="proposal-notion-context">
-            <span>{subject.title}</span>
+            {onBack ? (
+              <button
+                type="button"
+                className="proposal-notion-back"
+                disabled={busy}
+                onClick={onBack}
+                aria-label="Voltar para o assunto"
+              >
+                <MaterialIcon name="arrow_back" className="gov-icon-xs" />
+                <span className="truncate">{subject.title}</span>
+              </button>
+            ) : (
+              <span className="truncate">{subject.title}</span>
+            )}
+            {draftStatusText && (
+              <span className="proposal-notion-draft-status" aria-live="polite">
+                {draftStatusText}
+              </span>
+            )}
           </div>
 
           {showOriginLabels && (

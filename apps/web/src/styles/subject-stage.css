@@ -1046,12 +1046,40 @@
 }
 
 .proposal-notion-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   font-size: 0.78125rem;
   font-weight: 500;
   color: var(--md-sys-color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+}
+
+.proposal-notion-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 6px 2px 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.proposal-notion-back:hover:not(:disabled) {
+  color: var(--gov-primary);
+}
+
+.proposal-notion-draft-status {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--md-sys-color-outline);
 }
 
 .proposal-notion-title {
@@ -1745,4 +1773,90 @@
 .template-sheet__actions {
   display: flex;
   justify-content: flex-end;
+}
+
+/* ── Rascunhos locais no palco do assunto ── */
+
+.local-drafts-block {
+  margin-bottom: 10px;
+}
+
+.local-drafts-block__label {
+  padding: 6px 0 2px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--md-sys-color-outline);
+}
+
+.local-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px dashed var(--md-sys-color-outline-variant);
+}
+
+.local-draft-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  color: var(--md-sys-color-on-surface);
+}
+
+.local-draft-row__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--md-sys-color-outline);
+  font-size: 1.125rem;
+}
+
+.local-draft-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.local-draft-row__title {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.14s ease;
+}
+
+.local-draft-row__main:hover:not(:disabled) .local-draft-row__title {
+  color: var(--gov-primary);
+}
+
+.local-draft-row__meta {
+  font-size: 0.78125rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.local-draft-row__delete {
+  flex-shrink: 0;
+  color: var(--md-sys-color-outline);
+}
+
+.local-draft-row__delete:hover:not(:disabled) {
+  color: var(--gov-removal);
+}
+
+.local-drafts-empty-action {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 10px;
 }

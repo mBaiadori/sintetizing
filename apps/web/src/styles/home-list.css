@@ -358,3 +358,51 @@
 .urgency-cue--neutral {
   color: var(--md-sys-color-on-surface-variant);
 }
+
+.slack-row__draft-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--md-sys-color-outline);
+}
+
+.home-draft-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.home-draft-row__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.home-draft-row__title {
+  color: var(--md-sys-color-on-surface);
+  font-weight: 500;
+}
+
+.home-draft-row__main:hover:not(:disabled) .home-draft-row__title {
+  color: var(--gov-primary);
+}
+
+.home-draft-row__delete {
+  flex-shrink: 0;
+  color: var(--md-sys-color-outline);
+}
+
+.home-draft-row__delete:hover:not(:disabled) {
+  color: var(--gov-removal);
+}

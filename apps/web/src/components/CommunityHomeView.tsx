@@ -1,7 +1,8 @@
 import type { CommunityProjection } from '@sintetizing/domain';
-import type { CommunityRecord } from '@sintetizing/storage';
+import type { CommunityRecord, ProposalDraftRecord } from '@sintetizing/storage';
 import { useEffect, useMemo, useState } from 'react';
 import { GENERAL_CATEGORY_ID } from '../utils/format.js';
+import { formatDraftUpdatedAt } from '../utils/local-drafts.js';
 import type { AppRoute } from '../utils/router.js';
 import {
   evaluateCommunitySubjects,
@@ -19,6 +20,7 @@ export interface CommunityHomeViewProps {
   readonly selectedCommunityId: string | null;
   readonly communityTitle: string;
   readonly projection: CommunityProjection | null;
+  readonly localDrafts?: readonly ProposalDraftRecord[] | undefined;
   readonly hiddenDocIds?: ReadonlySet<string> | undefined;
   readonly sidebarCollapsed: boolean;
   readonly busy: boolean;
@@ -26,6 +28,8 @@ export interface CommunityHomeViewProps {
   readonly onSelectCommunity: (communityId: string) => void;
   readonly onNavigate: (route: AppRoute) => void;
   readonly onOpenSubject: (categoryId: string, scope: string) => void;
+  readonly onOpenDraft?: ((categoryId: string, scope: string, draftId: string) => void) | undefined;
+  readonly onDeleteDraft?: ((draftId: string) => void) | undefined;
   readonly onRequestNewSubject: (categoryId: string) => void;
   readonly onRequestNewCategory: () => void;
 }
@@ -196,9 +200,11 @@ function resolveDefaultCategoryId(
 
 function SubjectRow({
   item,
+  hasLocalDraft,
   onOpenSubject,
 }: {
   readonly item: EvaluatedSubjectItem;
+  readonly hasLocalDraft: boolean;
   readonly onOpenSubject: (categoryId: string, scope: string) => void;
 }) {
   const hasPicked = item.mySupportedProposal !== null;
@@ -217,6 +223,11 @@ function SubjectRow({
       <div className="slack-row__header">
         <span className="slack-row__title">{item.subject.title}</span>
         <span className="slack-row__indicators">
+          {hasLocalDraft && (
+            <span className="slack-row__draft-icon" title="Você tem um rascunho local">
+              <MaterialIcon name="edit_note" className="gov-icon-xs" />
+            </span>
+          )}
           {badgeLabel && <span className="slack-row__attention-badge">{badgeLabel}</span>}
           {hasPicked && (
             <span className="slack-row__picked-icon" title="Você já deu pick neste assunto">
@@ -240,6 +251,7 @@ export function CommunityHomeView({
   selectedCommunityId,
   communityTitle,
   projection,
+  localDrafts = [],
   hiddenDocIds,
   sidebarCollapsed,
   busy,
@@ -247,6 +259,8 @@ export function CommunityHomeView({
   onSelectCommunity,
   onNavigate,
   onOpenSubject,
+  onOpenDraft,
+  onDeleteDraft,
   onRequestNewSubject,
   onRequestNewCategory,
 }: CommunityHomeViewProps) {
@@ -309,6 +323,7 @@ export function CommunityHomeView({
   const [autoCommunityId, setAutoCommunityId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [draftsExpanded, setDraftsExpanded] = useState(true);
   const [expandedCats, setExpandedCats] = useState<Readonly<Record<string, boolean>>>(() =>
     loadExpandedCats(communityId),
   );
@@ -372,6 +387,48 @@ export function CommunityHomeView({
   const hasSearch = searchQuery.trim().length > 0;
   const emptyCopy = getEmptyCopy(activeTab, hasSearch);
   const isEmptyList = categoryGroups.length === 0;
+
+  const subjectLookup = useMemo(() => {
+    const byScope = new Map<string, { readonly title: string; readonly categoryId: string }>();
+    if (!projection) {
+      return byScope;
+    }
+    const knownCatIds = new Set(projection.categories.map((c) => c.docIdHex));
+    for (const subj of projection.subjects) {
+      if (hiddenDocIds?.has(subj.docIdHex)) {
+        continue;
+      }
+      const catId =
+        subj.categoryHashHex && knownCatIds.has(subj.categoryHashHex)
+          ? subj.categoryHashHex
+          : GENERAL_CATEGORY_ID;
+      byScope.set(subj.scope, { title: subj.title, categoryId: catId });
+    }
+    return byScope;
+  }, [hiddenDocIds, projection]);
+
+  const draftScopes = useMemo(() => new Set(localDrafts.map((d) => d.subjectScope)), [localDrafts]);
+
+  const visibleDrafts = useMemo(() => {
+    if (!projection || localDrafts.length === 0) {
+      return [];
+    }
+    const needle = searchQuery.trim().toLowerCase();
+    return localDrafts.filter((draft) => {
+      const subj = subjectLookup.get(draft.subjectScope);
+      if (!subj) {
+        return false;
+      }
+      if (!needle) {
+        return true;
+      }
+      return (
+        draft.title.toLowerCase().includes(needle) || subj.title.toLowerCase().includes(needle)
+      );
+    });
+  }, [localDrafts, projection, searchQuery, subjectLookup]);
+
+  const showDraftsSection = visibleDrafts.length > 0 && Boolean(onOpenDraft);
 
   return (
     <div className="subview-frame">
@@ -483,7 +540,7 @@ export function CommunityHomeView({
             <MaterialIcon name="sync" />
             <p className="md-body-medium">Carregando início da comunidade...</p>
           </div>
-        ) : evaluatedItems.length === 0 ? (
+        ) : evaluatedItems.length === 0 && !showDraftsSection ? (
           <div className="empty-state">
             <MaterialIcon name="forum" />
             <h2 className="md-title-medium">Nenhum assunto nesta comunidade ainda</h2>
@@ -502,7 +559,7 @@ export function CommunityHomeView({
               <span>Criar primeiro assunto</span>
             </button>
           </div>
-        ) : isEmptyList ? (
+        ) : isEmptyList && !showDraftsSection ? (
           <div className="empty-state">
             <MaterialIcon name={emptyCopy.icon} />
             <h2 className="md-title-medium">{emptyCopy.title}</h2>
@@ -520,6 +577,62 @@ export function CommunityHomeView({
           </div>
         ) : (
           <div>
+            {showDraftsSection && onOpenDraft && (
+              <section
+                className="slack-category-section home-cat-section"
+                aria-label="Rascunhos locais"
+              >
+                <button
+                  type="button"
+                  className="slack-category-header"
+                  aria-expanded={draftsExpanded}
+                  onClick={() => setDraftsExpanded((prev) => !prev)}
+                >
+                  <MaterialIcon name={draftsExpanded ? 'expand_more' : 'chevron_right'} />
+                  <span className="slack-category-header__title">Rascunhos locais</span>
+                  <span className="slack-category-header__count">{visibleDrafts.length}</span>
+                </button>
+                {draftsExpanded &&
+                  visibleDrafts.map((draft) => {
+                    const subj = subjectLookup.get(draft.subjectScope)!;
+                    return (
+                      <div key={draft.draftId} className="slack-row home-draft-row">
+                        <button
+                          type="button"
+                          className="home-draft-row__main"
+                          disabled={busy}
+                          onClick={() =>
+                            onOpenDraft(subj.categoryId, draft.subjectScope, draft.draftId)
+                          }
+                        >
+                          <div className="slack-row__header">
+                            <span className="slack-row__title home-draft-row__title">
+                              {draft.title.trim() || 'Rascunho sem título'}
+                            </span>
+                          </div>
+                          <div className="slack-row__meta">
+                            <span className="slack-row__category">{subj.title}</span>
+                            <span>Salvo {formatDraftUpdatedAt(draft.updatedAtMs)}</span>
+                          </div>
+                        </button>
+                        {onDeleteDraft && (
+                          <button
+                            type="button"
+                            className="icon-btn home-draft-row__delete"
+                            disabled={busy}
+                            aria-label="Descartar rascunho"
+                            title="Descartar rascunho"
+                            onClick={() => onDeleteDraft(draft.draftId)}
+                          >
+                            <MaterialIcon name="delete" className="gov-icon-xs" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+              </section>
+            )}
+
             {categoryGroups.map((group) => {
               const isExpanded = hasSearch ? true : (expandedCats[group.categoryId] ?? false);
               const isCollapsed = !isExpanded;
@@ -550,6 +663,7 @@ export function CommunityHomeView({
                     <SubjectRow
                       key={item.subject.docIdHex}
                       item={item}
+                      hasLocalDraft={draftScopes.has(item.subject.scope)}
                       onOpenSubject={(catId, scope) => {
                         saveLastCategoryId(communityId, catId);
                         onOpenSubject(catId, scope);

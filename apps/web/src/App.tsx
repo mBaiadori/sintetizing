@@ -199,6 +199,13 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
   const [pushServerDraft, setPushServerDraft] = useState('');
   const [dismissedStatus, setDismissedStatus] = useState(false);
   const [dismissedError, setDismissedError] = useState(false);
+  const [pendingOpenDraftId, setPendingOpenDraftId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (route.kind !== 'workspace' && pendingOpenDraftId !== null) {
+      setPendingOpenDraftId(null);
+    }
+  }, [pendingOpenDraftId, route.kind]);
 
   const closeNewCategoryModal = useCallback(() => {
     setShowNewCategoryForm(false);
@@ -1179,6 +1186,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
           selectedCommunityId={explorer.selectedCommunityId}
           communityTitle={communityTitle ?? explorer.selectedCommunity.title}
           projection={projection}
+          localDrafts={explorer.drafts}
           hiddenDocIds={explorer.hiddenDocIds}
           sidebarCollapsed={sidebarCollapsed}
           busy={explorer.busy}
@@ -1188,6 +1196,13 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
           }}
           onNavigate={navigateAndClose}
           onOpenSubject={handleSelectSubjectFromTree}
+          onOpenDraft={(catId, scope, draftId) => {
+            setPendingOpenDraftId(draftId);
+            handleSelectSubjectFromTree(catId, scope);
+          }}
+          onDeleteDraft={(draftId) => {
+            void explorer.deleteDraft(draftId);
+          }}
           onRequestNewSubject={handleRequestNewSubject}
           onRequestNewCategory={() => setShowNewCategoryForm(true)}
         />
@@ -1359,6 +1374,8 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
             chatFileRecord={
               explorer.chatFiles.find((f) => f.subjectScope === selectedSubject.scope) ?? null
             }
+            localDrafts={explorer.drafts}
+            initialDraftId={pendingOpenDraftId}
             sidebarCollapsed={sidebarCollapsed}
             busy={explorer.busy}
             hiddenDocIds={explorer.hiddenDocIds}
@@ -1369,6 +1386,9 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                 navigate({ kind: 'feed', communityId: explorer.selectedCommunityId });
               }
             }}
+            onClearInitialDraft={() => setPendingOpenDraftId(null)}
+            onSaveDraft={explorer.saveDraft}
+            onDeleteDraft={explorer.deleteDraft}
             onSelectProposal={(docIdHex) => {
               if (explorer.selectedCommunityId) {
                 navigate({

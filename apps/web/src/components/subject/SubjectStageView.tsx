@@ -20,8 +20,16 @@ import {
   type SubjectWorkshopView,
   type TemplateCategorySummaryView,
 } from '@sintetizing/domain';
-import type { StoredChatFileRecord } from '@sintetizing/storage';
-import { FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ProposalDraftRecord, StoredChatFileRecord } from '@sintetizing/storage';
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useComposerHistory } from '../../hooks/useComposerHistory.js';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useDrawerHistory } from '../../hooks/useDrawerHistory.js';
@@ -29,9 +37,16 @@ import type {
   CreateProposalInput,
   CreateProposalTemplateInput,
   PublishSharedDraftInput,
+  SaveDraftInput,
   SendChatMessageInput,
 } from '../../hooks/useExplorer.js';
 import { computeHeatInfo, shortHex } from '../../utils/format.js';
+import {
+  cloneDraftFields,
+  formatDraftUpdatedAt,
+  generateLocalDraftId,
+  hasDraftContent,
+} from '../../utils/local-drafts.js';
 import { inferProposalTemplate } from '../../utils/proposal-origin.js';
 import type { GraphFocus } from '../../utils/sankey-graph.js';
 import {
@@ -82,12 +97,17 @@ export interface SubjectStageViewProps {
   readonly templates: readonly ProposalTemplateSummaryView[];
   readonly workshop: SubjectWorkshopView | null;
   readonly chatFileRecord: StoredChatFileRecord | null;
+  readonly localDrafts?: readonly ProposalDraftRecord[] | undefined;
+  readonly initialDraftId?: string | null | undefined;
   readonly sidebarCollapsed: boolean;
   readonly busy: boolean;
   readonly hiddenDocIds?: ReadonlySet<string> | undefined;
   readonly pickHistory?: readonly PickHistoryEntry[] | undefined;
   readonly onToggleSidebar: () => void;
   readonly onBackToHome: () => void;
+  readonly onClearInitialDraft?: (() => void) | undefined;
+  readonly onSaveDraft?: ((input: SaveDraftInput) => Promise<void>) | undefined;
+  readonly onDeleteDraft?: ((draftId: string) => Promise<void>) | undefined;
   readonly onSelectProposal: (docIdHex: string | null) => void;
   readonly onOpenDiff?:
     | ((
@@ -195,10 +215,22 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   const [newTplError, setNewTplError] = useState<string | null>(null);
   const [proposalSimilarityModalOpen, setProposalSimilarityModalOpen] = useState(false);
   const [tplSimilarityModalOpen, setTplSimilarityModalOpen] = useState(false);
+  const [draftSaveState, setDraftSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const activeDraftIdRef = useRef<string | null>(null);
+  const draftWasPersistedRef = useRef(false);
+  const draftHasEditedRef = useRef(false);
+  const draftDiscardedRef = useRef(false);
+  const lastSavedSignatureRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
   const [visitNew, setVisitNew] = useState<{ key: string; ids: ReadonlySet<string> }>(() => ({
     key: '',
     ids: new Set(),
   }));
+
+  const subjectLocalDrafts = useMemo(
+    () => (props.localDrafts ?? []).filter((d) => d.subjectScope === subject.scope),
+    [props.localDrafts, subject.scope],
+  );
 
   const suggestedTemplate = useMemo(
     () => resolveSubjectSuggestedTemplate(subject, props.templates),
@@ -359,6 +391,165 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     visitKey,
   ]);
 
+  const latestDraftSnapshotRef = useRef({
+    open: composer.open,
+    subjectScope: subject.scope,
+    parentHashHex: composer.base?.docIdHex ?? null,
+    defaultDeadlineInput: unixSecondsToLocalInput(
+      composer.base?.deadlineUnixSeconds ?? subject.deadlineUnixSeconds,
+    ),
+    title: composerTitle,
+    deadlineInput: composerDeadlineInput,
+    fields: composerFields,
+    appliedTemplate,
+    onSaveDraft: props.onSaveDraft,
+    onDeleteDraft: props.onDeleteDraft,
+  });
+  latestDraftSnapshotRef.current = {
+    open: composer.open,
+    subjectScope: subject.scope,
+    parentHashHex: composer.base?.docIdHex ?? null,
+    defaultDeadlineInput: unixSecondsToLocalInput(
+      composer.base?.deadlineUnixSeconds ?? subject.deadlineUnixSeconds,
+    ),
+    title: composerTitle,
+    deadlineInput: composerDeadlineInput,
+    fields: composerFields,
+    appliedTemplate,
+    onSaveDraft: props.onSaveDraft,
+    onDeleteDraft: props.onDeleteDraft,
+  };
+
+  const clearScheduledDraftSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+  }, []);
+
+  const persistDraftNow = useCallback(() => {
+    clearScheduledDraftSave();
+    const snap = latestDraftSnapshotRef.current;
+    const draftId = activeDraftIdRef.current;
+    if (!snap.open || draftDiscardedRef.current || !draftId || !snap.onSaveDraft) {
+      return;
+    }
+    if (!draftHasEditedRef.current && !draftWasPersistedRef.current) {
+      return;
+    }
+    const contentPresent = hasDraftContent({
+      title: snap.title,
+      fields: snap.fields,
+      appliedTemplate: snap.appliedTemplate,
+      deadlineInput: snap.deadlineInput,
+      defaultDeadlineInput: snap.defaultDeadlineInput,
+    });
+    if (!contentPresent) {
+      if (draftWasPersistedRef.current && snap.onDeleteDraft) {
+        draftWasPersistedRef.current = false;
+        lastSavedSignatureRef.current = null;
+        setDraftSaveState('idle');
+        void snap.onDeleteDraft(draftId);
+      }
+      return;
+    }
+    const signature = JSON.stringify({
+      title: snap.title,
+      deadlineInput: snap.deadlineInput,
+      fields: snap.fields,
+      parentHashHex: snap.parentHashHex,
+    });
+    if (signature === lastSavedSignatureRef.current) {
+      return;
+    }
+    lastSavedSignatureRef.current = signature;
+    draftWasPersistedRef.current = true;
+    const firstText = snap.fields.find((f) => f.kind === 'TEXT');
+    const deadlineUnixSeconds = localInputToUnixSeconds(snap.deadlineInput) ?? null;
+    setDraftSaveState('saving');
+    void snap
+      .onSaveDraft({
+        draftId,
+        subjectScope: snap.subjectScope,
+        parentHashHex: snap.parentHashHex,
+        title: snap.title,
+        body: firstText && firstText.kind === 'TEXT' ? firstText.text : '',
+        deadlineUnixSeconds,
+        fields: cloneDraftFields(snap.fields),
+      })
+      .then(() => {
+        if (activeDraftIdRef.current === draftId && !draftDiscardedRef.current) {
+          setDraftSaveState('saved');
+        }
+      });
+  }, [clearScheduledDraftSave]);
+
+  useEffect(() => {
+    if (!composer.open || draftDiscardedRef.current || !props.onSaveDraft) {
+      return;
+    }
+    if (!draftHasEditedRef.current && !draftWasPersistedRef.current) {
+      return;
+    }
+    const defaultDeadline = unixSecondsToLocalInput(
+      composer.base?.deadlineUnixSeconds ?? subject.deadlineUnixSeconds,
+    );
+    const contentPresent = hasDraftContent({
+      title: composerTitle,
+      fields: composerFields,
+      appliedTemplate,
+      deadlineInput: composerDeadlineInput,
+      defaultDeadlineInput: defaultDeadline,
+    });
+    if (!contentPresent) {
+      if (draftWasPersistedRef.current) {
+        clearScheduledDraftSave();
+        saveTimerRef.current = window.setTimeout(() => {
+          persistDraftNow();
+        }, 450);
+      }
+      return;
+    }
+    const signature = JSON.stringify({
+      title: composerTitle,
+      deadlineInput: composerDeadlineInput,
+      fields: composerFields,
+      parentHashHex: composer.base?.docIdHex ?? null,
+    });
+    if (signature === lastSavedSignatureRef.current) {
+      return;
+    }
+    clearScheduledDraftSave();
+    saveTimerRef.current = window.setTimeout(() => {
+      persistDraftNow();
+    }, 450);
+    return () => clearScheduledDraftSave();
+  }, [
+    appliedTemplate,
+    clearScheduledDraftSave,
+    composer.base,
+    composer.open,
+    composerDeadlineInput,
+    composerFields,
+    composerTitle,
+    persistDraftNow,
+    props.onSaveDraft,
+    subject.deadlineUnixSeconds,
+  ]);
+
+  useEffect(() => {
+    if (!composer.open) {
+      return;
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        persistDraftNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [composer.open, persistDraftNow]);
+
   useEffect(() => {
     setWorkshopDrawer('closed');
     setComposer({ open: false, base: null });
@@ -366,7 +557,16 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setAiModalMode(null);
     setComposerError(null);
     setDuplicateProposalMatch(null);
-  }, [subject.scope]);
+    activeDraftIdRef.current = null;
+    draftWasPersistedRef.current = false;
+    draftHasEditedRef.current = false;
+    draftDiscardedRef.current = false;
+    lastSavedSignatureRef.current = null;
+    setDraftSaveState('idle');
+    return () => {
+      persistDraftNow();
+    };
+  }, [persistDraftNow, subject.scope]);
 
   const currentScrollKey =
     selectedProposalId === null
@@ -401,6 +601,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     : null;
 
   const openProposalPage = (id: string) => {
+    persistDraftNow();
     setWorkshopDrawer('closed');
     setComposer({ open: false, base: null });
     setTemplateSheetOpen(false);
@@ -503,6 +704,13 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   }));
 
   const openComposer = (base: ProposalSummaryView | null) => {
+    clearScheduledDraftSave();
+    activeDraftIdRef.current = generateLocalDraftId(subject.scope);
+    draftWasPersistedRef.current = false;
+    draftHasEditedRef.current = false;
+    draftDiscardedRef.current = false;
+    lastSavedSignatureRef.current = null;
+    setDraftSaveState('idle');
     setWorkshopDrawer('closed');
     setTemplateSheetOpen(false);
     setComposer({ open: true, base });
@@ -524,7 +732,69 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setProposalSimilarityModalOpen(false);
   };
 
+  const openDraft = useCallback(
+    (draft: ProposalDraftRecord) => {
+      clearScheduledDraftSave();
+      const base = draft.parentHashHex
+        ? (proposals.find((p) => p.docIdHex === draft.parentHashHex) ?? null)
+        : null;
+      const restoredFields =
+        draft.fields.length > 0 ? cloneDraftFields(draft.fields) : [createDefaultField('TEXT')];
+      const restoredDeadlineInput =
+        draft.deadlineUnixSeconds !== null
+          ? unixSecondsToLocalInput(draft.deadlineUnixSeconds)
+          : unixSecondsToLocalInput(base?.deadlineUnixSeconds ?? subject.deadlineUnixSeconds);
+      const restoredTemplate = inferProposalTemplate(restoredFields, props.templates);
+
+      activeDraftIdRef.current = draft.draftId;
+      draftWasPersistedRef.current = true;
+      draftHasEditedRef.current = false;
+      draftDiscardedRef.current = false;
+      lastSavedSignatureRef.current = JSON.stringify({
+        title: draft.title,
+        deadlineInput: restoredDeadlineInput,
+        fields: restoredFields,
+        parentHashHex: base?.docIdHex ?? null,
+      });
+      setDraftSaveState('saved');
+      setWorkshopDrawer('closed');
+      setTemplateSheetOpen(false);
+      setComposer({ open: true, base });
+      composerHistory.reset({
+        title: draft.title,
+        deadlineInput: restoredDeadlineInput,
+        fields: restoredFields,
+        appliedTemplate: restoredTemplate,
+      });
+      setComposerError(null);
+      setDuplicateProposalMatch(null);
+      setConfirmPublishOpen(false);
+      setTemplateOfferDismissed(true);
+      setProposalSimilarityModalOpen(false);
+    },
+    [
+      clearScheduledDraftSave,
+      composerHistory,
+      proposals,
+      props.templates,
+      subject.deadlineUnixSeconds,
+    ],
+  );
+
+  useEffect(() => {
+    const targetDraftId = props.initialDraftId;
+    if (!targetDraftId) {
+      return;
+    }
+    const matched = subjectLocalDrafts.find((d) => d.draftId === targetDraftId);
+    if (matched) {
+      openDraft(matched);
+      props.onClearInitialDraft?.();
+    }
+  }, [openDraft, props.initialDraftId, props.onClearInitialDraft, subjectLocalDrafts]);
+
   const closeComposer = () => {
+    clearScheduledDraftSave();
     setComposer({ open: false, base: null });
     setTemplateSheetOpen(false);
     setComposerError(null);
@@ -532,6 +802,24 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setConfirmPublishOpen(false);
     setTemplateOfferDismissed(false);
     setProposalSimilarityModalOpen(false);
+    setDraftSaveState('idle');
+  };
+
+  const pauseComposer = () => {
+    persistDraftNow();
+    closeComposer();
+  };
+
+  const discardComposer = () => {
+    clearScheduledDraftSave();
+    draftDiscardedRef.current = true;
+    const draftId = activeDraftIdRef.current;
+    if (draftId && draftWasPersistedRef.current && props.onDeleteDraft) {
+      void props.onDeleteDraft(draftId);
+    }
+    activeDraftIdRef.current = null;
+    draftWasPersistedRef.current = false;
+    closeComposer();
   };
 
   const openCreateTemplateModal = (proposal: ProposalSummaryView) => {
@@ -603,6 +891,12 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setTemplateSheetOpen(false);
     props.onSelectProposal(null);
     if (!composer.open) {
+      clearScheduledDraftSave();
+      activeDraftIdRef.current = generateLocalDraftId(subject.scope);
+      draftWasPersistedRef.current = false;
+      draftHasEditedRef.current = true;
+      draftDiscardedRef.current = false;
+      lastSavedSignatureRef.current = null;
       setComposer({ open: true, base: null });
       composerHistory.reset({
         title: imported.title,
@@ -611,6 +905,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         appliedTemplate: null,
       });
     } else {
+      draftHasEditedRef.current = true;
       composerHistory.commit((prev) => ({
         ...prev,
         title: imported.title,
@@ -696,6 +991,13 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       return;
     }
 
+    draftDiscardedRef.current = true;
+    const publishedDraftId = activeDraftIdRef.current;
+    if (publishedDraftId && draftWasPersistedRef.current && props.onDeleteDraft) {
+      void props.onDeleteDraft(publishedDraftId);
+    }
+    activeDraftIdRef.current = null;
+    draftWasPersistedRef.current = false;
     closeComposer();
     props.onSelectProposal(createdId);
   };
@@ -881,9 +1183,18 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               fields={composerFields}
               error={composerError}
               busy={busy}
+              draftStatusText={
+                draftSaveState === 'saving'
+                  ? 'Salvando…'
+                  : draftSaveState === 'saved'
+                    ? 'Salvo neste aparelho'
+                    : null
+              }
+              onBack={pauseComposer}
               onAcceptSuggestedTemplate={
                 suggestedTemplate
                   ? () => {
+                      draftHasEditedRef.current = true;
                       composerHistory.commit((prev) => ({
                         ...prev,
                         fields: instantiateTemplateFields(suggestedTemplate.fields, true),
@@ -896,6 +1207,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               }
               onDismissSuggestedTemplate={() => setTemplateOfferDismissed(true)}
               onClearTemplate={() => {
+                draftHasEditedRef.current = true;
                 composerHistory.commit((prev) => ({
                   ...prev,
                   fields: [createDefaultField('TEXT')],
@@ -904,16 +1216,19 @@ export function SubjectStageView(props: SubjectStageViewProps) {
                 setComposerError(null);
               }}
               onChangeTitle={(next) => {
+                draftHasEditedRef.current = true;
                 composerHistory.commit((prev) => ({ ...prev, title: next }), 'title');
                 if (composerError) setComposerError(null);
                 if (duplicateProposalMatch) setDuplicateProposalMatch(null);
               }}
               onChangeDeadlineInput={(next) => {
+                draftHasEditedRef.current = true;
                 composerHistory.commit((prev) => ({ ...prev, deadlineInput: next }));
                 if (composerError) setComposerError(null);
                 if (duplicateProposalMatch) setDuplicateProposalMatch(null);
               }}
               onChangeFields={(next) => {
+                draftHasEditedRef.current = true;
                 const sameStructure =
                   next.length === composerFields.length &&
                   next.every((f, i) => f.fieldId === composerFields[i]?.fieldId);
@@ -928,36 +1243,98 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           </div>
         ) : selectedProposal ? (
           renderProposalDocumentPage(selectedProposal)
-        ) : subjectProposals.length === 0 ? (
-          <section className="empty-state" aria-label="Nenhuma proposta ainda">
-            <MaterialIcon name="description" />
-            <h2 className="md-title-medium">Sem propostas ainda</h2>
-            <p className="md-body-medium">
-              Publique a primeira proposta ou alinhe ideias no chat e nos rascunhos.
-            </p>
-            <button
-              type="button"
-              className="btn btn--primary gov-touch-target"
-              disabled={busy}
-              onClick={() => openComposer(null)}
-            >
-              <MaterialIcon name="add" />
-              <span>Propor solução</span>
-            </button>
-          </section>
         ) : (
-          <ProposalRankedList
-            proposals={subjectProposals}
-            templates={props.templates}
-            leadingProposalId={leading?.docIdHex ?? null}
-            mySupportedProposalId={mySupported?.docIdHex ?? null}
-            newProposalIds={newProposalIds}
-            allProposalsById={allProposalsById}
-            myPubHex={myPubHex}
-            busy={busy}
-            onSupport={supportProposal}
-            onOpenProposal={openProposalPage}
-          />
+          <>
+            {subjectLocalDrafts.length > 0 && (
+              <section className="local-drafts-block" aria-label="Rascunhos locais">
+                <div className="local-drafts-block__label">Rascunhos locais</div>
+                {subjectLocalDrafts.map((draft) => {
+                  const parentTitle = draft.parentHashHex
+                    ? proposals.find((p) => p.docIdHex === draft.parentHashHex)?.title
+                    : undefined;
+                  return (
+                    <div key={draft.draftId} className="local-draft-row">
+                      <button
+                        type="button"
+                        className="local-draft-row__main"
+                        disabled={busy}
+                        onClick={() => openDraft(draft)}
+                      >
+                        <MaterialIcon name="edit_note" className="local-draft-row__icon" />
+                        <span className="local-draft-row__body">
+                          <span className="local-draft-row__title">
+                            {draft.title.trim() || 'Rascunho sem título'}
+                          </span>
+                          <span className="local-draft-row__meta">
+                            {parentTitle ? `Ramificação de “${parentTitle}” · ` : ''}
+                            Salvo {formatDraftUpdatedAt(draft.updatedAtMs)}
+                          </span>
+                        </span>
+                      </button>
+                      {props.onDeleteDraft && (
+                        <button
+                          type="button"
+                          className="icon-btn local-draft-row__delete"
+                          disabled={busy}
+                          aria-label="Descartar rascunho"
+                          title="Descartar rascunho"
+                          onClick={() => void props.onDeleteDraft!(draft.draftId)}
+                        >
+                          <MaterialIcon name="delete" className="gov-icon-xs" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+
+            {subjectProposals.length === 0 ? (
+              subjectLocalDrafts.length === 0 ? (
+                <section className="empty-state" aria-label="Nenhuma proposta ainda">
+                  <MaterialIcon name="description" />
+                  <h2 className="md-title-medium">Sem propostas ainda</h2>
+                  <p className="md-body-medium">
+                    Publique a primeira proposta ou alinhe ideias no chat e nos rascunhos.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn--primary gov-touch-target"
+                    disabled={busy}
+                    onClick={() => openComposer(null)}
+                  >
+                    <MaterialIcon name="add" />
+                    <span>Propor solução</span>
+                  </button>
+                </section>
+              ) : (
+                <div className="local-drafts-empty-action">
+                  <button
+                    type="button"
+                    className="btn btn--outlined gov-touch-target"
+                    disabled={busy}
+                    onClick={() => openComposer(null)}
+                  >
+                    <MaterialIcon name="add" />
+                    <span>Nova proposta</span>
+                  </button>
+                </div>
+              )
+            ) : (
+              <ProposalRankedList
+                proposals={subjectProposals}
+                templates={props.templates}
+                leadingProposalId={leading?.docIdHex ?? null}
+                mySupportedProposalId={mySupported?.docIdHex ?? null}
+                newProposalIds={newProposalIds}
+                allProposalsById={allProposalsById}
+                myPubHex={myPubHex}
+                busy={busy}
+                onSupport={supportProposal}
+                onOpenProposal={openProposalPage}
+              />
+            )}
+          </>
         )}
       </div>
 
@@ -972,7 +1349,10 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               className="workshop-corner-btn"
               disabled={busy || !composerHistory.canUndo}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={composerHistory.undo}
+              onClick={() => {
+                draftHasEditedRef.current = true;
+                composerHistory.undo();
+              }}
               aria-label="Desfazer"
               title="Desfazer"
             >
@@ -983,7 +1363,10 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               className="workshop-corner-btn"
               disabled={busy || !composerHistory.canRedo}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={composerHistory.redo}
+              onClick={() => {
+                draftHasEditedRef.current = true;
+                composerHistory.redo();
+              }}
               aria-label="Refazer"
               title="Refazer"
             >
@@ -996,9 +1379,9 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               type="button"
               className="workshop-corner-btn workshop-corner-btn--danger"
               disabled={busy}
-              aria-label="Descartar proposta"
+              aria-label="Descartar rascunho"
               title="Descartar"
-              onClick={closeComposer}
+              onClick={discardComposer}
             >
               <MaterialIcon name="delete" />
             </button>
@@ -1267,6 +1650,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         subjectDocIdHex={subject.docIdHex}
         onClose={() => setTemplateSheetOpen(false)}
         onApplyTemplate={(template, clearExamples) => {
+          draftHasEditedRef.current = true;
           composerHistory.commit((prev) => ({
             ...prev,
             fields: instantiateTemplateFields(template.fields, clearExamples),
@@ -1275,6 +1659,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           setComposerError(null);
         }}
         onClearTemplate={() => {
+          draftHasEditedRef.current = true;
           composerHistory.commit((prev) => ({
             ...prev,
             fields: [createDefaultField('TEXT')],
