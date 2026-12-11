@@ -66,6 +66,9 @@ export interface SubjectStageViewProps {
   readonly subject: SubjectSummaryView;
   readonly proposals: readonly ProposalSummaryView[];
   readonly selectedProposalId: string | null;
+  readonly diffMode?: boolean | undefined;
+  readonly diffTeseId?: string | null | undefined;
+  readonly diffAntiteseId?: string | null | undefined;
   readonly templateCategories: readonly TemplateCategorySummaryView[];
   readonly templates: readonly ProposalTemplateSummaryView[];
   readonly workshop: SubjectWorkshopView | null;
@@ -77,6 +80,17 @@ export interface SubjectStageViewProps {
   readonly onToggleSidebar: () => void;
   readonly onBackToHome: () => void;
   readonly onSelectProposal: (docIdHex: string | null) => void;
+  readonly onOpenDiff?:
+    | ((
+        proposalId: string,
+        selection?: {
+          readonly teseId: string | null;
+          readonly antiteseId: string | null;
+        },
+        replace?: boolean,
+      ) => void)
+    | undefined;
+  readonly onCloseDiff?: ((proposalId: string) => void) | undefined;
   readonly onCreateProposal: (input: CreateProposalInput) => Promise<string | null>;
   readonly onCreateProposalTemplate?:
     ((input: CreateProposalTemplateInput) => Promise<string | null>) | undefined;
@@ -100,6 +114,27 @@ function formatDateOnly(timestampMs: number): string {
   });
 }
 
+function readSavedStageScroll(key: string): number {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) {
+      return 0;
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeSavedStageScroll(key: string, scrollTop: number): void {
+  try {
+    window.sessionStorage.setItem(key, String(Math.round(scrollTop)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 /** Palco do assunto: propostas fechadas com página dedicada + botões de Chat e Rascunhos. */
 export function SubjectStageView(props: SubjectStageViewProps) {
   const {
@@ -115,22 +150,9 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   } = props;
   const [workshopDrawer, setWorkshopDrawer] = useState<WorkshopDrawerMode>('closed');
   useDrawerHistory(workshopDrawer !== 'closed', () => setWorkshopDrawer('closed'));
-  const [showDiff, setShowDiff] = useState(false);
-  useDrawerHistory(showDiff, () => setShowDiff(false));
+  const showDiff = Boolean(props.diffMode && selectedProposalId);
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
-  const scrollPositionsRef = useRef<{
-    subjectScope: string;
-    proposalId: string | null;
-    list: number;
-    proposal: number;
-    diff: number;
-  }>({
-    subjectScope: subject.scope,
-    proposalId: selectedProposalId,
-    list: 0,
-    proposal: 0,
-    diff: 0,
-  });
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
   const [composer, setComposer] = useState<{ open: boolean; base: ProposalSummaryView | null }>({
     open: false,
     base: null,
@@ -239,7 +261,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
   useEffect(() => {
     setWorkshopDrawer('closed');
-    setShowDiff(false);
     setComposer({ open: false, base: null });
     setTemplateSheetOpen(false);
     setAiModalMode(null);
@@ -247,56 +268,31 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setDuplicateProposalMatch(null);
   }, [subject.scope]);
 
-  useEffect(() => {
-    setShowDiff(false);
-  }, [selectedProposalId]);
+  const currentScrollKey =
+    selectedProposalId === null
+      ? `sintetize:scroll:${communityId}:${subject.scope}:list`
+      : showDiff
+        ? `sintetize:scroll:${communityId}:${subject.scope}:diff:${selectedProposalId}`
+        : `sintetize:scroll:${communityId}:${subject.scope}:p:${selectedProposalId}`;
 
   useLayoutEffect(() => {
     const el = stageScrollRef.current;
     if (!el || composer.open) {
       return;
     }
-    const saved = scrollPositionsRef.current;
-    if (saved.subjectScope !== subject.scope) {
-      saved.subjectScope = subject.scope;
-      saved.proposalId = selectedProposalId;
-      saved.list = 0;
-      saved.proposal = 0;
-      saved.diff = 0;
-      el.scrollTop = 0;
-      return;
-    }
-    if (saved.proposalId !== selectedProposalId) {
-      saved.proposalId = selectedProposalId;
-      if (selectedProposalId !== null) {
-        saved.proposal = 0;
-        saved.diff = 0;
-        el.scrollTop = 0;
-      } else {
-        el.scrollTop = saved.list;
-      }
-      return;
-    }
-    if (selectedProposalId !== null) {
-      el.scrollTop = showDiff ? saved.diff : saved.proposal;
-    } else {
-      el.scrollTop = saved.list;
-    }
-  }, [composer.open, selectedProposalId, showDiff, subject.scope]);
+    const inMemory = scrollPositionsRef.current.get(currentScrollKey);
+    const targetScroll = inMemory !== undefined ? inMemory : readSavedStageScroll(currentScrollKey);
+    scrollPositionsRef.current.set(currentScrollKey, targetScroll);
+    el.scrollTop = targetScroll;
+  }, [composer.open, currentScrollKey]);
 
   const handleStageScroll = () => {
     const el = stageScrollRef.current;
     if (!el || composer.open) {
       return;
     }
-    const saved = scrollPositionsRef.current;
-    if (selectedProposalId === null) {
-      saved.list = el.scrollTop;
-    } else if (showDiff) {
-      saved.diff = el.scrollTop;
-    } else {
-      saved.proposal = el.scrollTop;
-    }
+    scrollPositionsRef.current.set(currentScrollKey, el.scrollTop);
+    writeSavedStageScroll(currentScrollKey, el.scrollTop);
   };
 
   const newProposalIds = visitNew.key === visitKey ? visitNew.ids : new Set<string>();
@@ -305,7 +301,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     : null;
 
   const openProposalPage = (id: string) => {
-    setShowDiff(false);
     setWorkshopDrawer('closed');
     setComposer({ open: false, base: null });
     setTemplateSheetOpen(false);
@@ -317,7 +312,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
   const openComposer = (base: ProposalSummaryView | null) => {
     setWorkshopDrawer('closed');
-    setShowDiff(false);
     setTemplateSheetOpen(false);
     setComposer({ open: true, base });
     composerHistory.reset({
@@ -432,7 +426,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
 
   const handleApplyImportedProposal = (imported: ImportedProposalData) => {
     setWorkshopDrawer('closed');
-    setShowDiff(false);
     setTemplateSheetOpen(false);
     props.onSelectProposal(null);
     if (!composer.open) {
@@ -570,8 +563,17 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               targetProposal={proposal}
               candidates={subjectProposals}
               defaultBaseId={selectedCompareBaseId}
+              initialTeseId={props.diffTeseId}
+              initialAntiteseId={props.diffAntiteseId}
+              floatingControls={true}
+              busy={busy}
               myPubHex={myPubHex}
-              onExit={() => setShowDiff(false)}
+              onPickAntitese={(docIdHex) => supportProposal(docIdHex)}
+              onOpenAntitese={(docIdHex) => openProposalPage(docIdHex)}
+              onSelectionChange={(teseId, antiteseId) =>
+                props.onOpenDiff?.(proposal.docIdHex, { teseId, antiteseId }, true)
+              }
+              onExit={() => props.onCloseDiff?.(proposal.docIdHex)}
             />
           </section>
         )}
@@ -875,7 +877,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
             </button>
           </div>
         </>
-      ) : selectedProposal ? (
+      ) : selectedProposal && showDiff ? null : selectedProposal ? (
         <div className="workshop-corner-docks" aria-label="Ações da proposta">
           {selectedCompareBaseId && (
             <button
@@ -883,10 +885,16 @@ export function SubjectStageView(props: SubjectStageViewProps) {
               className={
                 showDiff ? 'workshop-corner-btn workshop-corner-btn--active' : 'workshop-corner-btn'
               }
-              aria-label={showDiff ? 'Ver documento' : 'Comparar'}
-              title={showDiff ? 'Ver documento' : 'Comparar'}
+              aria-label={showDiff ? 'Voltar ao documento' : 'Comparar'}
+              title={showDiff ? 'Voltar ao documento' : 'Comparar'}
               aria-pressed={showDiff}
-              onClick={() => setShowDiff((prev) => !prev)}
+              onClick={() => {
+                if (showDiff) {
+                  props.onCloseDiff?.(selectedProposal.docIdHex);
+                } else {
+                  props.onOpenDiff?.(selectedProposal.docIdHex);
+                }
+              }}
             >
               <MaterialIcon name="compare_arrows" />
             </button>

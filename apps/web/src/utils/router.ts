@@ -20,6 +20,9 @@ export type AppRoute =
       readonly subjectScope: string | null;
       readonly proposalId: string | null;
       readonly newSubject: boolean;
+      readonly diffMode?: boolean | undefined;
+      readonly diffTeseId?: string | null | undefined;
+      readonly diffAntiteseId?: string | null | undefined;
     }
   | {
       readonly kind: 'templates';
@@ -112,7 +115,19 @@ export function buildRouteHref(route: AppRoute): string {
       if (route.subjectScope) {
         const s = encodeURIComponent(route.subjectScope);
         if (route.proposalId) {
-          return `/c/${c}/workspace/${cat}/s/${s}/p/${encodeURIComponent(route.proposalId)}`;
+          const proposalPath = `/c/${c}/workspace/${cat}/s/${s}/p/${encodeURIComponent(route.proposalId)}`;
+          if (route.diffMode) {
+            const params = new URLSearchParams();
+            if (route.diffTeseId) {
+              params.set('tese', route.diffTeseId);
+            }
+            if (route.diffAntiteseId) {
+              params.set('antitese', route.diffAntiteseId);
+            }
+            const qs = params.toString();
+            return qs ? `${proposalPath}/diff?${qs}` : `${proposalPath}/diff`;
+          }
+          return proposalPath;
         }
         return `/c/${c}/workspace/${cat}/s/${s}`;
       }
@@ -256,6 +271,20 @@ export function parseRoute(pathname: string, search: string): AppRoute {
       if (segments[4] === 's' && segments[5]) {
         const subjectScope = segments[5];
         const proposalId = segments[6] === 'p' && segments[7] ? segments[7] : null;
+        const diffMode = Boolean(proposalId && segments[8] === 'diff');
+        if (diffMode) {
+          return {
+            kind: 'workspace',
+            communityId,
+            categoryId,
+            subjectScope,
+            proposalId,
+            newSubject: false,
+            diffMode: true,
+            diffTeseId: params.get('tese'),
+            diffAntiteseId: params.get('antitese'),
+          };
+        }
         return {
           kind: 'workspace',
           communityId,

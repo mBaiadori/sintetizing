@@ -11,7 +11,7 @@ import {
 import type { StoredChatFileRecord } from '@sintetizing/storage';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { PublishSharedDraftInput, SendChatMessageInput } from '../hooks/useExplorer.js';
-import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { formatDateMs, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import {
   createDefaultField,
@@ -187,19 +187,9 @@ export function SubjectWorkshopPanel({
 
             return (
               <article key={msg.docIdHex} className={msgClassName}>
-                {!isGrouped && (
-                  <span className="author-avatar author-avatar--sm" aria-hidden="true">
-                    {getInitials(displayName, 'M')}
-                  </span>
-                )}
-                <div className="workshop-chat-msg__content">
-                  {!isGrouped && (
-                    <div className="workshop-chat-msg__meta">
-                      <strong>{isMine ? `${displayName} (Você)` : displayName}</strong>
-                      <span className="md-label-medium gov-tabular">
-                        {formatDateMs(msg.timestampMs)}
-                      </span>
-                    </div>
+                <div className="workshop-chat-msg__bubble">
+                  {!isMine && !isGrouped && (
+                    <div className="workshop-chat-msg__author">{displayName}</div>
                   )}
                   <p className="workshop-chat-msg__body">{msg.body}</p>
                   {msg.referencedProposalDocIdHex && (
@@ -214,6 +204,9 @@ export function SubjectWorkshopPanel({
                       </button>
                     </div>
                   )}
+                  <span className="workshop-chat-msg__time gov-tabular">
+                    {formatDateMs(msg.timestampMs)}
+                  </span>
                 </div>
               </article>
             );

@@ -5,22 +5,13 @@ import {
   type ProposalFieldView,
   type ProposalSummaryView,
 } from '@sintetizing/domain';
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
 import { formatDateMs, formatDeadlineShort, formatValueAmount, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
+import { PickButton } from './PickButton.js';
 import { ProposalSingleFieldRenderer } from './ProposalDocumentFields.js';
 import { Button } from './ui/index.js';
-
-const FIELD_KIND_LABELS: Readonly<Record<ProposalFieldView['kind'], string>> = {
-  SUBTITLE: 'Subtítulo',
-  TEXT: 'Texto',
-  VALUE: 'Valor',
-  LINK: 'Link',
-  MEDIA: 'Anexo',
-  TABLE: 'Tabela',
-  ARTICLE: 'Artigo',
-};
 
 type DiffFilterMode = 'all' | 'changes' | 'MODIFIED' | 'ADDED' | 'REMOVED';
 type DiffSlot = 'tese' | 'antitese';
@@ -135,42 +126,14 @@ function computeInlineTextDiff(
   return mergeAdjacentTokens(smoothed);
 }
 
-function renderTeseHighlightedTokens(tokens: readonly TextDiffToken[]) {
-  return tokens.map((tok, idx) => {
-    if (tok.type === 'same') {
-      return <span key={idx}>{tok.text}</span>;
-    }
-    if (tok.type === 'ins') {
-      return (
-        <mark key={idx} className="diff-hl-mark">
-          {tok.text}
-        </mark>
-      );
-    }
-    const prev = tokens[idx - 1];
-    const next = tokens[idx + 1];
-    if (prev?.type === 'ins' || next?.type === 'ins') {
-      return null;
-    }
-    return (
-      <span
-        key={idx}
-        className="diff-hl-omission"
-        title="Trecho presente na Antítese foi removido aqui"
-        aria-label="Trecho removido da Antítese"
-      />
-    );
-  });
-}
-
-function renderAntiteseHighlightedTokens(tokens: readonly TextDiffToken[]) {
+function renderAntiteseReadingTokens(tokens: readonly TextDiffToken[]) {
   return tokens.map((tok, idx) => {
     if (tok.type === 'same') {
       return <span key={idx}>{tok.text}</span>;
     }
     if (tok.type === 'del') {
       return (
-        <mark key={idx} className="diff-hl-mark diff-hl-mark--antitese">
+        <mark key={idx} className="diff-hl-mark">
           {tok.text}
         </mark>
       );
@@ -183,9 +146,37 @@ function renderAntiteseHighlightedTokens(tokens: readonly TextDiffToken[]) {
     return (
       <span
         key={idx}
-        className="diff-hl-omission diff-hl-omission--antitese"
+        className="diff-hl-omission"
         title="Trecho adicionado na Tese neste ponto"
         aria-label="Trecho novo na Tese"
+      />
+    );
+  });
+}
+
+function renderTeseDrawerTokens(tokens: readonly TextDiffToken[]) {
+  return tokens.map((tok, idx) => {
+    if (tok.type === 'same') {
+      return <span key={idx}>{tok.text}</span>;
+    }
+    if (tok.type === 'ins') {
+      return (
+        <mark key={idx} className="diff-hl-mark diff-hl-mark--tese">
+          {tok.text}
+        </mark>
+      );
+    }
+    const prev = tokens[idx - 1];
+    const next = tokens[idx + 1];
+    if (prev?.type === 'ins' || next?.type === 'ins') {
+      return null;
+    }
+    return (
+      <span
+        key={idx}
+        className="diff-hl-omission diff-hl-omission--tese"
+        title="Trecho presente na Antítese foi removido na Tese"
+        aria-label="Trecho removido na Tese"
       />
     );
   });
@@ -223,12 +214,72 @@ function shouldIgnoreBlockClick(event: MouseEvent<HTMLElement>): boolean {
   return selection.length > 0;
 }
 
+function matchesSearchQuery(cand: ProposalSummaryView, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) {
+    return true;
+  }
+  if (
+    cand.title.toLowerCase().includes(q) ||
+    (cand.authorName?.toLowerCase().includes(q) ?? false) ||
+    cand.body.toLowerCase().includes(q)
+  ) {
+    return true;
+  }
+  for (const field of cand.fields) {
+    if (field.label.toLowerCase().includes(q)) {
+      return true;
+    }
+    switch (field.kind) {
+      case 'TEXT':
+        if (field.text.toLowerCase().includes(q)) return true;
+        break;
+      case 'ARTICLE':
+        if (String(field.articleNum).includes(q) || field.text.toLowerCase().includes(q)) {
+          return true;
+        }
+        break;
+      case 'LINK':
+        if (field.url.toLowerCase().includes(q)) return true;
+        break;
+      case 'VALUE':
+        if (
+          field.unit.toLowerCase().includes(q) ||
+          formatValueAmount(field.amountCents, field.unit).toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        break;
+      case 'TABLE':
+        if (
+          field.columns.some((col) => col.toLowerCase().includes(q)) ||
+          field.rows.some((row) => row.some((cell) => cell.toLowerCase().includes(q)))
+        ) {
+          return true;
+        }
+        break;
+      case 'SUBTITLE':
+      case 'MEDIA':
+        break;
+    }
+  }
+  return false;
+}
+
 export interface ProposalDiffPanelProps {
   readonly targetProposal: ProposalSummaryView;
   readonly candidates: readonly ProposalSummaryView[];
   readonly defaultBaseId?: string | null | undefined;
+  readonly initialTeseId?: string | null | undefined;
+  readonly initialAntiteseId?: string | null | undefined;
+  readonly floatingControls?: boolean | undefined;
+  readonly busy?: boolean | undefined;
   readonly itemNoun?: string | undefined;
   readonly myPubHex?: string | undefined;
+  readonly onPickAntitese?: ((docIdHex: string) => void) | undefined;
+  readonly onOpenAntitese?: ((docIdHex: string) => void) | undefined;
+  readonly onSelectionChange?:
+    ((teseId: string | null, antiteseId: string | null) => void) | undefined;
   readonly onExit?: (() => void) | undefined;
 }
 
@@ -241,27 +292,78 @@ export function ProposalDiffPanel({
   targetProposal,
   candidates,
   defaultBaseId,
+  initialTeseId,
+  initialAntiteseId,
+  floatingControls = false,
+  busy = false,
   itemNoun = 'proposta',
   myPubHex,
+  onPickAntitese,
+  onOpenAntitese,
+  onSelectionChange,
   onExit,
 }: ProposalDiffPanelProps) {
-  const [step, setStep] = useState<DiffStep>('setup');
-  const [teseId, setTeseId] = useState<string | null>(targetProposal.docIdHex);
-  const [antiteseId, setAntiteseId] = useState<string | null>(null);
+  const hasValidInitialPair = Boolean(
+    initialTeseId &&
+    initialAntiteseId &&
+    initialTeseId !== initialAntiteseId &&
+    candidates.some((c) => c.docIdHex === initialTeseId) &&
+    candidates.some((c) => c.docIdHex === initialAntiteseId),
+  );
+  const resolvedInitialTeseId =
+    initialTeseId ?? (initialAntiteseId ? null : targetProposal.docIdHex);
+  const resolvedInitialAntiteseId = initialAntiteseId ?? null;
+
+  const [step, setStep] = useState<DiffStep>(hasValidInitialPair ? 'compare' : 'setup');
+  const [teseId, setTeseId] = useState<string | null>(resolvedInitialTeseId);
+  const [antiteseId, setAntiteseId] = useState<string | null>(resolvedInitialAntiteseId);
   const [pickingSlot, setPickingSlot] = useState<DiffSlot | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<DiffFilterMode>('all');
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set());
+
+  const lastTargetDocIdRef = useRef(targetProposal.docIdHex);
+  const syncedPairRef = useRef<{ tese: string | null; antitese: string | null }>({
+    tese: resolvedInitialTeseId,
+    antitese: resolvedInitialAntiteseId,
+  });
 
   useDrawerHistory(pickingSlot !== null, () => setPickingSlot(null));
 
   useEffect(() => {
-    setStep('setup');
-    setTeseId(targetProposal.docIdHex);
-    setAntiteseId(null);
+    const targetChanged = lastTargetDocIdRef.current !== targetProposal.docIdHex;
+    const extTese = initialTeseId ?? null;
+    const extAntitese = initialAntiteseId ?? null;
+    const externalPairChanged =
+      (initialTeseId !== undefined || initialAntiteseId !== undefined) &&
+      (extTese !== syncedPairRef.current.tese || extAntitese !== syncedPairRef.current.antitese);
+
+    if (!targetChanged && !externalPairChanged) {
+      return;
+    }
+
+    lastTargetDocIdRef.current = targetProposal.docIdHex;
+    const nextTese = initialTeseId ?? (initialAntiteseId ? null : targetProposal.docIdHex);
+    const nextAntitese = initialAntiteseId ?? null;
+    const validPair = Boolean(
+      nextTese &&
+      nextAntitese &&
+      nextTese !== nextAntitese &&
+      candidates.some((c) => c.docIdHex === nextTese) &&
+      candidates.some((c) => c.docIdHex === nextAntitese),
+    );
+
+    syncedPairRef.current = { tese: nextTese, antitese: nextAntitese };
+    setStep(validPair ? 'compare' : 'setup');
+    setTeseId(nextTese);
+    setAntiteseId(nextAntitese);
     setPickingSlot(null);
+    setSearchQuery('');
     setFilterMode('all');
+    setFilterMenuOpen(false);
     setExpandedKeys(new Set());
-  }, [targetProposal.docIdHex]);
+  }, [candidates, initialAntiteseId, initialTeseId, targetProposal.docIdHex]);
 
   const teseProposal = useMemo(
     () => (teseId ? (candidates.find((c) => c.docIdHex === teseId) ?? null) : null),
@@ -323,10 +425,12 @@ export function ProposalDiffPanel({
       nextAntiteseId = docIdHex;
     }
 
+    syncedPairRef.current = { tese: nextTeseId, antitese: nextAntiteseId };
     setTeseId(nextTeseId);
     setAntiteseId(nextAntiteseId);
     setPickingSlot(null);
     setExpandedKeys(new Set());
+    onSelectionChange?.(nextTeseId, nextAntiteseId);
 
     if (nextTeseId && nextAntiteseId && nextTeseId !== nextAntiteseId) {
       setFilterMode('all');
@@ -337,9 +441,11 @@ export function ProposalDiffPanel({
   const handleSwap = () => {
     const nextTeseId = antiteseId;
     const nextAntiteseId = teseId;
+    syncedPairRef.current = { tese: nextTeseId, antitese: nextAntiteseId };
     setTeseId(nextTeseId);
     setAntiteseId(nextAntiteseId);
     setExpandedKeys(new Set());
+    onSelectionChange?.(nextTeseId, nextAntiteseId);
 
     if (nextTeseId && nextAntiteseId && nextTeseId !== nextAntiteseId) {
       setStep('compare');
@@ -395,6 +501,9 @@ export function ProposalDiffPanel({
     const availableCandidates = candidates.filter(
       (c) => c.docIdHex !== teseId && c.docIdHex !== antiteseId,
     );
+    const filteredCandidates = availableCandidates.filter((cand) =>
+      matchesSearchQuery(cand, searchQuery),
+    );
 
     return (
       <RadixDialog.Root
@@ -402,6 +511,7 @@ export function ProposalDiffPanel({
         onOpenChange={(open) => {
           if (!open) {
             setPickingSlot(null);
+            setSearchQuery('');
           }
         }}
       >
@@ -438,6 +548,34 @@ export function ProposalDiffPanel({
               </RadixDialog.Close>
             </header>
 
+            {availableCandidates.length > 0 && (
+              <div className="diff-sheet__search">
+                <MaterialIcon name="search" className="gov-icon-sm diff-sheet__search-icon" />
+                <input
+                  type="search"
+                  className="diff-sheet__search-input"
+                  placeholder={
+                    itemNoun === 'modelo'
+                      ? 'Buscar por título, autor ou texto...'
+                      : 'Buscar por título, autor ou texto da proposta...'
+                  }
+                  aria-label="Buscar na lista"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+                {searchQuery.length > 0 && (
+                  <button
+                    type="button"
+                    className="diff-sheet__search-clear"
+                    aria-label="Limpar busca"
+                    onClick={() => setSearchQuery('')}
+                  >
+                    <MaterialIcon name="close" className="gov-icon-xs" />
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="diff-sheet__list">
               {availableCandidates.length === 0 ? (
                 <div className="diff-sheet__empty">
@@ -460,8 +598,17 @@ export function ProposalDiffPanel({
                     </Button>
                   )}
                 </div>
+              ) : filteredCandidates.length === 0 ? (
+                <div className="diff-sheet__empty">
+                  <p className="md-body-medium">
+                    Nenhum resultado encontrado para “{searchQuery.trim()}”.
+                  </p>
+                  <Button variant="outlined" size="sm" onClick={() => setSearchQuery('')}>
+                    <span>Limpar busca</span>
+                  </Button>
+                </div>
               ) : (
-                availableCandidates.map((cand) => {
+                filteredCandidates.map((cand) => {
                   const role = getRoleBadge(cand);
                   const pickedByMe = isPickedByMe(cand);
 
@@ -514,17 +661,19 @@ export function ProposalDiffPanel({
       <div className="diff-panel stack">
         <div className="diff-setup">
           <div className="diff-setup__header">
-            <div className="diff-setup__top-row">
-              {onExit ? (
-                <Button variant="outlined" size="sm" onClick={onExit}>
-                  <MaterialIcon name="arrow_back" />
-                  <span>Voltar</span>
-                </Button>
-              ) : (
-                <span />
-              )}
-              <span className="diff-step-pill">Passo 1 de 2</span>
-            </div>
+            {!floatingControls && (
+              <div className="diff-setup__top-row">
+                {onExit ? (
+                  <Button variant="outlined" size="sm" onClick={onExit}>
+                    <MaterialIcon name="arrow_back" />
+                    <span>Voltar</span>
+                  </Button>
+                ) : (
+                  <span />
+                )}
+                <span className="diff-step-pill">Passo 1 de 2</span>
+              </div>
+            )}
             <h2 className="diff-setup__title">O que será comparado?</h2>
             <p className="diff-setup__desc">
               Defina a <strong>Tese</strong> (verde) e a <strong>Antítese</strong> (vermelho). Você
@@ -542,7 +691,10 @@ export function ProposalDiffPanel({
               ]
                 .filter(Boolean)
                 .join(' ')}
-              onClick={() => setPickingSlot('tese')}
+              onClick={() => {
+                setSearchQuery('');
+                setPickingSlot('tese');
+              }}
             >
               <span className="diff-slot-card__top">
                 <span className="diff-slot-card__eyebrow diff-slot-card__eyebrow--tese">
@@ -587,7 +739,10 @@ export function ProposalDiffPanel({
               ]
                 .filter(Boolean)
                 .join(' ')}
-              onClick={() => setPickingSlot('antitese')}
+              onClick={() => {
+                setSearchQuery('');
+                setPickingSlot('antitese');
+              }}
             >
               <span className="diff-slot-card__top">
                 <span className="diff-slot-card__eyebrow diff-slot-card__eyebrow--antitese">
@@ -616,6 +771,24 @@ export function ProposalDiffPanel({
           </div>
 
           {helperHint && <p className="diff-setup-hint">{helperHint}</p>}
+
+          <div className="diff-setup__actions">
+            <Button
+              variant="primary"
+              disabled={!diff || !teseProposal || !antiteseProposal}
+              onClick={() => {
+                if (teseId && antiteseId && teseId !== antiteseId) {
+                  syncedPairRef.current = { tese: teseId, antitese: antiteseId };
+                  onSelectionChange?.(teseId, antiteseId);
+                  setFilterMode('all');
+                  setStep('compare');
+                }
+              }}
+            >
+              <MaterialIcon name="compare_arrows" />
+              <span>Comparar</span>
+            </Button>
+          </div>
         </div>
 
         {renderPickerSheet()}
@@ -685,7 +858,8 @@ export function ProposalDiffPanel({
   const titleExpanded = expandedKeys.has(TITLE_DIFF_KEY);
   const deadlineExpanded = expandedKeys.has(DEADLINE_DIFF_KEY);
 
-  const authorLabel = teseProposal.authorName?.trim() || shortHex(teseProposal.authorPubHex);
+  const authorLabel =
+    antiteseProposal.authorName?.trim() || shortHex(antiteseProposal.authorPubHex);
   const hasVisibleContent = showTitleSection || showDeadlineSection || visibleFields.length > 0;
 
   const renderModifiedField = (entry: ProposalFieldDiffEntry) => {
@@ -696,7 +870,6 @@ export function ProposalDiffPanel({
     }
 
     const isExpanded = expandedKeys.has(entry.key);
-    const kindLabel = FIELD_KIND_LABELS[targetField.kind];
     const labelChanged = baseField.label !== targetField.label;
     const labelTokens = labelChanged
       ? computeInlineTextDiff(baseField.label, targetField.label)
@@ -718,11 +891,11 @@ export function ProposalDiffPanel({
       targetField.kind === 'ARTICLE' &&
       baseField.articleNum !== targetField.articleNum;
 
-    const removedTableRows =
+    const addedTeseTableRows =
       baseField.kind === 'TABLE' &&
       targetField.kind === 'TABLE' &&
-      baseField.rows.length > targetField.rows.length
-        ? baseField.rows.length - targetField.rows.length
+      targetField.rows.length > baseField.rows.length
+        ? targetField.rows.length - baseField.rows.length
         : 0;
 
     const collapsedTableNode =
@@ -730,8 +903,8 @@ export function ProposalDiffPanel({
         <table className="proposal-field-table">
           <thead>
             <tr>
-              {targetField.columns.map((col, colIdx) => {
-                const colChanged = (baseField.columns[colIdx] ?? '') !== col;
+              {baseField.columns.map((col, colIdx) => {
+                const colChanged = (targetField.columns[colIdx] ?? '') !== col;
                 return (
                   <th key={colIdx} className={colChanged ? 'diff-table-cell--modified' : undefined}>
                     {col || `Coluna ${colIdx + 1}`}
@@ -741,21 +914,24 @@ export function ProposalDiffPanel({
             </tr>
           </thead>
           <tbody>
-            {targetField.rows.map((row, rowIdx) => {
-              const baseRow = baseField.rows[rowIdx];
-              const isAddedRow = !baseRow;
+            {baseField.rows.map((row, rowIdx) => {
+              const targetRow = targetField.rows[rowIdx];
+              const isOnlyInAntitese = !targetRow;
               return (
-                <tr key={rowIdx} className={isAddedRow ? 'diff-table-row--added' : undefined}>
-                  {targetField.columns.map((_, colIdx) => {
-                    const tVal = row[colIdx] ?? '';
-                    const bVal = baseRow?.[colIdx] ?? '';
-                    const cellModified = !isAddedRow && bVal !== tVal;
+                <tr
+                  key={rowIdx}
+                  className={isOnlyInAntitese ? 'diff-table-row--removed' : undefined}
+                >
+                  {baseField.columns.map((_, colIdx) => {
+                    const bVal = row[colIdx] ?? '';
+                    const tVal = targetRow?.[colIdx] ?? '';
+                    const cellModified = !isOnlyInAntitese && bVal !== tVal;
                     return (
                       <td
                         key={colIdx}
                         className={cellModified ? 'diff-table-cell--modified' : undefined}
                       >
-                        {tVal}
+                        {bVal}
                       </td>
                     );
                   })}
@@ -782,48 +958,51 @@ export function ProposalDiffPanel({
           }
         }}
       >
-        <div className="diff-doc-block__bar">
-          <span className="diff-doc-block__status diff-doc-block__status--modified">
-            <span className="diff-doc-block__dot" aria-hidden="true" />
-            <span>Alterado · {kindLabel}</span>
+        <button
+          type="button"
+          className="diff-doc-block__toggle"
+          aria-expanded={isExpanded}
+          aria-label={isExpanded ? 'Ocultar Tese' : 'Ver Tese'}
+          title={isExpanded ? 'Ocultar Tese' : 'Ver Tese'}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleExpanded(entry.key);
+          }}
+        >
+          <MaterialIcon
+            name={isExpanded ? 'visibility_off' : 'visibility'}
+            className="gov-icon-xs"
+          />
+        </button>
+
+        {(valueDelta || addedTeseTableRows > 0) && (
+          <div className="diff-doc-block__meta">
             {valueDelta && <span className="diff-doc-block__delta gov-tabular">{valueDelta}</span>}
-            {removedTableRows > 0 && (
+            {addedTeseTableRows > 0 && (
               <span className="diff-doc-block__delta">
-                −{removedTableRows} {removedTableRows === 1 ? 'linha' : 'linhas'}
+                +{addedTeseTableRows} {addedTeseTableRows === 1 ? 'linha' : 'linhas'}
               </span>
             )}
-          </span>
-          <button
-            type="button"
-            className="diff-doc-block__toggle"
-            aria-expanded={isExpanded}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleExpanded(entry.key);
-            }}
-          >
-            <span>{isExpanded ? 'Ocultar' : 'Ver Antítese'}</span>
-            <MaterialIcon
-              name={isExpanded ? 'expand_less' : 'expand_more'}
-              className="gov-icon-xs"
-            />
-          </button>
-        </div>
+          </div>
+        )}
 
         <ProposalSingleFieldRenderer
-          field={targetField}
+          field={baseField}
           forceShowLabel={labelChanged}
-          renderedLabel={labelTokens ? renderTeseHighlightedTokens(labelTokens) : undefined}
-          renderedText={textTokens ? renderTeseHighlightedTokens(textTokens) : undefined}
+          highlightClassName="diff-hl-mark"
+          renderedLabel={labelTokens ? renderAntiteseReadingTokens(labelTokens) : undefined}
+          renderedText={textTokens ? renderAntiteseReadingTokens(textTokens) : undefined}
           renderedArticleNum={
-            articleNumChanged ? (
-              <mark className="diff-hl-mark">{targetField.articleNum}</mark>
+            articleNumChanged && baseField.kind === 'ARTICLE' ? (
+              <mark className="diff-hl-mark">{baseField.articleNum}</mark>
+            ) : baseField.kind === 'ARTICLE' ? (
+              String(baseField.articleNum)
             ) : undefined
           }
           renderedAmount={
-            targetField.kind === 'VALUE' ? (
+            baseField.kind === 'VALUE' ? (
               <mark className="diff-hl-mark">
-                {formatValueAmount(targetField.amountCents, targetField.unit)}
+                {formatValueAmount(baseField.amountCents, baseField.unit)}
               </mark>
             ) : undefined
           }
@@ -831,23 +1010,26 @@ export function ProposalDiffPanel({
         />
 
         {isExpanded && (
-          <div className="diff-doc-drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="diff-doc-drawer__eyebrow">
-              <span className="diff-slot-dot diff-slot-dot--antitese" aria-hidden="true" />
-              <span>Na Antítese</span>
-              {labelChanged && (
-                <span className="diff-doc-drawer__meta">
-                  · Rótulo:{' '}
-                  {labelTokens ? renderAntiteseHighlightedTokens(labelTokens) : baseField.label}
-                </span>
-              )}
-              {articleNumChanged && baseField.kind === 'ARTICLE' && (
-                <span className="diff-doc-drawer__meta">· Artigo {baseField.articleNum}</span>
-              )}
-            </div>
+          <div
+            className="diff-doc-drawer diff-doc-drawer--tese"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(labelChanged || (articleNumChanged && targetField.kind === 'ARTICLE')) && (
+              <div className="diff-doc-drawer__meta">
+                {labelChanged && (
+                  <span>
+                    {labelTokens ? renderTeseDrawerTokens(labelTokens) : targetField.label}
+                  </span>
+                )}
+                {labelChanged && articleNumChanged && ' · '}
+                {articleNumChanged && targetField.kind === 'ARTICLE' && (
+                  <span>Artigo {targetField.articleNum}</span>
+                )}
+              </div>
+            )}
 
             {textTokens ? (
-              <p className="diff-doc-drawer__text">{renderAntiteseHighlightedTokens(textTokens)}</p>
+              <p className="diff-doc-drawer__text">{renderTeseDrawerTokens(textTokens)}</p>
             ) : baseField.kind === 'TABLE' && targetField.kind === 'TABLE' ? (
               <div className="diff-table-wrap">
                 <table className="proposal-field-table diff-table">
@@ -925,7 +1107,7 @@ export function ProposalDiffPanel({
               </div>
             ) : (
               <div className="diff-doc-drawer__field">
-                <ProposalSingleFieldRenderer field={baseField} />
+                <ProposalSingleFieldRenderer field={targetField} />
               </div>
             )}
           </div>
@@ -934,92 +1116,121 @@ export function ProposalDiffPanel({
     );
   };
 
-  return (
-    <div className="diff-panel stack">
-      <div className="diff-compare-header">
-        <div className="diff-compare-header__bar">
-          <Button variant="outlined" size="sm" onClick={() => setStep('setup')}>
-            <MaterialIcon name="arrow_back" />
-            <span>Alterar seleção</span>
-          </Button>
-          <span className="diff-step-pill">Comparação</span>
-        </div>
+  const filterDockLabels: Readonly<Record<DiffFilterMode, string>> = {
+    all: 'Tudo',
+    changes: 'Mudanças',
+    MODIFIED: 'Alterados',
+    ADDED: '+ Tese',
+    REMOVED: '− Antítese',
+  };
 
-        {totalChangesCount > 0 && (
-          <div className="diff-toolbar">
-            <div
-              className="diff-summary-chips gov-tabular"
-              role="tablist"
-              aria-label="Filtrar visualização"
+  const filterOptions: readonly {
+    readonly mode: DiffFilterMode;
+    readonly label: string;
+    readonly shortLabel: string;
+  }[] = [
+    { mode: 'all', label: 'Documento completo', shortLabel: 'Tudo' },
+    ...(totalChangesCount > 0
+      ? [
+          {
+            mode: 'changes' as const,
+            label: `Só alterações (${totalChangesCount})`,
+            shortLabel: 'Mudanças',
+          },
+        ]
+      : []),
+    ...(distinctChangeKinds > 1 && diff.summary.modified + headerChangedCount > 0
+      ? [
+          {
+            mode: 'MODIFIED' as const,
+            label: `Alterados (${diff.summary.modified + headerChangedCount})`,
+            shortLabel: 'Alterados',
+          },
+        ]
+      : []),
+    ...(distinctChangeKinds > 1 && diff.summary.added > 0
+      ? [
+          {
+            mode: 'ADDED' as const,
+            label: `+${diff.summary.added} Tese`,
+            shortLabel: '+ Tese',
+          },
+        ]
+      : []),
+    ...(distinctChangeKinds > 1 && diff.summary.removed > 0
+      ? [
+          {
+            mode: 'REMOVED' as const,
+            label: `−${diff.summary.removed} Antítese`,
+            shortLabel: '− Antítese',
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <div
+      className={floatingControls ? 'diff-panel diff-panel--docked stack' : 'diff-panel stack'}
+      onClick={() => {
+        if (filterMenuOpen) {
+          setFilterMenuOpen(false);
+        }
+      }}
+    >
+      {!floatingControls && (
+        <div className="diff-compare-header">
+          <div className="diff-compare-header__bar">
+            <Button
+              variant="outlined"
+              size="sm"
+              onClick={() => {
+                setStep('setup');
+                onSelectionChange?.(teseId, null);
+              }}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filterMode === 'all'}
-                className={filterMode === 'all' ? 'diff-pill diff-pill--active' : 'diff-pill'}
-                onClick={() => setFilterMode('all')}
+              <MaterialIcon name="arrow_back" />
+              <span>Alterar seleção</span>
+            </Button>
+            <span className="diff-step-pill">Comparação</span>
+          </div>
+
+          {totalChangesCount > 0 && (
+            <div className="diff-toolbar">
+              <div
+                className="diff-summary-chips gov-tabular"
+                role="tablist"
+                aria-label="Filtrar visualização"
               >
-                Documento
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filterMode === 'changes'}
-                className={filterMode === 'changes' ? 'diff-pill diff-pill--active' : 'diff-pill'}
-                onClick={() => setFilterMode('changes')}
-              >
-                Só alterações ({totalChangesCount})
-              </button>
-              {distinctChangeKinds > 1 && diff.summary.modified + headerChangedCount > 0 && (
+                {filterOptions.map((opt) => (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    role="tab"
+                    aria-selected={filterMode === opt.mode}
+                    className={
+                      filterMode === opt.mode ? 'diff-pill diff-pill--active' : 'diff-pill'
+                    }
+                    onClick={() => setFilterMode(opt.mode)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {expandableKeys.length > 0 && (
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={filterMode === 'MODIFIED'}
-                  className={
-                    filterMode === 'MODIFIED' ? 'diff-pill diff-pill--active' : 'diff-pill'
-                  }
-                  onClick={() => setFilterMode('MODIFIED')}
+                  className="diff-pill diff-pill--ghost"
+                  onClick={toggleExpandAll}
                 >
-                  Alterados ({diff.summary.modified + headerChangedCount})
-                </button>
-              )}
-              {distinctChangeKinds > 1 && diff.summary.added > 0 && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filterMode === 'ADDED'}
-                  className={filterMode === 'ADDED' ? 'diff-pill diff-pill--active' : 'diff-pill'}
-                  onClick={() => setFilterMode('ADDED')}
-                >
-                  +{diff.summary.added} Tese
-                </button>
-              )}
-              {distinctChangeKinds > 1 && diff.summary.removed > 0 && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filterMode === 'REMOVED'}
-                  className={filterMode === 'REMOVED' ? 'diff-pill diff-pill--active' : 'diff-pill'}
-                  onClick={() => setFilterMode('REMOVED')}
-                >
-                  −{diff.summary.removed} Antítese
+                  <MaterialIcon name={allVisibleExpanded ? 'unfold_less' : 'unfold_more'} />
+                  <span>{allVisibleExpanded ? 'Recolher' : 'Abrir alterações'}</span>
                 </button>
               )}
             </div>
-
-            {expandableKeys.length > 0 && (
-              <button
-                type="button"
-                className="diff-pill diff-pill--ghost"
-                onClick={toggleExpandAll}
-              >
-                <MaterialIcon name={allVisibleExpanded ? 'unfold_less' : 'unfold_more'} />
-                <span>{allVisibleExpanded ? 'Recolher' : 'Abrir alterações'}</span>
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {totalChangesCount === 0 && (
         <div className="banner" role="status">
@@ -1033,7 +1244,7 @@ export function ProposalDiffPanel({
           <p className="md-body-medium">Nenhum trecho nesta categoria.</p>
         </div>
       ) : (
-        <article className="diff-doc-paper" aria-label={`Comparação de ${teseProposal.title}`}>
+        <article className="diff-doc-paper" aria-label={`Comparação de ${antiteseProposal.title}`}>
           {(showTitleSection || showDeadlineSection) && (
             <header className="proposal-detail-header">
               {showTitleSection &&
@@ -1052,56 +1263,45 @@ export function ProposalDiffPanel({
                       }
                     }}
                   >
-                    <div className="diff-doc-block__bar">
-                      <span className="diff-doc-block__status diff-doc-block__status--modified">
-                        <span className="diff-doc-block__dot" aria-hidden="true" />
-                        <span>Título alterado</span>
-                      </span>
-                      <button
-                        type="button"
-                        className="diff-doc-block__toggle"
-                        aria-expanded={titleExpanded}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleExpanded(TITLE_DIFF_KEY);
-                        }}
-                      >
-                        <span>{titleExpanded ? 'Ocultar' : 'Ver Antítese'}</span>
-                        <MaterialIcon
-                          name={titleExpanded ? 'expand_less' : 'expand_more'}
-                          className="gov-icon-xs"
-                        />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="diff-doc-block__toggle"
+                      aria-expanded={titleExpanded}
+                      aria-label={titleExpanded ? 'Ocultar Tese' : 'Ver Tese'}
+                      title={titleExpanded ? 'Ocultar Tese' : 'Ver Tese'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleExpanded(TITLE_DIFF_KEY);
+                      }}
+                    >
+                      <MaterialIcon
+                        name={titleExpanded ? 'visibility_off' : 'visibility'}
+                        className="gov-icon-xs"
+                      />
+                    </button>
                     <h1 className="proposal-detail-header__title">
-                      {titleTokens ? renderTeseHighlightedTokens(titleTokens) : diff.targetTitle}
+                      {titleTokens ? renderAntiteseReadingTokens(titleTokens) : diff.baseTitle}
                     </h1>
                     {titleExpanded && (
-                      <div className="diff-doc-drawer" onClick={(e) => e.stopPropagation()}>
-                        <div className="diff-doc-drawer__eyebrow">
-                          <span
-                            className="diff-slot-dot diff-slot-dot--antitese"
-                            aria-hidden="true"
-                          />
-                          <span>Título na Antítese</span>
-                        </div>
+                      <div
+                        className="diff-doc-drawer diff-doc-drawer--tese"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <p className="diff-doc-drawer__text">
-                          {titleTokens
-                            ? renderAntiteseHighlightedTokens(titleTokens)
-                            : diff.baseTitle}
+                          {titleTokens ? renderTeseDrawerTokens(titleTokens) : diff.targetTitle}
                         </p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <h1 className="proposal-detail-header__title">{teseProposal.title}</h1>
+                  <h1 className="proposal-detail-header__title">{antiteseProposal.title}</h1>
                 ))}
 
               {(filterMode === 'all' || showDeadlineSection) && (
                 <div className="proposal-detail-header__meta">
                   {filterMode === 'all' && (
                     <span>
-                      {authorLabel} · {formatDateMs(teseProposal.timestampMs)}
+                      {authorLabel} · {formatDateMs(antiteseProposal.timestampMs)}
                     </span>
                   )}
 
@@ -1121,56 +1321,50 @@ export function ProposalDiffPanel({
                         }
                       }}
                     >
-                      <div className="diff-doc-block__bar">
-                        <span className="diff-doc-block__status diff-doc-block__status--modified">
-                          <span className="diff-doc-block__dot" aria-hidden="true" />
-                          <span>
-                            Prazo:{' '}
-                            <mark className="diff-hl-mark">
-                              {diff.targetDeadlineUnixSeconds !== null
-                                ? formatDeadlineShort(diff.targetDeadlineUnixSeconds)
-                                : 'Sem prazo'}
-                            </mark>
-                          </span>
+                      <button
+                        type="button"
+                        className="diff-doc-block__toggle"
+                        aria-expanded={deadlineExpanded}
+                        aria-label={deadlineExpanded ? 'Ocultar Tese' : 'Ver Tese'}
+                        title={deadlineExpanded ? 'Ocultar Tese' : 'Ver Tese'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleExpanded(DEADLINE_DIFF_KEY);
+                        }}
+                      >
+                        <MaterialIcon
+                          name={deadlineExpanded ? 'visibility_off' : 'visibility'}
+                          className="gov-icon-xs"
+                        />
+                      </button>
+                      <div className="diff-doc-block__meta">
+                        <span>
+                          Prazo:{' '}
+                          <mark className="diff-hl-mark">
+                            {diff.baseDeadlineUnixSeconds !== null
+                              ? formatDeadlineShort(diff.baseDeadlineUnixSeconds)
+                              : 'Sem prazo'}
+                          </mark>
                         </span>
-                        <button
-                          type="button"
-                          className="diff-doc-block__toggle"
-                          aria-expanded={deadlineExpanded}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleExpanded(DEADLINE_DIFF_KEY);
-                          }}
-                        >
-                          <span>{deadlineExpanded ? 'Ocultar' : 'Ver Antítese'}</span>
-                          <MaterialIcon
-                            name={deadlineExpanded ? 'expand_less' : 'expand_more'}
-                            className="gov-icon-xs"
-                          />
-                        </button>
                       </div>
                       {deadlineExpanded && (
-                        <div className="diff-doc-drawer" onClick={(e) => e.stopPropagation()}>
-                          <div className="diff-doc-drawer__eyebrow">
-                            <span
-                              className="diff-slot-dot diff-slot-dot--antitese"
-                              aria-hidden="true"
-                            />
-                            <span>Prazo na Antítese:</span>
-                            <strong className="text-on-surface">
-                              {diff.baseDeadlineUnixSeconds !== null
-                                ? formatDeadlineShort(diff.baseDeadlineUnixSeconds)
-                                : 'Sem prazo'}
-                            </strong>
-                          </div>
+                        <div
+                          className="diff-doc-drawer diff-doc-drawer--tese"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <p className="diff-doc-drawer__text">
+                            {diff.targetDeadlineUnixSeconds !== null
+                              ? formatDeadlineShort(diff.targetDeadlineUnixSeconds)
+                              : 'Sem prazo'}
+                          </p>
                         </div>
                       )}
                     </div>
                   ) : (
-                    teseProposal.deadlineUnixSeconds !== null && (
+                    antiteseProposal.deadlineUnixSeconds !== null && (
                       <span>
                         {' · Prazo '}
-                        {formatDeadlineShort(teseProposal.deadlineUnixSeconds)}
+                        {formatDeadlineShort(antiteseProposal.deadlineUnixSeconds)}
                       </span>
                     )
                   )}
@@ -1189,13 +1383,10 @@ export function ProposalDiffPanel({
                 if (entry.status === 'ADDED' && entry.targetField) {
                   return (
                     <div key={entry.key} className="diff-doc-block diff-doc-block--added">
-                      <div className="diff-doc-block__bar">
-                        <span className="diff-doc-block__status diff-doc-block__status--added">
-                          <MaterialIcon name="add_circle" className="gov-icon-xs" />
-                          <span>Novo na Tese</span>
-                        </span>
-                      </div>
-                      <ProposalSingleFieldRenderer field={entry.targetField} />
+                      <ProposalSingleFieldRenderer
+                        field={entry.targetField}
+                        highlightClassName="diff-hl-mark diff-hl-mark--added"
+                      />
                     </div>
                   );
                 }
@@ -1203,13 +1394,10 @@ export function ProposalDiffPanel({
                 if (entry.status === 'REMOVED' && entry.baseField) {
                   return (
                     <div key={entry.key} className="diff-doc-block diff-doc-block--removed">
-                      <div className="diff-doc-block__bar">
-                        <span className="diff-doc-block__status diff-doc-block__status--removed">
-                          <MaterialIcon name="remove_circle" className="gov-icon-xs" />
-                          <span>Apenas na Antítese</span>
-                        </span>
-                      </div>
-                      <ProposalSingleFieldRenderer field={entry.baseField} />
+                      <ProposalSingleFieldRenderer
+                        field={entry.baseField}
+                        highlightClassName="diff-hl-mark diff-hl-mark--removed"
+                      />
                     </div>
                   );
                 }
@@ -1223,6 +1411,133 @@ export function ProposalDiffPanel({
             </div>
           )}
         </article>
+      )}
+
+      {floatingControls && (
+        <div
+          className="workshop-corner-docks"
+          aria-label="Controles de leitura da comparação"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {filterMenuOpen && (
+            <div className="diff-dock-popover" role="menu" aria-label="Filtrar comparação">
+              {filterOptions.map((opt) => (
+                <button
+                  key={opt.mode}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={filterMode === opt.mode}
+                  className={
+                    filterMode === opt.mode
+                      ? 'diff-dock-popover__item diff-dock-popover__item--active'
+                      : 'diff-dock-popover__item'
+                  }
+                  onClick={() => {
+                    setFilterMode(opt.mode);
+                    setFilterMenuOpen(false);
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {filterMode === opt.mode && <MaterialIcon name="check" className="gov-icon-xs" />}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {onOpenAntitese && (
+            <div className="diff-dock-item">
+              <button
+                type="button"
+                className="workshop-corner-btn"
+                aria-label="Abrir documento da antítese"
+                title="Abrir documento da antítese"
+                onClick={() => onOpenAntitese(antiteseProposal.docIdHex)}
+              >
+                <MaterialIcon name="description" />
+              </button>
+              <span className="diff-dock-label">Documento</span>
+            </div>
+          )}
+
+          <div className="diff-dock-item">
+            <button
+              type="button"
+              className="workshop-corner-btn"
+              aria-label="Trocar documentos comparados"
+              title="Trocar documentos comparados"
+              onClick={() => {
+                setFilterMenuOpen(false);
+                setStep('setup');
+              }}
+            >
+              <MaterialIcon name="compare_arrows" />
+            </button>
+            <span className="diff-dock-label">Trocar</span>
+          </div>
+
+          {totalChangesCount > 0 && (
+            <div className="diff-dock-item">
+              <button
+                type="button"
+                className={
+                  filterMode !== 'all' || filterMenuOpen
+                    ? 'workshop-corner-btn workshop-corner-btn--active'
+                    : 'workshop-corner-btn'
+                }
+                aria-label="Filtrar diferenças"
+                aria-expanded={filterMenuOpen}
+                title="Filtrar diferenças"
+                onClick={() => setFilterMenuOpen((prev) => !prev)}
+              >
+                <MaterialIcon name="filter_list" />
+              </button>
+              <span className="diff-dock-label">{filterDockLabels[filterMode]}</span>
+            </div>
+          )}
+
+          {expandableKeys.length > 0 && (
+            <div className="diff-dock-item">
+              <button
+                type="button"
+                className={
+                  allVisibleExpanded
+                    ? 'workshop-corner-btn workshop-corner-btn--active'
+                    : 'workshop-corner-btn'
+                }
+                aria-label={allVisibleExpanded ? 'Recolher trechos' : 'Abrir trechos'}
+                aria-pressed={allVisibleExpanded}
+                title={allVisibleExpanded ? 'Recolher trechos' : 'Abrir trechos'}
+                onClick={toggleExpandAll}
+              >
+                <MaterialIcon name={allVisibleExpanded ? 'visibility_off' : 'visibility'} />
+              </button>
+              <span className="diff-dock-label">{allVisibleExpanded ? 'Fechar' : 'Abrir'}</span>
+            </div>
+          )}
+
+          {onPickAntitese && (
+            <div className="diff-dock-item">
+              <PickButton
+                count={antiteseProposal.pickCount}
+                picked={Boolean(myPubHex && antiteseProposal.supporterPubs.includes(myPubHex))}
+                disabled={busy || !antiteseProposal.isVotingOpen}
+                size="lg"
+                onClick={() => onPickAntitese(antiteseProposal.docIdHex)}
+                ariaLabel={
+                  myPubHex && antiteseProposal.supporterPubs.includes(myPubHex)
+                    ? 'Antítese já apoiada por você'
+                    : 'Dar pick nesta antítese'
+                }
+                title={
+                  myPubHex && antiteseProposal.supporterPubs.includes(myPubHex)
+                    ? 'Você já deu pick nesta antítese'
+                    : 'Dar pick nesta antítese'
+                }
+              />
+              <span className="diff-dock-label">Pick</span>
+            </div>
+          )}
+        </div>
       )}
 
       {renderPickerSheet()}

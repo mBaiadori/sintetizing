@@ -614,6 +614,7 @@ export function ProposalSingleFieldRenderer({
   renderedAmount,
   renderedArticleNum,
   renderedTable,
+  highlightClassName,
   forceShowLabel = false,
 }: {
   readonly field: ProposalFieldView;
@@ -622,38 +623,49 @@ export function ProposalSingleFieldRenderer({
   readonly renderedAmount?: ReactNode;
   readonly renderedArticleNum?: ReactNode;
   readonly renderedTable?: ReactNode;
+  readonly highlightClassName?: string | undefined;
   readonly forceShowLabel?: boolean | undefined;
 }) {
+  const markText = (content: string): ReactNode =>
+    highlightClassName && content.length > 0 ? (
+      <mark className={highlightClassName}>{content}</mark>
+    ) : (
+      content
+    );
+
   switch (field.kind) {
     case 'SUBTITLE':
-      return <h2 className="proposal-field__subtitle">{renderedLabel ?? field.label}</h2>;
+      return <h2 className="proposal-field__subtitle">{renderedLabel ?? markText(field.label)}</h2>;
     case 'TEXT':
       return (
         <section className="proposal-field-card">
           {(forceShowLabel || !isRedundantTextLabel(field.label, field.text)) && (
-            <h3 className="proposal-field-card__label">{renderedLabel ?? field.label}</h3>
+            <h3 className="proposal-field-card__label">{renderedLabel ?? markText(field.label)}</h3>
           )}
-          <p className="proposal-field-card__text">{renderedText ?? field.text}</p>
+          <p className="proposal-field-card__text">{renderedText ?? markText(field.text)}</p>
         </section>
       );
     case 'VALUE':
       return (
         <div className="proposal-field-value">
-          <span className="proposal-field-value__label">{renderedLabel ?? field.label}</span>
+          <span className="proposal-field-value__label">
+            {renderedLabel ?? markText(field.label)}
+          </span>
           <strong className="proposal-field-value__amount gov-tabular">
-            {renderedAmount ?? formatValueAmount(field.amountCents, field.unit)}
+            {renderedAmount ?? markText(formatValueAmount(field.amountCents, field.unit))}
           </strong>
         </div>
       );
     case 'LINK': {
       const videoProvider = detectExternalVideoProvider(field.url);
+      const linkTitle =
+        field.label || (videoProvider ? `Vídeo (${videoProvider})` : 'Link externo');
       return (
         <div className="proposal-field-link">
           <MaterialIcon name={videoProvider ? 'smart_display' : 'link'} />
           <div className="proposal-field-link__main">
             <span className="proposal-field-link__label">
-              {renderedLabel ??
-                (field.label || (videoProvider ? `Vídeo (${videoProvider})` : 'Link externo'))}
+              {renderedLabel ?? markText(linkTitle)}
               {videoProvider ? ` · Vídeo externo (${videoProvider})` : ''}
             </span>
             <a
@@ -662,7 +674,7 @@ export function ProposalSingleFieldRenderer({
               rel="noopener noreferrer"
               className="proposal-field-link__url"
             >
-              {field.url}
+              {markText(field.url)}
             </a>
           </div>
         </div>
@@ -674,7 +686,7 @@ export function ProposalSingleFieldRenderer({
       return (
         <section className="proposal-field-card">
           {(field.label || renderedLabel) && (
-            <h3 className="proposal-field-card__label">{renderedLabel ?? field.label}</h3>
+            <h3 className="proposal-field-card__label">{renderedLabel ?? markText(field.label)}</h3>
           )}
           <div className="proposal-field-table-wrap">
             {renderedTable ?? (
@@ -682,7 +694,7 @@ export function ProposalSingleFieldRenderer({
                 <thead>
                   <tr>
                     {field.columns.map((col, colIdx) => (
-                      <th key={colIdx}>{col || `Coluna ${colIdx + 1}`}</th>
+                      <th key={colIdx}>{markText(col || `Coluna ${colIdx + 1}`)}</th>
                     ))}
                   </tr>
                 </thead>
@@ -690,7 +702,7 @@ export function ProposalSingleFieldRenderer({
                   {field.rows.map((row, rowIdx) => (
                     <tr key={rowIdx}>
                       {field.columns.map((_, colIdx) => (
-                        <td key={colIdx}>{row[colIdx] ?? ''}</td>
+                        <td key={colIdx}>{markText(row[colIdx] ?? '')}</td>
                       ))}
                     </tr>
                   ))}
@@ -704,9 +716,9 @@ export function ProposalSingleFieldRenderer({
       return (
         <section className="proposal-field-card proposal-field-card--article">
           <h3 className="proposal-field-card__label">
-            Artigo {renderedArticleNum ?? field.articleNum}
+            Artigo {renderedArticleNum ?? markText(String(field.articleNum))}
           </h3>
-          <p className="proposal-field-card__text">{renderedText ?? field.text}</p>
+          <p className="proposal-field-card__text">{renderedText ?? markText(field.text)}</p>
         </section>
       );
   }

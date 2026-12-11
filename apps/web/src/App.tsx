@@ -368,6 +368,9 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
   const selectedCategoryId = route.kind === 'workspace' ? route.categoryId : GENERAL_CATEGORY_ID;
   const selectedSubjectScope = route.kind === 'workspace' ? route.subjectScope : null;
   const selectedProposalId = route.kind === 'workspace' ? route.proposalId : null;
+  const selectedProposalDiffMode = route.kind === 'workspace' ? Boolean(route.diffMode) : false;
+  const selectedDiffTeseId = route.kind === 'workspace' ? (route.diffTeseId ?? null) : null;
+  const selectedDiffAntiteseId = route.kind === 'workspace' ? (route.diffAntiteseId ?? null) : null;
   const graphFocus: GraphFocus =
     route.kind === 'graph' ? routeToGraphFocus(route) : { kind: 'community' };
 
@@ -1275,6 +1278,9 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
             subject={selectedSubject}
             proposals={allProposals}
             selectedProposalId={selectedProposalId}
+            diffMode={selectedProposalDiffMode}
+            diffTeseId={selectedDiffTeseId}
+            diffAntiteseId={selectedDiffAntiteseId}
             templateCategories={projection?.templateCategories ?? BUILTIN_TEMPLATE_CATEGORIES}
             templates={projection?.templates ?? []}
             workshop={explorer.workshopsByScope[selectedSubject.scope] ?? null}
@@ -1299,6 +1305,36 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                   categoryId: selectedCategoryId,
                   subjectScope: selectedSubjectScope,
                   proposalId: docIdHex,
+                  newSubject: false,
+                });
+              }
+            }}
+            onOpenDiff={(proposalId, selection, replace) => {
+              if (explorer.selectedCommunityId) {
+                navigate(
+                  {
+                    kind: 'workspace',
+                    communityId: explorer.selectedCommunityId,
+                    categoryId: selectedCategoryId,
+                    subjectScope: selectedSubjectScope,
+                    proposalId,
+                    newSubject: false,
+                    diffMode: true,
+                    diffTeseId: selection?.teseId ?? null,
+                    diffAntiteseId: selection?.antiteseId ?? null,
+                  },
+                  replace ? { replace: true } : undefined,
+                );
+              }
+            }}
+            onCloseDiff={(proposalId) => {
+              if (explorer.selectedCommunityId) {
+                navigate({
+                  kind: 'workspace',
+                  communityId: explorer.selectedCommunityId,
+                  categoryId: selectedCategoryId,
+                  subjectScope: selectedSubjectScope,
+                  proposalId,
                   newSubject: false,
                 });
               }

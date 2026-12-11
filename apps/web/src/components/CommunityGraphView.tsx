@@ -8,7 +8,6 @@ import {
   useMemo,
   useRef,
   useState,
-  WheelEvent as ReactWheelEvent,
 } from 'react';
 import { useViewportMode } from '../hooks/useViewportMode.js';
 import { formatDateMs, GENERAL_CATEGORY_ID, getPickLockNotice, shortHex } from '../utils/format.js';
@@ -59,7 +58,7 @@ const MIN_ZOOM = 0.35;
 const MAX_ZOOM = 2.0;
 
 function clampZoom(value: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(value.toFixed(2))));
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(value.toFixed(3))));
 }
 
 function collectBranchLineage(
@@ -151,6 +150,19 @@ export function CommunityGraphView({
   const [showMetaPopover, setShowMetaPopover] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const panRef = useRef(pan);
+  panRef.current = pan;
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStateRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    startPanX: number;
+    startPanY: number;
+    startMidX: number;
+    startMidY: number;
+  } | null>(null);
   const dragStateRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -267,11 +279,35 @@ export function CommunityGraphView({
     [],
   );
 
-  const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.1 : 0.9;
-    applyZoomAtPoint(zoom * factor, e.clientX, e.clientY);
-  };
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.deltaY === 0) {
+        return;
+      }
+      const factor = e.ctrlKey
+        ? Math.min(1.25, Math.max(0.8, Math.exp(-e.deltaY * 0.01)))
+        : e.deltaY < 0
+          ? 1.1
+          : 0.9;
+      applyZoomAtPoint(zoomRef.current * factor, e.clientX, e.clientY);
+    };
+    const onGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    viewport.addEventListener('gesturestart', onGesture, { passive: false });
+    viewport.addEventListener('gesturechange', onGesture, { passive: false });
+    return () => {
+      viewport.removeEventListener('wheel', onWheel);
+      viewport.removeEventListener('gesturestart', onGesture);
+      viewport.removeEventListener('gesturechange', onGesture);
+    };
+  }, [applyZoomAtPoint]);
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) {
@@ -282,19 +318,73 @@ export function CommunityGraphView({
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragStateRef.current = {
-      active: true,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      originPanX: pan.x,
-      originPanY: pan.y,
-      moved: false,
-    };
-    setIsDragging(true);
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(activePointersRef.current.values());
+      if (!p1 || !p2) {
+        return;
+      }
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const rect = e.currentTarget.getBoundingClientRect();
+      dragStateRef.current = null;
+      setIsDragging(false);
+      if (dist > 0) {
+        pinchStateRef.current = {
+          startDist: dist,
+          startZoom: zoomRef.current,
+          startPanX: panRef.current.x,
+          startPanY: panRef.current.y,
+          startMidX: (p1.x + p2.x) / 2 - rect.left,
+          startMidY: (p1.y + p2.y) / 2 - rect.top,
+        };
+      }
+      return;
+    }
+
+    if (activePointersRef.current.size === 1) {
+      pinchStateRef.current = null;
+      dragStateRef.current = {
+        active: true,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        originPanX: panRef.current.x,
+        originPanY: panRef.current.y,
+        moved: false,
+      };
+      setIsDragging(true);
+    }
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    const pinch = pinchStateRef.current;
+    if (pinch && activePointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(activePointersRef.current.values());
+      if (!p1 || !p2) {
+        return;
+      }
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (dist <= 0 || pinch.startDist <= 0) {
+        return;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      const midX = (p1.x + p2.x) / 2 - rect.left;
+      const midY = (p1.y + p2.y) / 2 - rect.top;
+      const nextZoom = clampZoom(pinch.startZoom * (dist / pinch.startDist));
+      const ratio = nextZoom / pinch.startZoom;
+      setZoom(nextZoom);
+      setPan({
+        x: Math.round(midX - (pinch.startMidX - pinch.startPanX) * ratio),
+        y: Math.round(midY - (pinch.startMidY - pinch.startPanY) * ratio),
+      });
+      return;
+    }
+
     const drag = dragStateRef.current;
     if (!drag || !drag.active || drag.pointerId !== e.pointerId) {
       return;
@@ -311,6 +401,31 @@ export function CommunityGraphView({
   };
 
   const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+
+    if (pinchStateRef.current) {
+      if (activePointersRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+      if (activePointersRef.current.size === 1) {
+        const remaining = Array.from(activePointersRef.current.entries())[0];
+        if (remaining) {
+          const [remainingId, remainingPos] = remaining;
+          dragStateRef.current = {
+            active: true,
+            pointerId: remainingId,
+            startX: remainingPos.x,
+            startY: remainingPos.y,
+            originPanX: panRef.current.x,
+            originPanY: panRef.current.y,
+            moved: true,
+          };
+          setIsDragging(true);
+        }
+      }
+      return;
+    }
+
     const drag = dragStateRef.current;
     if (!drag || drag.pointerId !== e.pointerId) {
       return;
@@ -1043,7 +1158,6 @@ export function CommunityGraphView({
         <div
           ref={viewportRef}
           className={isDragging ? 'graph-viewport graph-viewport--dragging' : 'graph-viewport'}
-          onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}

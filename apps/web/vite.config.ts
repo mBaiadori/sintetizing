@@ -6,25 +6,49 @@ import { defineConfig, type Plugin } from 'vite';
 
 function devPwaPlugin(): Plugin {
   const isDevPwa = process.env.VITE_DEV_PWA === '1';
+  const noopSw = `
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).then(() => self.clients.claim())
+  );
+});
+`;
+  const applyDevMiddlewares = (server: {
+    middlewares: {
+      use: (
+        route: string,
+        handler: (
+          req: unknown,
+          res: { setHeader: (k: string, v: string) => void; end: (body: string) => void },
+        ) => void,
+      ) => void;
+    };
+  }) => {
+    server.middlewares.use('/manifest.webmanifest', (_req, res) => {
+      const devManifest = path.resolve(__dirname, 'public/manifest.dev.webmanifest');
+      res.setHeader('Content-Type', 'application/manifest+json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(fs.readFileSync(devManifest, 'utf-8'));
+    });
+    server.middlewares.use('/sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(noopSw);
+    });
+  };
+
   return {
     name: 'dev-pwa-manifest',
     apply(_config, { command }) {
       return command === 'serve' || isDevPwa;
     },
     configureServer(server) {
-      server.middlewares.use('/manifest.webmanifest', (_req, res) => {
-        const devManifest = path.resolve(__dirname, 'public/manifest.dev.webmanifest');
-        res.setHeader('Content-Type', 'application/manifest+json');
-        res.end(fs.readFileSync(devManifest, 'utf-8'));
-      });
+      applyDevMiddlewares(server);
     },
     configurePreviewServer(server) {
       if (!isDevPwa) return;
-      server.middlewares.use('/manifest.webmanifest', (_req, res) => {
-        const devManifest = path.resolve(__dirname, 'public/manifest.dev.webmanifest');
-        res.setHeader('Content-Type', 'application/manifest+json');
-        res.end(fs.readFileSync(devManifest, 'utf-8'));
-      });
+      applyDevMiddlewares(server);
     },
     transformIndexHtml(html) {
       return html.replace('/icon-192.svg', '/icon-192-dev.svg');

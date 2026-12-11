@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 export type MaterialIconName =
   | 'account_balance_wallet'
   | 'account_tree'
@@ -104,13 +106,14 @@ export interface MaterialIconProps {
 }
 
 export function MaterialIcon({ name, filled = false, className }: MaterialIconProps) {
+  const maskId = useId();
   if (name === 'pick' || name === 'pick_off') {
     const starPath =
-      'M12 .4c.58 0 1.1.33 1.36.84l2.68 5.42c.22.45.65.77 1.15.84l5.98.87c1.33.19 1.86 1.83.9 2.77l-4.33 4.22c-.36.36-.53.87-.44 1.38l1.02 5.96c.23 1.33-1.17 2.35-2.36 1.72l-5.35-2.81a1.55 1.55 0 0 0-1.42 0l-5.35 2.81c-1.19.63-2.59-.39-2.36-1.72l1.02-5.96c.09-.51-.08-1.02-.44-1.38L.93 11.14c-.96-.94-.43-2.58.9-2.77l5.98-.87c.5-.07.93-.39 1.15-.84L10.64 1.24c.26-.51.78-.84 1.36-.84z';
-    const checkPath = 'M9.4 13.0l1.85 1.85 3.65-3.65';
+      'M12 2.1c.48 0 .92.27 1.13.7l2.22 4.5c.18.37.54.63.95.69l4.96.72c1.1.16 1.54 1.52.75 2.3l-3.59 3.5c-.3.29-.44.71-.37 1.13l.85 4.95c.19 1.1-.97 1.95-1.96 1.43l-4.44-2.34a1.28 1.28 0 0 0-1.18 0l-4.44 2.34c-.99.52-2.15-.33-1.96-1.43l.85-4.95c.07-.42-.07-.84-.37-1.13l-3.59-3.5c-.79-.78-.35-2.14.75-2.3l4.96-.72c.41-.06.77-.32.95-.69l2.22-4.5c.21-.43.65-.7 1.13-.7z';
+    const checkPath = 'M8.6 12.6l2.2 2.2 4.6-4.6';
     return (
       <svg
-        viewBox="-2 -2 28 28"
+        viewBox="0 0 24 24"
         width="1em"
         height="1em"
         className={
@@ -121,35 +124,35 @@ export function MaterialIcon({ name, filled = false, className }: MaterialIconPr
         aria-hidden="true"
         fill="none"
         stroke="currentColor"
-        strokeWidth={1.85}
+        strokeWidth={1.75}
         strokeLinecap="round"
         strokeLinejoin="round"
       >
         {filled ? (
           <>
             <defs>
-              <mask id="pick-star-mask">
-                <rect x="-2" y="-2" width="28" height="28" fill="white" />
+              <mask id={maskId}>
+                <rect x="0" y="0" width="24" height="24" fill="white" />
                 <path
                   d={checkPath}
                   stroke="black"
-                  strokeWidth={3.1}
+                  strokeWidth={2.4}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   fill="none"
                 />
               </mask>
             </defs>
-            <path d={starPath} fill="currentColor" stroke="none" mask="url(#pick-star-mask)" />
+            <path d={starPath} fill="currentColor" stroke="none" mask={`url(#${maskId})`} />
           </>
         ) : (
           <>
             <path d={starPath} />
-            <path d={checkPath} strokeWidth={2.7} />
+            <path d={checkPath} strokeWidth={2} />
           </>
         )}
         {name === 'pick_off' && (
-          <path d="M2 2L22 22" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" />
+          <path d="M3 3L21 21" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
         )}
       </svg>
     );
