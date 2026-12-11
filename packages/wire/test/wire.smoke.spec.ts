@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateDocId,
   calculateMerkleRoot,
+  CitationRelation,
   compactChatPackets,
   ConfigKind,
   createActiveCmntHashBlock,
@@ -18,8 +19,10 @@ import {
   createDeliberationModeBlock,
   createDraftIdBlock,
   createDraftStatusBlock,
+  createFieldCitationBlock,
   createFieldLinkBlock,
   createFieldMediaBlock,
+  createFieldMetricBlock,
   createFieldSubtitleBlock,
   createFieldTableBlock,
   createFieldTextBlock,
@@ -64,8 +67,10 @@ import {
   readDeliberationModeBlock,
   readDraftIdBlock,
   readDraftStatusBlock,
+  readFieldCitationBlock,
   readFieldLinkBlock,
   readFieldMediaBlock,
+  readFieldMetricBlock,
   readFieldSubtitleBlock,
   readFieldTableBlock,
   readFieldTextBlock,
@@ -1038,6 +1043,27 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
             mimeType: 'application/pdf',
             sizeBytes: 1_850_000,
           }),
+          createFieldMediaBlock({
+            fieldId: 'med-csv-1',
+            label: 'Dataset experimental.csv',
+            sha256: samplePdfSha,
+            mimeType: 'text/csv',
+            sizeBytes: 2_097_152,
+          }),
+          createFieldMediaBlock({
+            fieldId: 'med-png-1',
+            label: 'Gráfico em alta resolução.png',
+            sha256: sampleSha,
+            mimeType: 'image/png',
+            sizeBytes: 1_900_000,
+          }),
+          createFieldMediaBlock({
+            fieldId: 'med-bib-1',
+            label: 'Referências.bib',
+            sha256: samplePdfSha,
+            mimeType: 'application/x-bibtex',
+            sizeBytes: 120_000,
+          }),
           createTimestampBlock(nowMs + 1000),
         ],
       },
@@ -1061,6 +1087,27 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
         sha256: samplePdfSha,
         mimeType: 'application/pdf',
         sizeBytes: 1_850_000,
+      },
+      {
+        fieldId: 'med-csv-1',
+        label: 'Dataset experimental.csv',
+        sha256: samplePdfSha,
+        mimeType: 'text/csv',
+        sizeBytes: 2_097_152,
+      },
+      {
+        fieldId: 'med-png-1',
+        label: 'Gráfico em alta resolução.png',
+        sha256: sampleSha,
+        mimeType: 'image/png',
+        sizeBytes: 1_900_000,
+      },
+      {
+        fieldId: 'med-bib-1',
+        label: 'Referências.bib',
+        sha256: samplePdfSha,
+        mimeType: 'application/x-bibtex',
+        sizeBytes: 120_000,
       },
     ]);
 
@@ -1095,5 +1142,116 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
     expect(() => createMediaOrphanDaysBlock(0)).toThrow();
     expect(() => createMediaOrphanDaysBlock(366)).toThrow();
     expect(() => createMediaServerUrlBlock('ftp://invalido.com')).toThrow();
+  });
+
+  it('empacota e valida métricas decimais (FIELD_METRIC) e citações (FIELD_CITATION)', async () => {
+    const alice = await makeKeyPair();
+    const nowMs = 1_760_000_500_000;
+    const originHash = 'b'.repeat(64);
+
+    const propBytes = await packDocument(
+      {
+        docType: DocType.PROPOSAL,
+        authorPub: alice.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock('pesquisa-clinica/ensaio-alpha'),
+          createTitleBlock('Replicação com métrica decimal e citação'),
+          createFieldMetricBlock({
+            fieldId: 'met-pval',
+            label: 'p-valor do desfecho primário',
+            value: 0.00042,
+            uncertainty: 0.00005,
+            unit: 'p',
+          }),
+          createFieldMetricBlock({
+            fieldId: 'met-temp',
+            label: 'Temperatura média',
+            value: -12.375,
+            unit: '°C',
+          }),
+          createFieldCitationBlock({
+            fieldId: 'cit-1',
+            label: 'Estudo original',
+            relation: CitationRelation.REPLICATES,
+            targetDocIdHex: originHash.toUpperCase(),
+            reference: 'DOI: 10.1038/s41586-026-00001-x',
+            url: 'https://doi.org/10.1038/s41586-026-00001-x',
+          }),
+          createFieldCitationBlock({
+            fieldId: 'cit-2',
+            label: 'Preprint de apoio',
+            relation: CitationRelation.EXTENDS,
+            reference: 'arXiv:2601.01234',
+          }),
+          createTimestampBlock(nowMs),
+        ],
+      },
+      alice.priv,
+    );
+
+    const doc = await unpackAndVerifyDocument(propBytes);
+    const metrics = doc.blocks.filter((b) => b.tag === Tag.FIELD_METRIC).map(readFieldMetricBlock);
+    expect(metrics).toEqual([
+      {
+        fieldId: 'met-pval',
+        label: 'p-valor do desfecho primário',
+        value: 0.00042,
+        uncertainty: 0.00005,
+        unit: 'p',
+      },
+      {
+        fieldId: 'met-temp',
+        label: 'Temperatura média',
+        value: -12.375,
+        unit: '°C',
+      },
+    ]);
+
+    const citations = doc.blocks
+      .filter((b) => b.tag === Tag.FIELD_CITATION)
+      .map(readFieldCitationBlock);
+    expect(citations).toEqual([
+      {
+        fieldId: 'cit-1',
+        label: 'Estudo original',
+        relation: CitationRelation.REPLICATES,
+        targetDocIdHex: originHash,
+        reference: 'DOI: 10.1038/s41586-026-00001-x',
+        url: 'https://doi.org/10.1038/s41586-026-00001-x',
+      },
+      {
+        fieldId: 'cit-2',
+        label: 'Preprint de apoio',
+        relation: CitationRelation.EXTENDS,
+        reference: 'arXiv:2601.01234',
+      },
+    ]);
+
+    expect(() =>
+      createFieldMetricBlock({
+        fieldId: 'm-nan',
+        label: 'Inválido',
+        value: Number.NaN,
+        unit: 'mg',
+      }),
+    ).toThrow();
+    expect(() =>
+      createFieldMetricBlock({
+        fieldId: 'm-neg-unc',
+        label: 'Incerteza negativa',
+        value: 1.5,
+        uncertainty: -0.1,
+        unit: 'mg',
+      }),
+    ).toThrow();
+    expect(() =>
+      createFieldCitationBlock({
+        fieldId: 'c-empty',
+        label: 'Sem destino',
+        relation: CitationRelation.CITES,
+        reference: '',
+      }),
+    ).toThrow();
   });
 });

@@ -4,8 +4,10 @@ import {
   type CommunityAdvancedParamsPatch,
   InvitePolicyValue,
   readCurrencyBlock,
+  readFieldCitationBlock,
   readFieldLinkBlock,
   readFieldMediaBlock,
+  readFieldMetricBlock,
   readFieldSubtitleBlock,
   readFieldTableBlock,
   readFieldTextBlock,
@@ -222,6 +224,12 @@ export function extractProposalFields(doc: BinaryDocument, rawBody: string): Pro
         break;
       case Tag.FIELD_TABLE:
         fields.push({ kind: 'TABLE', ...readFieldTableBlock(block) });
+        break;
+      case Tag.FIELD_METRIC:
+        fields.push({ kind: 'METRIC', ...readFieldMetricBlock(block) });
+        break;
+      case Tag.FIELD_CITATION:
+        fields.push({ kind: 'CITATION', ...readFieldCitationBlock(block) });
         break;
       case Tag.LAW_ARTICLE: {
         const a = readLawArticleBlock(block);

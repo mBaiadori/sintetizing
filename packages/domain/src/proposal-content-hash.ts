@@ -65,6 +65,23 @@ function normalizeFieldForHash(field: ProposalFieldView): unknown {
         n: field.articleNum,
         t: normalizeMultiLine(field.text),
       };
+    case 'METRIC':
+      return {
+        k: 'METRIC',
+        l: normalizeSingleLine(field.label),
+        v: field.value,
+        u: field.uncertainty ?? null,
+        un: normalizeSingleLine(field.unit),
+      };
+    case 'CITATION':
+      return {
+        k: 'CITATION',
+        l: normalizeSingleLine(field.label),
+        rel: field.relation,
+        doc: field.targetDocIdHex?.trim().toLowerCase() ?? null,
+        ref: normalizeSingleLine(field.reference),
+        url: field.url?.trim() ?? null,
+      };
   }
 }
 

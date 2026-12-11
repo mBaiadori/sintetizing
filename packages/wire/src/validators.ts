@@ -9,6 +9,8 @@ import {
 import {
   ActiveMemberSnapshotRow,
   BinaryDocument,
+  CitationRelation,
+  CitationRelationValue,
   ConfigKind,
   ConfigKindValue,
   CosignatureEntry,
@@ -26,8 +28,10 @@ import {
   InvestmentPickActionValue,
   MEDIA_MIME_MAX_BYTES,
   MediaMimeType,
+  StructuredCitationField,
   StructuredLinkField,
   StructuredMediaField,
+  StructuredMetricField,
   StructuredSubtitleField,
   StructuredTableField,
   StructuredTextField,
@@ -55,6 +59,7 @@ const MAX_TABLE_COLS = 12;
 const MAX_TABLE_ROWS = 200;
 const MAX_TABLE_CELL_BYTES = 500;
 const MAX_TABLE_BLOCK_BYTES = 16384;
+const MAX_CITATION_REF_BYTES = 512;
 
 const DOC_TYPE_NAMES: Readonly<Record<number, string>> = {
   [DocType.CONFIG]: 'CONFIG',
@@ -321,6 +326,14 @@ export function validateBlock(block: TLVBlock): void {
 
     case Tag.ADVANCED_PARAM:
       readAdvancedParamBlock(block);
+      break;
+
+    case Tag.FIELD_METRIC:
+      readFieldMetricBlock(block);
+      break;
+
+    case Tag.FIELD_CITATION:
+      readFieldCitationBlock(block);
       break;
 
     default:
@@ -1151,6 +1164,245 @@ export function createFieldTableBlock(field: StructuredTableField): TLVBlock {
   }
 
   return { tag: Tag.FIELD_TABLE, value };
+}
+
+function isValidCitationRelation(relation: number): relation is CitationRelationValue {
+  return (
+    relation === CitationRelation.CITES ||
+    relation === CitationRelation.EXTENDS ||
+    relation === CitationRelation.REPLICATES ||
+    relation === CitationRelation.REFUTES
+  );
+}
+
+/**
+ * Codifica uma métrica científica em ponto flutuante (`Float64BE`) com incerteza opcional (`±`) e unidade.
+ */
+export function createFieldMetricBlock(field: StructuredMetricField): TLVBlock {
+  if (!Number.isFinite(field.value)) {
+    throw new Error('FIELD_METRIC (54) inválido: valor numérico deve ser finito.');
+  }
+  const uncertainty = field.uncertainty;
+  if (uncertainty !== undefined && (!Number.isFinite(uncertainty) || uncertainty < 0)) {
+    throw new Error('FIELD_METRIC (54) inválido: incerteza deve ser finita e >= 0.');
+  }
+  const header = encodeFieldHeader(
+    field.fieldId,
+    field.label,
+    1,
+    MAX_FIELD_LABEL_BYTES,
+    'FIELD_METRIC (54)',
+  );
+  const unitBytes = textEncoder.encode(field.unit.trim());
+  if (unitBytes.length > MAX_VALUE_UNIT_BYTES) {
+    throw new Error(
+      `FIELD_METRIC (54) inválido: unidade com ${unitBytes.length} bytes excede ${MAX_VALUE_UNIT_BYTES}.`,
+    );
+  }
+  const hasUncertainty = uncertainty !== undefined ? 1 : 0;
+  const totalLen = header.length + 8 + 1 + (hasUncertainty ? 8 : 0) + 1 + unitBytes.length;
+  const value = new Uint8Array(totalLen);
+  const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
+  let offset = 0;
+  value.set(header, offset);
+  offset += header.length;
+  view.setFloat64(offset, field.value, false);
+  offset += 8;
+  value[offset++] = hasUncertainty;
+  if (uncertainty !== undefined) {
+    view.setFloat64(offset, uncertainty, false);
+    offset += 8;
+  }
+  value[offset++] = unitBytes.length;
+  value.set(unitBytes, offset);
+  return { tag: Tag.FIELD_METRIC, value };
+}
+
+/**
+ * Decodifica e valida um bloco `Tag.FIELD_METRIC (54)`.
+ */
+export function readFieldMetricBlock(block: TLVBlock): StructuredMetricField {
+  const { fieldId, label, payloadOffset } = decodeFieldHeader(
+    block.value,
+    'FIELD_METRIC (54)',
+    1,
+    MAX_FIELD_LABEL_BYTES,
+  );
+  if (block.value.length < payloadOffset + 10) {
+    throw new Error('Bloco FIELD_METRIC (54) truncado.');
+  }
+  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
+  let offset = payloadOffset;
+  const metricValue = view.getFloat64(offset, false);
+  offset += 8;
+  if (!Number.isFinite(metricValue)) {
+    throw new Error('Bloco FIELD_METRIC (54) inválido: valor não finito.');
+  }
+  const hasUncertainty = block.value[offset++]!;
+  if (hasUncertainty !== 0 && hasUncertainty !== 1) {
+    throw new Error('Bloco FIELD_METRIC (54) corrompido: flag de incerteza inválida.');
+  }
+  let uncertainty: number | undefined;
+  if (hasUncertainty === 1) {
+    if (block.value.length < offset + 9) {
+      throw new Error('Bloco FIELD_METRIC (54) truncado na leitura da incerteza.');
+    }
+    uncertainty = view.getFloat64(offset, false);
+    offset += 8;
+    if (!Number.isFinite(uncertainty) || uncertainty < 0) {
+      throw new Error('Bloco FIELD_METRIC (54) inválido: incerteza inválida.');
+    }
+  }
+  const unitLen = block.value[offset++]!;
+  if (unitLen > MAX_VALUE_UNIT_BYTES || offset + unitLen !== block.value.length) {
+    throw new Error('Bloco FIELD_METRIC (54) corrompido: unidade com tamanho inválido.');
+  }
+  const unit =
+    unitLen > 0 ? decodeStrictUtf8(block.value.subarray(offset), 'FIELD_METRIC (54)') : '';
+  return {
+    fieldId,
+    label,
+    value: metricValue,
+    ...(uncertainty !== undefined ? { uncertainty } : {}),
+    unit,
+  };
+}
+
+/**
+ * Codifica uma citação/referência estruturada (`Tag.FIELD_CITATION (55)`) apontando para
+ * outro documento do Sintetize (SHA-256), DOI/arXiv/referência textual e/ou URL externa.
+ */
+export function createFieldCitationBlock(field: StructuredCitationField): TLVBlock {
+  if (!isValidCitationRelation(field.relation)) {
+    throw new Error(
+      `FIELD_CITATION (55) inválido: relação ${String(field.relation)} desconhecida.`,
+    );
+  }
+  const header = encodeFieldHeader(
+    field.fieldId,
+    field.label,
+    0,
+    MAX_FIELD_LABEL_BYTES,
+    'FIELD_CITATION (55)',
+  );
+  const cleanTarget = field.targetDocIdHex?.trim().toLowerCase() ?? '';
+  let targetBytes: Uint8Array | null = null;
+  if (cleanTarget.length > 0) {
+    if (!/^[0-9a-f]{64}$/.test(cleanTarget)) {
+      throw new Error(
+        'FIELD_CITATION (55) inválido: targetDocIdHex deve conter exatamente 64 hex chars.',
+      );
+    }
+    targetBytes = hexToBytes(cleanTarget);
+  }
+  const refBytes = textEncoder.encode(field.reference.trim());
+  if (refBytes.length > MAX_CITATION_REF_BYTES) {
+    throw new Error(
+      `FIELD_CITATION (55) inválido: referência com ${refBytes.length} bytes excede ${MAX_CITATION_REF_BYTES}.`,
+    );
+  }
+  const cleanUrl = field.url?.trim() ?? '';
+  const urlBytes =
+    cleanUrl.length > 0 ? encodeHttpUrlBytes(cleanUrl, 'FIELD_CITATION (55)') : new Uint8Array(0);
+  if (!targetBytes && refBytes.length === 0 && urlBytes.length === 0) {
+    throw new Error(
+      'FIELD_CITATION (55) inválido: informe ao menos um hash de documento, referência ou URL.',
+    );
+  }
+
+  const totalLen =
+    header.length +
+    2 +
+    (targetBytes ? SHA256_BYTES : 0) +
+    2 +
+    refBytes.length +
+    2 +
+    urlBytes.length;
+  const value = new Uint8Array(totalLen);
+  const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
+  let offset = 0;
+  value.set(header, offset);
+  offset += header.length;
+  value[offset++] = field.relation;
+  value[offset++] = targetBytes ? 1 : 0;
+  if (targetBytes) {
+    value.set(targetBytes, offset);
+    offset += SHA256_BYTES;
+  }
+  view.setUint16(offset, refBytes.length, false);
+  offset += 2;
+  value.set(refBytes, offset);
+  offset += refBytes.length;
+  view.setUint16(offset, urlBytes.length, false);
+  offset += 2;
+  value.set(urlBytes, offset);
+  return { tag: Tag.FIELD_CITATION, value };
+}
+
+/**
+ * Decodifica e valida um bloco `Tag.FIELD_CITATION (55)`.
+ */
+export function readFieldCitationBlock(block: TLVBlock): StructuredCitationField {
+  const { fieldId, label, payloadOffset } = decodeFieldHeader(
+    block.value,
+    'FIELD_CITATION (55)',
+    0,
+    MAX_FIELD_LABEL_BYTES,
+  );
+  if (block.value.length < payloadOffset + 6) {
+    throw new Error('Bloco FIELD_CITATION (55) truncado.');
+  }
+  const view = new DataView(block.value.buffer, block.value.byteOffset, block.value.byteLength);
+  let offset = payloadOffset;
+  const relation = block.value[offset++]!;
+  if (!isValidCitationRelation(relation)) {
+    throw new Error(`Bloco FIELD_CITATION (55) inválido: relação ${relation} desconhecida.`);
+  }
+  const hasTarget = block.value[offset++]!;
+  if (hasTarget !== 0 && hasTarget !== 1) {
+    throw new Error('Bloco FIELD_CITATION (55) corrompido: flag de documento alvo inválida.');
+  }
+  let targetDocIdHex: string | undefined;
+  if (hasTarget === 1) {
+    if (block.value.length < offset + SHA256_BYTES + 4) {
+      throw new Error('Bloco FIELD_CITATION (55) truncado ao ler targetDocId.');
+    }
+    targetDocIdHex = bytesToHex(block.value.subarray(offset, offset + SHA256_BYTES));
+    offset += SHA256_BYTES;
+  }
+  if (block.value.length < offset + 2) {
+    throw new Error('Bloco FIELD_CITATION (55) truncado ao ler tamanho da referência.');
+  }
+  const refLen = view.getUint16(offset, false);
+  offset += 2;
+  if (refLen > MAX_CITATION_REF_BYTES || block.value.length < offset + refLen + 2) {
+    throw new Error('Bloco FIELD_CITATION (55) inválido: tamanho de referência fora dos limites.');
+  }
+  const reference =
+    refLen > 0
+      ? decodeStrictUtf8(block.value.subarray(offset, offset + refLen), 'FIELD_CITATION (55)')
+      : '';
+  offset += refLen;
+  const urlLen = view.getUint16(offset, false);
+  offset += 2;
+  if (offset + urlLen !== block.value.length) {
+    throw new Error('Bloco FIELD_CITATION (55) corrompido: tamanho de URL incompatível.');
+  }
+  const url =
+    urlLen > 0
+      ? decodeHttpUrlBytes(block.value.subarray(offset, offset + urlLen), 'FIELD_CITATION (55)')
+      : undefined;
+  if (!targetDocIdHex && reference.length === 0 && !url) {
+    throw new Error('Bloco FIELD_CITATION (55) inválido: citação sem destino.');
+  }
+  return {
+    fieldId,
+    label,
+    relation,
+    ...(targetDocIdHex ? { targetDocIdHex } : {}),
+    reference,
+    ...(url ? { url } : {}),
+  };
 }
 
 // -------------------------------------------------------------

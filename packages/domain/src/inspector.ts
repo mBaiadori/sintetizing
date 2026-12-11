@@ -22,8 +22,10 @@ import {
   readDeliberationModeBlock,
   readDraftIdBlock,
   readDraftStatusBlock,
+  readFieldCitationBlock,
   readFieldLinkBlock,
   readFieldMediaBlock,
+  readFieldMetricBlock,
   readFieldSubtitleBlock,
   readFieldTableBlock,
   readFieldTextBlock,
@@ -94,6 +96,8 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.PRUNED_MERKLE_ROOT]: 'PRUNED_MERKLE_ROOT',
   [Tag.TEMPLATE_HASH]: 'TEMPLATE_HASH',
   [Tag.SUBJECT_HASH]: 'SUBJECT_HASH',
+  [Tag.FIELD_METRIC]: 'FIELD_METRIC',
+  [Tag.FIELD_CITATION]: 'FIELD_CITATION',
 };
 
 function shortHex(hex: string): string {
@@ -235,6 +239,20 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.FIELD_TABLE: {
       const f = readFieldTableBlock(block);
       displayValue = `[${f.fieldId}] ${f.label || 'Tabela'} (${f.columns.length} col × ${f.rows.length} lin)`;
+      break;
+    }
+
+    case Tag.FIELD_METRIC: {
+      const f = readFieldMetricBlock(block);
+      const unc = f.uncertainty !== undefined ? ` ± ${f.uncertainty}` : '';
+      displayValue = `[${f.fieldId}] ${f.label}: ${f.value}${unc}${f.unit ? ` ${f.unit}` : ''}`;
+      break;
+    }
+
+    case Tag.FIELD_CITATION: {
+      const f = readFieldCitationBlock(block);
+      const dest = f.reference || (f.targetDocIdHex ? shortHex(f.targetDocIdHex) : (f.url ?? ''));
+      displayValue = `[${f.fieldId}] rel=${f.relation} ${f.label ? `${f.label}: ` : ''}${dest}`;
       break;
     }
 

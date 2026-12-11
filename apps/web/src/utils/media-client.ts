@@ -6,16 +6,20 @@ import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from '@sintetizing/wire';
 export const IMAGE_MAX_SIDE_PX = 1280;
 export const IMAGE_WEBP_QUALITIES = [0.7, 0.58, 0.45] as const;
 export const ACCEPTED_MEDIA_FILE_INPUT =
-  'image/png,image/jpeg,image/webp,application/pdf,.md,.txt,.csv,.docx,.xlsx,.odt,.ods,text/markdown,text/plain,text/csv';
+  'image/png,image/jpeg,image/webp,application/pdf,.md,.txt,.csv,.json,.bib,.ris,.docx,.xlsx,.odt,.ods,text/markdown,text/plain,text/csv,application/json';
 const MEDIA_CACHE_NAME = 'sintetize-media-v1';
 const MEDIA_OVERRIDE_STORAGE_KEY = 'sintetize:media-server-url';
 
 const MIME_TO_EXT: Readonly<Record<MediaMimeType, string>> = {
   'image/webp': 'webp',
+  'image/png': 'png',
   'application/pdf': 'pdf',
   'text/markdown': 'md',
   'text/plain': 'txt',
   'text/csv': 'csv',
+  'application/json': 'json',
+  'application/x-bibtex': 'bib',
+  'application/x-research-info-systems': 'ris',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   'application/vnd.oasis.opendocument.text': 'odt',
@@ -23,13 +27,19 @@ const MIME_TO_EXT: Readonly<Record<MediaMimeType, string>> = {
 };
 
 const EXT_TO_DOC_MIME: Readonly<
-  Record<string, { readonly mimeType: MediaMimeType; readonly kind: 'pdf' | 'zip' | 'text' }>
+  Record<
+    string,
+    { readonly mimeType: MediaMimeType; readonly kind: 'pdf' | 'zip' | 'text' | 'json' }
+  >
 > = {
   '.pdf': { mimeType: 'application/pdf', kind: 'pdf' },
   '.md': { mimeType: 'text/markdown', kind: 'text' },
   '.markdown': { mimeType: 'text/markdown', kind: 'text' },
   '.txt': { mimeType: 'text/plain', kind: 'text' },
   '.csv': { mimeType: 'text/csv', kind: 'text' },
+  '.json': { mimeType: 'application/json', kind: 'json' },
+  '.bib': { mimeType: 'application/x-bibtex', kind: 'text' },
+  '.ris': { mimeType: 'application/x-research-info-systems', kind: 'text' },
   '.docx': {
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     kind: 'zip',
@@ -154,7 +164,7 @@ async function canvasToWebpBytes(
 
 function detectDocumentSpec(
   file: File,
-): { readonly mimeType: MediaMimeType; readonly kind: 'pdf' | 'zip' | 'text' } | null {
+): { readonly mimeType: MediaMimeType; readonly kind: 'pdf' | 'zip' | 'text' | 'json' } | null {
   const lower = file.name.toLowerCase();
   for (const [ext, spec] of Object.entries(EXT_TO_DOC_MIME)) {
     if (lower.endsWith(ext)) {
@@ -228,10 +238,18 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
           throw new Error('Arquivo de texto inválido: contém bytes binários nulos.');
         }
       }
+      let decoded: string;
       try {
-        new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       } catch {
         throw new Error('Arquivo de texto deve estar codificado em UTF-8 válido.');
+      }
+      if (docSpec.kind === 'json') {
+        try {
+          JSON.parse(decoded);
+        } catch {
+          throw new Error('Arquivo JSON inválido: sintaxe malformada.');
+        }
       }
     }
 
@@ -258,8 +276,33 @@ export async function prepareMediaFileForUpload(file: File): Promise<PreparedMed
 
   if (!file.type.startsWith('image/')) {
     throw new Error(
-      'Formato não suportado. Envie imagens (PNG/JPG/WebP) ou documentos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS).',
+      'Formato não suportado. Envie imagens (PNG/JPG/WebP) ou documentos (PDF, MD, TXT, CSV, JSON, BIB, RIS, DOCX, XLSX, ODT, ODS).',
     );
+  }
+
+  // Preserva PNGs até 2 MB sem compressão lossy (útil para gráficos, diagramas e capturas técnicas)
+  if (file.type === 'image/png' || file.name.toLowerCase().endsWith('.png')) {
+    const rawPng = new Uint8Array(await file.arrayBuffer());
+    const hasPngMagic =
+      rawPng.length >= 8 &&
+      rawPng[0] === 0x89 &&
+      rawPng[1] === 0x50 &&
+      rawPng[2] === 0x4e &&
+      rawPng[3] === 0x47 &&
+      rawPng[4] === 0x0d &&
+      rawPng[5] === 0x0a &&
+      rawPng[6] === 0x1a &&
+      rawPng[7] === 0x0a;
+    if (hasPngMagic && rawPng.length <= MEDIA_MIME_MAX_BYTES['image/png']) {
+      return {
+        bytes: rawPng,
+        sha256: bytesToHex(sha256(rawPng)),
+        mimeType: 'image/png',
+        sizeBytes: rawPng.length,
+        originalSizeBytes,
+        label: stripFileExtension(file.name) || 'Imagem PNG',
+      };
+    }
   }
 
   const bitmap = await createImageBitmap(file);

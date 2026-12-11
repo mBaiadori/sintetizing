@@ -43,6 +43,8 @@ const TEXT_DOC_MIMES: ReadonlySet<MediaMimeType> = new Set([
   'text/markdown',
   'text/plain',
   'text/csv',
+  'application/x-bibtex',
+  'application/x-research-info-systems',
 ]);
 
 function normalizeContentType(raw: string | null | undefined): string {
@@ -52,14 +54,26 @@ function normalizeContentType(raw: string | null | undefined): string {
   return (raw.split(';')[0] ?? '').trim().toLowerCase();
 }
 
-function isValidUtf8Text(bytes: Uint8Array): boolean {
+function decodeUtf8Text(bytes: Uint8Array): string | null {
   for (let i = 0; i < bytes.length; i += 1) {
     if (bytes[i] === 0x00) {
-      return false;
+      return null;
     }
   }
   try {
-    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function isValidJsonText(bytes: Uint8Array): boolean {
+  const text = decodeUtf8Text(bytes);
+  if (text === null) {
+    return false;
+  }
+  try {
+    JSON.parse(text);
     return true;
   } catch {
     return false;
@@ -68,7 +82,7 @@ function isValidUtf8Text(bytes: Uint8Array): boolean {
 
 /**
  * Detecta e valida o MIME real pelos magic bytes / conteúdo do arquivo
- * (exige correspondência com o Content-Type declarado para Office/ODF e Markdown/TXT/CSV).
+ * (exige correspondência com o Content-Type declarado para Office/ODF, JSON e textos estruturados).
  */
 export function inspectMagicBytes(
   bytes: Uint8Array,
@@ -87,6 +101,21 @@ export function inspectMagicBytes(
     bytes[11] === 0x50
   ) {
     return 'image/webp';
+  }
+
+  // PNG: \x89PNG\r\n\x1a\n
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'image/png';
   }
 
   // PDF: "%PDF-"
@@ -115,8 +144,13 @@ export function inspectMagicBytes(
     return declared as MediaMimeType;
   }
 
-  // Documentos de texto (.md, .txt, .csv): UTF-8 estrito sem bytes nulos
-  if (TEXT_DOC_MIMES.has(declared as MediaMimeType) && isValidUtf8Text(bytes)) {
+  // JSON: UTF-8 estrito + sintaxe JSON válida
+  if (declared === 'application/json' && isValidJsonText(bytes)) {
+    return 'application/json';
+  }
+
+  // Documentos de texto (.md, .txt, .csv, .bib, .ris): UTF-8 estrito sem bytes nulos
+  if (TEXT_DOC_MIMES.has(declared as MediaMimeType) && decodeUtf8Text(bytes) !== null) {
     return declared as MediaMimeType;
   }
 

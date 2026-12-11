@@ -10,7 +10,7 @@ import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
 import { formatDateMs, formatDeadlineShort, formatValueAmount, shortHex } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { PickButton } from './PickButton.js';
-import { ProposalSingleFieldRenderer } from './ProposalDocumentFields.js';
+import { formatMetricDisplay, ProposalSingleFieldRenderer } from './ProposalDocumentFields.js';
 import { Button } from './ui/index.js';
 
 type DiffFilterMode = 'all' | 'changes' | 'MODIFIED' | 'ADDED' | 'REMOVED';
@@ -202,6 +202,27 @@ function formatValueDelta(
   return `${sign}${formatted}`;
 }
 
+function formatMetricDelta(
+  base: Extract<ProposalFieldView, { kind: 'METRIC' }>,
+  target: Extract<ProposalFieldView, { kind: 'METRIC' }>,
+): string | null {
+  if (base.unit.trim() !== target.unit.trim()) {
+    return null;
+  }
+  const delta = target.value - base.value;
+  if (!Number.isFinite(delta) || delta === 0) {
+    return null;
+  }
+  const sign = delta > 0 ? '+' : '-';
+  const absDelta = Number(Math.abs(delta).toPrecision(6));
+  const unit = base.unit.trim() ? ` ${base.unit.trim()}` : '';
+  if (base.value !== 0) {
+    const pct = Math.round((Math.abs(delta) / Math.abs(base.value)) * 100);
+    return `${sign}${absDelta}${unit} (${sign}${pct}%)`;
+  }
+  return `${sign}${absDelta}${unit}`;
+}
+
 function shouldIgnoreBlockClick(event: MouseEvent<HTMLElement>): boolean {
   const target = event.target as HTMLElement | null;
   if (!target) {
@@ -260,6 +281,23 @@ function matchesSearchQuery(cand: ProposalSummaryView, rawQuery: string): boolea
         break;
       case 'SUBTITLE':
       case 'MEDIA':
+        break;
+      case 'METRIC':
+        if (
+          field.unit.toLowerCase().includes(q) ||
+          formatMetricDisplay(field.value, field.uncertainty, field.unit).toLowerCase().includes(q)
+        ) {
+          return true;
+        }
+        break;
+      case 'CITATION':
+        if (
+          field.reference.toLowerCase().includes(q) ||
+          (field.url?.toLowerCase().includes(q) ?? false) ||
+          (field.targetDocIdHex?.toLowerCase().includes(q) ?? false)
+        ) {
+          return true;
+        }
         break;
     }
   }
@@ -884,7 +922,9 @@ export function ProposalDiffPanel({
     const valueDelta =
       baseField.kind === 'VALUE' && targetField.kind === 'VALUE'
         ? formatValueDelta(baseField, targetField)
-        : null;
+        : baseField.kind === 'METRIC' && targetField.kind === 'METRIC'
+          ? formatMetricDelta(baseField, targetField)
+          : null;
 
     const articleNumChanged =
       baseField.kind === 'ARTICLE' &&
@@ -1003,6 +1043,10 @@ export function ProposalDiffPanel({
             baseField.kind === 'VALUE' ? (
               <mark className="diff-hl-mark">
                 {formatValueAmount(baseField.amountCents, baseField.unit)}
+              </mark>
+            ) : baseField.kind === 'METRIC' ? (
+              <mark className="diff-hl-mark">
+                {formatMetricDisplay(baseField.value, baseField.uncertainty, baseField.unit)}
               </mark>
             ) : undefined
           }

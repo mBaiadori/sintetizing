@@ -77,6 +77,21 @@ function areFieldsEqual(a: ProposalFieldView, b: ProposalFieldView): boolean {
       return b.kind === 'ARTICLE' && a.articleNum === b.articleNum && a.text === b.text;
     case 'TABLE':
       return b.kind === 'TABLE' && areTablesEqual(a.columns, a.rows, b.columns, b.rows);
+    case 'METRIC':
+      return (
+        b.kind === 'METRIC' &&
+        Object.is(a.value, b.value) &&
+        Object.is(a.uncertainty, b.uncertainty) &&
+        a.unit === b.unit
+      );
+    case 'CITATION':
+      return (
+        b.kind === 'CITATION' &&
+        a.relation === b.relation &&
+        (a.targetDocIdHex ?? '') === (b.targetDocIdHex ?? '') &&
+        a.reference === b.reference &&
+        (a.url ?? '') === (b.url ?? '')
+      );
   }
 }
 

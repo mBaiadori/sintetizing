@@ -1,3 +1,4 @@
+import { CitationRelation, type CitationRelationValue } from '@sintetizing/wire';
 import {
   detectExternalVideoProvider,
   type ProposalFieldView,
@@ -11,6 +12,7 @@ import { MaterialIcon } from '../MaterialIcon.js';
 import {
   createDefaultField,
   localInputToUnixSeconds,
+  MetricDecimalInput,
   ProposalMediaFieldEditor,
   unixSecondsToLocalInput,
   ValueAmountInput,
@@ -812,6 +814,134 @@ export function ProposalDocumentEditor({
                     />
                   </section>
                 )}
+
+                {field.kind === 'METRIC' && (
+                  <section className="proposal-field-card proposal-notion-card">
+                    <div className="proposal-field-value proposal-notion-value">
+                      <input
+                        type="text"
+                        data-primary-input="true"
+                        className="proposal-field-value__label proposal-notion-value__label"
+                        aria-label="Nome da métrica"
+                        placeholder="Métrica (ex.: p-valor, Acurácia)"
+                        value={field.label}
+                        disabled={busy}
+                        onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                      />
+                      <div className="proposal-notion-value__right">
+                        <MetricDecimalInput
+                          className="proposal-field-value__amount proposal-notion-value__amount gov-tabular"
+                          value={field.value}
+                          ariaLabel="Valor numérico da métrica"
+                          placeholder="0.000"
+                          onChangeValue={(val) => updateFieldAt(idx, { ...field, value: val ?? 0 })}
+                        />
+                        <MetricDecimalInput
+                          className="proposal-notion-value__unit gov-tabular"
+                          value={field.uncertainty}
+                          allowNegative={false}
+                          ariaLabel="Incerteza (±) opcional"
+                          placeholder="± desv."
+                          onChangeValue={(unc) =>
+                            updateFieldAt(idx, { ...field, uncertainty: unc })
+                          }
+                        />
+                        <input
+                          type="text"
+                          className="proposal-notion-value__unit"
+                          aria-label="Unidade da métrica"
+                          maxLength={16}
+                          placeholder="Unid."
+                          value={field.unit}
+                          disabled={busy}
+                          onChange={(e) => updateFieldAt(idx, { ...field, unit: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {field.kind === 'CITATION' && (
+                  <section className="proposal-field-card proposal-notion-card">
+                    <div className="proposal-field-link proposal-notion-link">
+                      <MaterialIcon name="science" />
+                      <div className="proposal-field-link__main flex-1 stack-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            className="rounded border border-outline-variant bg-surface px-1.5 py-0.5 text-xs"
+                            aria-label="Relação da citação"
+                            value={field.relation}
+                            disabled={busy}
+                            onChange={(e) =>
+                              updateFieldAt(idx, {
+                                ...field,
+                                relation: Number(e.target.value) as CitationRelationValue,
+                              })
+                            }
+                          >
+                            <option value={CitationRelation.CITES}>Cita</option>
+                            <option value={CitationRelation.EXTENDS}>Estende</option>
+                            <option value={CitationRelation.REPLICATES}>Replica</option>
+                            <option value={CitationRelation.REFUTES}>Contesta</option>
+                          </select>
+                          <input
+                            type="text"
+                            className="proposal-field-link__label proposal-notion-link__label flex-1"
+                            aria-label="Título da citação"
+                            placeholder="Título / Autor (Ano)"
+                            value={field.label}
+                            disabled={busy}
+                            onChange={(e) =>
+                              updateFieldAt(idx, { ...field, label: e.target.value })
+                            }
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          data-primary-input="true"
+                          className="proposal-field-link__url proposal-notion-link__url"
+                          aria-label="Referência ou DOI"
+                          placeholder="DOI: 10.1038/... ou referência textual"
+                          value={field.reference}
+                          disabled={busy}
+                          onChange={(e) =>
+                            updateFieldAt(idx, { ...field, reference: e.target.value })
+                          }
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="url"
+                            className="proposal-field-link__url proposal-notion-link__url flex-1"
+                            aria-label="URL da citação (opcional)"
+                            placeholder="https://doi.org/... (opcional)"
+                            value={field.url ?? ''}
+                            disabled={busy}
+                            onChange={(e) =>
+                              updateFieldAt(idx, {
+                                ...field,
+                                url: e.target.value || undefined,
+                              })
+                            }
+                          />
+                          <input
+                            type="text"
+                            className="proposal-field-link__url proposal-notion-link__url flex-1 gov-tabular"
+                            aria-label="Hash SHA-256 do documento no Sintetize (opcional)"
+                            placeholder="Hash 64 hex no Sintetize (opcional)"
+                            value={field.targetDocIdHex ?? ''}
+                            disabled={busy}
+                            onChange={(e) =>
+                              updateFieldAt(idx, {
+                                ...field,
+                                targetDocIdHex: e.target.value.trim() || undefined,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                )}
               </div>
             );
           })}
@@ -931,6 +1061,24 @@ export function ProposalDocumentEditor({
           >
             <MaterialIcon name="add" className="gov-icon-xs" />
             <span>Artigo</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('METRIC')}
+          >
+            <MaterialIcon name="add" className="gov-icon-xs" />
+            <span>Métrica</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy}
+            onClick={() => addField('CITATION')}
+          >
+            <MaterialIcon name="science" className="gov-icon-xs" />
+            <span>Citação</span>
           </button>
           {valueFields.length > 0 && (
             <button

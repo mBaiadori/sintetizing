@@ -248,7 +248,7 @@ export function projectCommunityFiles(
   let documentCount = 0;
   for (const file of mediaFiles) {
     totalBytesUnique += file.sizeBytes;
-    if (file.mimeType === 'image/webp') {
+    if (file.mimeType === 'image/webp' || file.mimeType === 'image/png') {
       imageCount += 1;
     } else {
       documentCount += 1;

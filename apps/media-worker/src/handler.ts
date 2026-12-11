@@ -246,7 +246,7 @@ async function handleUpload(
   if (!detectedMime) {
     return jsonResponse(env, 415, {
       error:
-        'Formato não suportado pelos magic bytes. Permitido: WebP, PDF, MD, TXT, CSV, DOCX, XLSX, ODT e ODS.',
+        'Formato não suportado pelos magic bytes. Permitido: WebP, PNG, PDF, MD, TXT, CSV, JSON, BIB, RIS, DOCX, XLSX, ODT e ODS.',
     });
   }
 

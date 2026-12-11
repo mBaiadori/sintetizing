@@ -304,6 +304,16 @@ export function instantiateTemplateFields(
           columns: [...field.columns],
           rows: clearExamples ? [field.columns.map(() => '')] : field.rows.map((r) => [...r]),
         };
+      case 'METRIC':
+        return { ...field };
+      case 'CITATION':
+        return {
+          ...field,
+          reference: clearExamples && isExampleString(field.reference) ? '' : field.reference,
+          ...(field.url !== undefined
+            ? { url: clearExamples && isExampleString(field.url) ? 'https://' : field.url }
+            : {}),
+        };
     }
   });
 }
@@ -374,6 +384,16 @@ export function convertProposalFieldsToTemplateExamples(
                 : `Ex.: ${col}`,
             ),
           ],
+        };
+      case 'METRIC':
+        return {
+          ...field,
+          value: 0,
+        };
+      case 'CITATION':
+        return {
+          ...field,
+          reference: 'Ex.: DOI: 10.1000/exemplo ou Autor (Ano)',
         };
     }
   });

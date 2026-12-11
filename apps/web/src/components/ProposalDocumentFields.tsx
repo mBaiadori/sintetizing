@@ -1,3 +1,4 @@
+import { CitationRelation, type CitationRelationValue } from '@sintetizing/wire';
 import {
   type DeliberationModeKind,
   detectExternalVideoProvider,
@@ -15,7 +16,13 @@ import {
   stageMediaFileForUpload,
 } from '../utils/media-client.js';
 import { useMediaRuntime } from '../utils/media-context.js';
+import {
+  InlineMediaDocumentPreview,
+  isPreviewableDocumentMime,
+  MediaPreviewToggleButton,
+} from './MediaDataPreview.js';
 import { MaterialIcon } from './MaterialIcon.js';
+import { InteractiveTableBlock } from './TableChartVisualizer.js';
 
 export const FIELD_KIND_LABELS: Readonly<Record<ProposalFieldView['kind'], string>> = {
   SUBTITLE: 'Subtítulo',
@@ -25,7 +32,26 @@ export const FIELD_KIND_LABELS: Readonly<Record<ProposalFieldView['kind'], strin
   MEDIA: 'Anexo',
   TABLE: 'Tabela',
   ARTICLE: 'Artigo',
+  METRIC: 'Métrica',
+  CITATION: 'Citação',
 };
+
+export const CITATION_RELATION_LABELS: Readonly<Record<CitationRelationValue, string>> = {
+  [CitationRelation.CITES]: 'Cita',
+  [CitationRelation.EXTENDS]: 'Estende',
+  [CitationRelation.REPLICATES]: 'Replica',
+  [CitationRelation.REFUTES]: 'Contesta',
+};
+
+export function formatMetricDisplay(
+  value: number,
+  uncertainty: number | undefined,
+  unit: string,
+): string {
+  const uncPart = uncertainty !== undefined ? ` ± ${uncertainty}` : '';
+  const unitPart = unit.trim() ? ` ${unit.trim()}` : '';
+  return `${value}${uncPart}${unitPart}`;
+}
 
 function formatMediaTypeLabel(mimeType: string): string {
   if (mimeType.startsWith('image/')) {
@@ -42,6 +68,15 @@ function formatMediaTypeLabel(mimeType: string): string {
   }
   if (mimeType === 'text/csv') {
     return 'Planilha CSV';
+  }
+  if (mimeType === 'application/json') {
+    return 'Dados JSON';
+  }
+  if (mimeType === 'application/x-bibtex') {
+    return 'Referências BibTeX';
+  }
+  if (mimeType === 'application/x-research-info-systems') {
+    return 'Referências RIS';
   }
   if (mimeType.includes('spreadsheet') || mimeType.includes('excel')) {
     return 'Planilha';
@@ -110,6 +145,71 @@ export function ValueAmountInput({
   );
 }
 
+export function MetricDecimalInput({
+  value,
+  allowNegative = true,
+  placeholder = '0.000',
+  ariaLabel = 'Valor numérico',
+  onChangeValue,
+  className = 'input',
+}: {
+  readonly value: number | undefined;
+  readonly allowNegative?: boolean | undefined;
+  readonly placeholder?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+  readonly onChangeValue: (next: number | undefined) => void;
+  readonly className?: string | undefined;
+}) {
+  const [raw, setRaw] = useState<string>(() => (value === undefined ? '' : String(value)));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setRaw(value === undefined ? '' : String(value));
+    }
+  }, [value, focused]);
+
+  return (
+    <input
+      className={className}
+      type="text"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      value={raw}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        const normalized = raw.trim().replace(',', '.');
+        if (!normalized) {
+          onChangeValue(undefined);
+          setRaw('');
+          return;
+        }
+        const num = Number(normalized);
+        if (Number.isFinite(num) && (allowNegative || num >= 0)) {
+          onChangeValue(num);
+          setRaw(String(num));
+        } else {
+          setRaw(value === undefined ? '' : String(value));
+        }
+      }}
+      onChange={(e) => {
+        setRaw(e.target.value);
+        const normalized = e.target.value.trim().replace(',', '.');
+        if (!normalized) {
+          onChangeValue(undefined);
+          return;
+        }
+        const num = Number(normalized);
+        if (Number.isFinite(num) && (allowNegative || num >= 0)) {
+          onChangeValue(num);
+        }
+      }}
+      placeholder={placeholder}
+    />
+  );
+}
+
 function makeFieldId(prefix: string): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -167,6 +267,22 @@ export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFie
         articleNum: 1,
         text: '',
       };
+    case 'METRIC':
+      return {
+        kind: 'METRIC',
+        fieldId: makeFieldId('met'),
+        label: '',
+        value: 0,
+        unit: '',
+      };
+    case 'CITATION':
+      return {
+        kind: 'CITATION',
+        fieldId: makeFieldId('cit'),
+        label: '',
+        relation: CitationRelation.CITES,
+        reference: '',
+      };
   }
 }
 
@@ -216,6 +332,7 @@ function ProposalMediaFieldView({
 }) {
   const { mediaServerUrl } = useMediaRuntime();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [docPreviewOpen, setDocPreviewOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -225,7 +342,7 @@ function ProposalMediaFieldView({
     setPreviewUrl(null);
     setError(null);
 
-    if (field.mimeType !== 'image/webp' || !mediaServerUrl) {
+    if ((field.mimeType !== 'image/webp' && field.mimeType !== 'image/png') || !mediaServerUrl) {
       return;
     }
 
@@ -289,6 +406,12 @@ function ProposalMediaFieldView({
             {Math.max(1, Math.round(field.sizeBytes / 1024))} KB
           </span>
         </div>
+        {mediaServerUrl && isPreviewableDocumentMime(field.mimeType) && (
+          <MediaPreviewToggleButton
+            open={docPreviewOpen}
+            onToggle={() => setDocPreviewOpen((prev) => !prev)}
+          />
+        )}
         {mediaServerUrl && (
           <button
             type="button"
@@ -302,6 +425,16 @@ function ProposalMediaFieldView({
           </button>
         )}
       </div>
+
+      {mediaServerUrl && isPreviewableDocumentMime(field.mimeType) && (
+        <InlineMediaDocumentPreview
+          sha256={field.sha256}
+          mimeType={field.mimeType}
+          label={field.label}
+          serverUrl={mediaServerUrl}
+          open={docPreviewOpen}
+        />
+      )}
 
       {previewUrl && (
         <img
@@ -336,7 +469,7 @@ export function ProposalMediaFieldEditor({
     let active = true;
     let objectUrl: string | null = null;
     setPreviewUrl(null);
-    if (field.mimeType !== 'image/webp' || !field.sha256) {
+    if ((field.mimeType !== 'image/webp' && field.mimeType !== 'image/png') || !field.sha256) {
       return;
     }
     const staged = getStagedMediaFile(field.sha256);
@@ -685,31 +818,39 @@ export function ProposalSingleFieldRenderer({
     case 'TABLE':
       return (
         <section className="proposal-field-card">
-          {(field.label || renderedLabel) && (
-            <h3 className="proposal-field-card__label">{renderedLabel ?? markText(field.label)}</h3>
-          )}
-          <div className="proposal-field-table-wrap">
-            {renderedTable ?? (
-              <table className="proposal-field-table">
-                <thead>
-                  <tr>
-                    {field.columns.map((col, colIdx) => (
-                      <th key={colIdx}>{markText(col || `Coluna ${colIdx + 1}`)}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {field.rows.map((row, rowIdx) => (
-                    <tr key={rowIdx}>
-                      {field.columns.map((_, colIdx) => (
-                        <td key={colIdx}>{markText(row[colIdx] ?? '')}</td>
+          <InteractiveTableBlock
+            columns={field.columns}
+            rows={field.rows}
+            title={
+              field.label || renderedLabel ? (
+                <h3 className="proposal-field-card__label">
+                  {renderedLabel ?? markText(field.label)}
+                </h3>
+              ) : undefined
+            }
+            tableNode={
+              renderedTable ?? (
+                <table className="proposal-field-table">
+                  <thead>
+                    <tr>
+                      {field.columns.map((col, colIdx) => (
+                        <th key={colIdx}>{markText(col || `Coluna ${colIdx + 1}`)}</th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+                  </thead>
+                  <tbody>
+                    {field.rows.map((row, rowIdx) => (
+                      <tr key={rowIdx}>
+                        {field.columns.map((_, colIdx) => (
+                          <td key={colIdx}>{markText(row[colIdx] ?? '')}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            }
+          />
         </section>
       );
     case 'ARTICLE':
@@ -720,6 +861,50 @@ export function ProposalSingleFieldRenderer({
           </h3>
           <p className="proposal-field-card__text">{renderedText ?? markText(field.text)}</p>
         </section>
+      );
+    case 'METRIC':
+      return (
+        <div className="proposal-field-value">
+          <span className="proposal-field-value__label">
+            {renderedLabel ?? markText(field.label)}
+          </span>
+          <strong className="proposal-field-value__amount gov-tabular">
+            {renderedAmount ??
+              markText(formatMetricDisplay(field.value, field.uncertainty, field.unit))}
+          </strong>
+        </div>
+      );
+    case 'CITATION':
+      return (
+        <div className="proposal-field-link">
+          <MaterialIcon name="science" />
+          <div className="proposal-field-link__main">
+            <span className="proposal-field-link__label">
+              <span className="chip mr-1.5 text-[11px]">
+                {CITATION_RELATION_LABELS[field.relation]}
+              </span>
+              {renderedLabel ?? markText(field.label || 'Referência')}
+            </span>
+            {field.reference && (
+              <span className="proposal-field-card__text text-xs">{markText(field.reference)}</span>
+            )}
+            {field.targetDocIdHex && (
+              <span className="proposal-field-link__url gov-tabular text-xs">
+                Documento #{field.targetDocIdHex.slice(0, 12)}
+              </span>
+            )}
+            {field.url && (
+              <a
+                href={field.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="proposal-field-link__url"
+              >
+                {markText(field.url)}
+              </a>
+            )}
+          </div>
+        </div>
       );
   }
 }
@@ -792,6 +977,28 @@ export function validateProposalDocument(params: {
     }
     if (f.kind === 'ARTICLE' && (!f.text.trim() || f.articleNum < 1)) {
       return 'Artigos precisam de número >= 1 e texto.';
+    }
+    if (f.kind === 'METRIC') {
+      if (!f.label.trim() || !Number.isFinite(f.value)) {
+        return 'Campos de métrica precisam de rótulo e valor numérico válido.';
+      }
+      if (f.uncertainty !== undefined && (!Number.isFinite(f.uncertainty) || f.uncertainty < 0)) {
+        return 'A incerteza (±) da métrica deve ser um número maior ou igual a zero.';
+      }
+    }
+    if (f.kind === 'CITATION') {
+      const target = f.targetDocIdHex?.trim() ?? '';
+      const ref = f.reference.trim();
+      const url = f.url?.trim() ?? '';
+      if (!target && !ref && !url) {
+        return 'Campos de citação precisam de referência (DOI/texto), hash do documento ou URL.';
+      }
+      if (target && !/^[0-9a-f]{64}$/i.test(target)) {
+        return `Hash de documento na citação "${f.label || 'Referência'}" deve ter 64 caracteres hexadecimais.`;
+      }
+      if (url && !url.startsWith('http://') && !url.startsWith('https://')) {
+        return `A URL da citação "${f.label || url}" deve iniciar com http:// ou https://.`;
+      }
     }
   }
   return null;
@@ -1152,6 +1359,20 @@ export function ProposalDocumentComposer({
           >
             + Artigo
           </button>
+          <button
+            type="button"
+            className="btn btn--outlined btn--sm"
+            onClick={() => addField('METRIC')}
+          >
+            + Métrica
+          </button>
+          <button
+            type="button"
+            className="btn btn--outlined btn--sm"
+            onClick={() => addField('CITATION')}
+          >
+            + Citação
+          </button>
         </div>
       </div>
 
@@ -1273,6 +1494,112 @@ export function ProposalDocumentComposer({
                 field={field}
                 onChange={(next) => updateFieldAt(idx, next)}
               />
+            )}
+
+            {field.kind === 'METRIC' && (
+              <div className="stack-sm">
+                <div className="row-2">
+                  <input
+                    className="input"
+                    aria-label="Nome da métrica"
+                    value={field.label}
+                    onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                    placeholder="Métrica (ex.: p-valor, Acurácia)"
+                  />
+                  <input
+                    className="input"
+                    aria-label="Unidade da métrica"
+                    maxLength={16}
+                    value={field.unit}
+                    onChange={(e) => updateFieldAt(idx, { ...field, unit: e.target.value })}
+                    placeholder="Unidade (ex.: %, mg/L, p)"
+                  />
+                </div>
+                <div className="row-2">
+                  <MetricDecimalInput
+                    value={field.value}
+                    ariaLabel="Valor numérico da métrica"
+                    placeholder="Valor (ex.: 0.0042)"
+                    onChangeValue={(val) => updateFieldAt(idx, { ...field, value: val ?? 0 })}
+                  />
+                  <MetricDecimalInput
+                    value={field.uncertainty}
+                    allowNegative={false}
+                    ariaLabel="Incerteza (±) opcional"
+                    placeholder="± Incerteza (opcional)"
+                    onChangeValue={(unc) =>
+                      updateFieldAt(idx, {
+                        ...field,
+                        uncertainty: unc,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
+            {field.kind === 'CITATION' && (
+              <div className="stack-sm">
+                <div className="row-2">
+                  <select
+                    className="input"
+                    aria-label="Relação da citação"
+                    value={field.relation}
+                    onChange={(e) =>
+                      updateFieldAt(idx, {
+                        ...field,
+                        relation: Number(e.target.value) as CitationRelationValue,
+                      })
+                    }
+                  >
+                    <option value={CitationRelation.CITES}>Cita</option>
+                    <option value={CitationRelation.EXTENDS}>Estende</option>
+                    <option value={CitationRelation.REPLICATES}>Replica</option>
+                    <option value={CitationRelation.REFUTES}>Contesta</option>
+                  </select>
+                  <input
+                    className="input"
+                    aria-label="Rótulo da citação"
+                    value={field.label}
+                    onChange={(e) => updateFieldAt(idx, { ...field, label: e.target.value })}
+                    placeholder="Título / Autor (Ano)"
+                  />
+                </div>
+                <input
+                  className="input"
+                  aria-label="Referência ou DOI"
+                  value={field.reference}
+                  onChange={(e) => updateFieldAt(idx, { ...field, reference: e.target.value })}
+                  placeholder="DOI: 10.1038/... ou referência textual"
+                />
+                <div className="row-2">
+                  <input
+                    className="input"
+                    aria-label="URL da citação (opcional)"
+                    type="url"
+                    value={field.url ?? ''}
+                    onChange={(e) =>
+                      updateFieldAt(idx, {
+                        ...field,
+                        url: e.target.value || undefined,
+                      })
+                    }
+                    placeholder="https://doi.org/... (opcional)"
+                  />
+                  <input
+                    className="input"
+                    aria-label="Hash SHA-256 do documento no Sintetize (opcional)"
+                    value={field.targetDocIdHex ?? ''}
+                    onChange={(e) =>
+                      updateFieldAt(idx, {
+                        ...field,
+                        targetDocIdHex: e.target.value.trim() || undefined,
+                      })
+                    }
+                    placeholder="Hash 64 hex no Sintetize (opcional)"
+                  />
+                </div>
+              </div>
             )}
 
             {field.kind === 'ARTICLE' && (

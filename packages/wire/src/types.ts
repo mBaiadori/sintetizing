@@ -82,6 +82,15 @@ export const DeliberationMode = {
 
 export type DeliberationModeValue = (typeof DeliberationMode)[keyof typeof DeliberationMode];
 
+export const CitationRelation = {
+  CITES: 1,
+  EXTENDS: 2,
+  REPLICATES: 3,
+  REFUTES: 4,
+} as const;
+
+export type CitationRelationValue = (typeof CitationRelation)[keyof typeof CitationRelation];
+
 export const Tag = {
   SCOPE: 1,
   PARENT_HASH: 2,
@@ -127,14 +136,20 @@ export const Tag = {
   PRUNED_MERKLE_ROOT: 49,
   TEMPLATE_HASH: 52,
   SUBJECT_HASH: 53,
+  FIELD_METRIC: 54,
+  FIELD_CITATION: 55,
 } as const;
 
 export const MEDIA_MIME_MAX_BYTES = {
   'image/webp': 512_000,
+  'image/png': 2_097_152,
   'application/pdf': 2_097_152,
-  'text/markdown': 512_000,
-  'text/plain': 512_000,
-  'text/csv': 512_000,
+  'text/markdown': 2_097_152,
+  'text/plain': 2_097_152,
+  'text/csv': 2_097_152,
+  'application/json': 2_097_152,
+  'application/x-bibtex': 2_097_152,
+  'application/x-research-info-systems': 2_097_152,
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 2_097_152,
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 2_097_152,
   'application/vnd.oasis.opendocument.text': 2_097_152,
@@ -182,6 +197,23 @@ export interface StructuredTableField {
   readonly label: string;
   readonly columns: readonly string[];
   readonly rows: readonly (readonly string[])[];
+}
+
+export interface StructuredMetricField {
+  readonly fieldId: string;
+  readonly label: string;
+  readonly value: number;
+  readonly uncertainty?: number | undefined;
+  readonly unit: string;
+}
+
+export interface StructuredCitationField {
+  readonly fieldId: string;
+  readonly label: string;
+  readonly relation: CitationRelationValue;
+  readonly targetDocIdHex?: string | undefined;
+  readonly reference: string;
+  readonly url?: string | undefined;
 }
 
 export interface TLVBlock {

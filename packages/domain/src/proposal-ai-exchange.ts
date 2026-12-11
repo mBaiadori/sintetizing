@@ -1,5 +1,5 @@
 import { utf8ToBytes } from '@noble/hashes/utils';
-import { WIRE_CONSTANTS } from '@sintetizing/wire';
+import { CitationRelation, type CitationRelationValue, WIRE_CONSTANTS } from '@sintetizing/wire';
 import type {
   ProposalFieldView,
   ProposalSummaryView,
@@ -24,6 +24,7 @@ const MAX_TABLE_ROWS = 200;
 const MAX_TABLE_CELL_BYTES = 500;
 const MAX_TABLE_BLOCK_BYTES = 16384;
 const MAX_ARTICLE_TEXT_BYTES = 2000;
+const MAX_CITATION_REF_BYTES = 512;
 const MAX_SYNTHESIS_NOTE_CHARS = 1000;
 
 export interface ImportedProposalData {
@@ -70,6 +71,25 @@ function formatFieldAsMarkdown(field: ProposalFieldView): string {
     }
     case 'ARTICLE':
       return `**Art. ${field.articleNum}${field.label && field.label !== `Art. ${field.articleNum}` ? ` (${field.label})` : ''}:** ${field.text}`;
+    case 'METRIC': {
+      const unc = field.uncertainty !== undefined ? ` ± ${field.uncertainty}` : '';
+      const unit = field.unit ? ` ${field.unit}` : '';
+      return `- **${field.label}:** ${field.value}${unc}${unit}`;
+    }
+    case 'CITATION': {
+      const relMap: Readonly<Record<CitationRelationValue, string>> = {
+        1: 'Cita',
+        2: 'Estende',
+        3: 'Replica',
+        4: 'Contesta',
+      };
+      const parts = [
+        field.reference,
+        field.targetDocIdHex ? `doc:${field.targetDocIdHex.slice(0, 12)}` : '',
+        field.url ?? '',
+      ].filter(Boolean);
+      return `- **${relMap[field.relation]} (${field.label || 'Referência'}):** ${parts.join(' · ')}`;
+    }
   }
 }
 
@@ -88,6 +108,8 @@ Responda com **apenas 1 proposta** dentro de um único bloco \`\`\`json ... \`\`
   - \`LINK\`: \`{ "kind": "LINK", "label": "Rótulo (0..120 bytes)", "url": "https://..." }\`
   - \`TABLE\`: \`{ "kind": "TABLE", "label": "Rótulo (0..120 bytes)", "columns": ["Col 1", "Col 2"], "rows": [["A", "B"]] }\` (1..12 colunas, 1..200 linhas)
   - \`ARTICLE\`: \`{ "kind": "ARTICLE", "articleNum": 1, "label": "Art. 1", "text": "Regra (1..2000 bytes)" }\`
+  - \`METRIC\`: \`{ "kind": "METRIC", "label": "Rótulo (1..120 bytes)", "value": 0.0042, "uncertainty": 0.0005, "unit": "p (0..16 bytes)" }\` (\`uncertainty\` opcional)
+  - \`CITATION\`: \`{ "kind": "CITATION", "label": "Rótulo (0..120 bytes)", "relation": "CITES" | "EXTENDS" | "REPLICATES" | "REFUTES", "reference": "DOI / arXiv / Autor (Ano)", "targetDocIdHex": "opcional 64 hex", "url": "opcional https://..." }\`
 - **Não** invente campos \`MEDIA\`. Preserve números, prazos e valores exatos presentes nos dados.
 
 Exemplo de saída esperada:
@@ -676,6 +698,90 @@ export function parseImportedProposalFromText(rawText: string): ProposalImportRe
           continue;
         }
         parsedFields.push({ kind: 'ARTICLE', fieldId, label, articleNum, text });
+      } else if (kind === 'METRIC') {
+        const label = typeof item.label === 'string' ? item.label.trim() : '';
+        const labelBytes = byteLength(label);
+        if (labelBytes < 1 || labelBytes > MAX_FIELD_LABEL_BYTES) {
+          errors.push(
+            `${idxLabel} (METRIC): "label" deve ter entre 1 e ${MAX_FIELD_LABEL_BYTES} bytes.`,
+          );
+          continue;
+        }
+        const unit = typeof item.unit === 'string' ? item.unit.trim() : '';
+        if (byteLength(unit) > MAX_VALUE_UNIT_BYTES) {
+          errors.push(`${idxLabel} (METRIC): "unit" excede ${MAX_VALUE_UNIT_BYTES} bytes.`);
+          continue;
+        }
+        if (typeof item.value !== 'number' || !Number.isFinite(item.value)) {
+          errors.push(`${idxLabel} (METRIC): informe um número finito em "value".`);
+          continue;
+        }
+        let uncertainty: number | undefined;
+        if (item.uncertainty !== undefined && item.uncertainty !== null) {
+          if (
+            typeof item.uncertainty !== 'number' ||
+            !Number.isFinite(item.uncertainty) ||
+            item.uncertainty < 0
+          ) {
+            errors.push(`${idxLabel} (METRIC): "uncertainty" deve ser número >= 0.`);
+            continue;
+          }
+          uncertainty = item.uncertainty;
+        }
+        parsedFields.push({
+          kind: 'METRIC',
+          fieldId,
+          label,
+          value: item.value,
+          ...(uncertainty !== undefined ? { uncertainty } : {}),
+          unit,
+        });
+      } else if (kind === 'CITATION') {
+        const label = typeof item.label === 'string' ? item.label.trim() : 'Referência';
+        if (byteLength(label) > MAX_FIELD_LABEL_BYTES) {
+          errors.push(`${idxLabel} (CITATION): "label" excede ${MAX_FIELD_LABEL_BYTES} bytes.`);
+          continue;
+        }
+        const rawRel =
+          typeof item.relation === 'string' ? item.relation.trim().toUpperCase() : 'CITES';
+        const relMap: Readonly<Record<string, CitationRelationValue>> = {
+          CITES: CitationRelation.CITES,
+          EXTENDS: CitationRelation.EXTENDS,
+          REPLICATES: CitationRelation.REPLICATES,
+          REFUTES: CitationRelation.REFUTES,
+        };
+        const relation = relMap[rawRel] ?? CitationRelation.CITES;
+        const reference = typeof item.reference === 'string' ? item.reference.trim() : '';
+        if (byteLength(reference) > MAX_CITATION_REF_BYTES) {
+          errors.push(
+            `${idxLabel} (CITATION): "reference" excede ${MAX_CITATION_REF_BYTES} bytes.`,
+          );
+          continue;
+        }
+        const rawTarget =
+          typeof item.targetDocIdHex === 'string' ? item.targetDocIdHex.trim().toLowerCase() : '';
+        if (rawTarget.length > 0 && !/^[0-9a-f]{64}$/.test(rawTarget)) {
+          errors.push(`${idxLabel} (CITATION): "targetDocIdHex" deve ter 64 hex chars.`);
+          continue;
+        }
+        const rawUrl = typeof item.url === 'string' ? item.url.trim() : '';
+        if (rawUrl.length > 0 && !validateHttpUrl(rawUrl)) {
+          errors.push(`${idxLabel} (CITATION): "url" inválida.`);
+          continue;
+        }
+        if (!rawTarget && !reference && !rawUrl) {
+          errors.push(`${idxLabel} (CITATION): informe "reference", "targetDocIdHex" ou "url".`);
+          continue;
+        }
+        parsedFields.push({
+          kind: 'CITATION',
+          fieldId,
+          label,
+          relation,
+          ...(rawTarget ? { targetDocIdHex: rawTarget } : {}),
+          reference,
+          ...(rawUrl ? { url: rawUrl } : {}),
+        });
       } else if (kind === 'MEDIA') {
         errors.push(
           `${idxLabel} (MEDIA): anexos de mídia não podem ser importados via JSON de IA; anexe arquivos manualmente no editor.`,

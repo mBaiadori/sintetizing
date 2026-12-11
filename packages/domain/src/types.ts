@@ -1,4 +1,5 @@
 import type {
+  CitationRelationValue,
   CommunityAdvancedParams,
   CommunityAdvancedParamsPatch,
   DocUniverse,
@@ -75,6 +76,23 @@ export type ProposalFieldView =
       readonly label: string;
       readonly articleNum: number;
       readonly text: string;
+    }
+  | {
+      readonly kind: 'METRIC';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly value: number;
+      readonly uncertainty?: number | undefined;
+      readonly unit: string;
+    }
+  | {
+      readonly kind: 'CITATION';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly relation: CitationRelationValue;
+      readonly targetDocIdHex?: string | undefined;
+      readonly reference: string;
+      readonly url?: string | undefined;
     };
 
 export interface CommunityConfigVersion {

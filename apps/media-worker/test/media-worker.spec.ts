@@ -360,6 +360,84 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
       nowMs,
     );
     expect(htmlRes.status).toBe(415);
+
+    // 6. Aceita PNG até 2 MB, JSON válido, .bib, .ris e CSV > 1 MB, rejeitando JSON malformado
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    const pngSha = computeSha256Hex(pngBytes);
+    const pngRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: { Authorization: makeUploadAuthHeader(sk, pngSha, 'comm-1', nowMs) },
+        body: new Uint8Array(pngBytes),
+      }),
+      env,
+      nowMs,
+    );
+    expect(pngRes.status).toBe(201);
+
+    const jsonBytes = new TextEncoder().encode('{"experiment":"alpha","accuracy":0.9437}');
+    const jsonSha = computeSha256Hex(jsonBytes);
+    const jsonRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, jsonSha, 'comm-1', nowMs),
+          'Content-Type': 'application/json',
+        },
+        body: new Uint8Array(jsonBytes),
+      }),
+      env,
+      nowMs,
+    );
+    expect(jsonRes.status).toBe(201);
+
+    const badJsonBytes = new TextEncoder().encode('{invalid json');
+    const badJsonSha = computeSha256Hex(badJsonBytes);
+    const badJsonRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, badJsonSha, 'comm-1', nowMs),
+          'Content-Type': 'application/json',
+        },
+        body: new Uint8Array(badJsonBytes),
+      }),
+      env,
+      nowMs,
+    );
+    expect(badJsonRes.status).toBe(415);
+
+    const bibBytes = new TextEncoder().encode('@article{silva2026, title={Estudo}}');
+    const bibSha = computeSha256Hex(bibBytes);
+    const bibRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, bibSha, 'comm-1', nowMs),
+          'Content-Type': 'application/x-bibtex',
+        },
+        body: new Uint8Array(bibBytes),
+      }),
+      env,
+      nowMs,
+    );
+    expect(bibRes.status).toBe(201);
+
+    const largeCsvBytes = new Uint8Array(1_500_000).fill(0x61); // 1.5 MB de texto ASCII válido
+    const largeCsvSha = computeSha256Hex(largeCsvBytes);
+    const largeCsvRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, largeCsvSha, 'comm-1', nowMs),
+          'Content-Type': 'text/csv',
+        },
+        body: new Uint8Array(largeCsvBytes),
+      }),
+      env,
+      nowMs,
+    );
+    expect(largeCsvRes.status).toBe(201);
   });
 
   it('fixa arquivos citados em .stze (.pin), expira órfãos respeitando min(.cmnt, teto) e suporta takedown', async () => {

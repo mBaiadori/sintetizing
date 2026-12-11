@@ -40,8 +40,10 @@ import {
   createDeliberationModeBlock,
   createDraftIdBlock,
   createDraftStatusBlock,
+  createFieldCitationBlock,
   createFieldLinkBlock,
   createFieldMediaBlock,
+  createFieldMetricBlock,
   createFieldSubtitleBlock,
   createFieldTableBlock,
   createFieldTextBlock,
@@ -259,6 +261,29 @@ function buildStructuredFieldBlocks(fields: readonly ProposalFieldView[] | undef
         break;
       case 'ARTICLE':
         structuredBlocks.push(createLawArticleBlock(field.articleNum, field.text));
+        break;
+      case 'METRIC':
+        structuredBlocks.push(
+          createFieldMetricBlock({
+            fieldId: field.fieldId,
+            label: field.label,
+            value: field.value,
+            ...(field.uncertainty !== undefined ? { uncertainty: field.uncertainty } : {}),
+            unit: field.unit,
+          }),
+        );
+        break;
+      case 'CITATION':
+        structuredBlocks.push(
+          createFieldCitationBlock({
+            fieldId: field.fieldId,
+            label: field.label,
+            relation: field.relation,
+            ...(field.targetDocIdHex ? { targetDocIdHex: field.targetDocIdHex } : {}),
+            reference: field.reference,
+            ...(field.url ? { url: field.url } : {}),
+          }),
+        );
         break;
     }
   }

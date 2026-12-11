@@ -17,6 +17,11 @@ import {
   resolveMediaServerUrl,
 } from '../utils/media-client.js';
 import { type UploadCommunityMediaFn, useMediaRuntime } from '../utils/media-context.js';
+import {
+  InlineMediaDocumentPreview,
+  isPreviewableDocumentMime,
+  MediaPreviewToggleButton,
+} from './MediaDataPreview.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
 import { SelectMenu, type SelectMenuOption } from './SelectMenu.js';
@@ -51,6 +56,8 @@ function formatFileTypeLabel(mimeType: string): string {
   switch (mimeType) {
     case 'image/webp':
       return 'Imagem WebP';
+    case 'image/png':
+      return 'Imagem PNG';
     case 'application/pdf':
       return 'PDF';
     case 'text/markdown':
@@ -59,6 +66,12 @@ function formatFileTypeLabel(mimeType: string): string {
       return 'Texto';
     case 'text/csv':
       return 'Planilha CSV';
+    case 'application/json':
+      return 'Dados JSON';
+    case 'application/x-bibtex':
+      return 'Referências BibTeX';
+    case 'application/x-research-info-systems':
+      return 'Referências RIS';
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
       return 'Documento Word';
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
@@ -73,7 +86,7 @@ function formatFileTypeLabel(mimeType: string): string {
 }
 
 function getMediaIcon(mimeType: string): MaterialIconName {
-  if (mimeType === 'image/webp') {
+  if (mimeType === 'image/webp' || mimeType === 'image/png') {
     return 'image';
   }
   if (mimeType === 'application/pdf') {
@@ -81,6 +94,7 @@ function getMediaIcon(mimeType: string): MaterialIconName {
   }
   if (
     mimeType === 'text/csv' ||
+    mimeType === 'application/json' ||
     mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
     mimeType === 'application/vnd.oasis.opendocument.spreadsheet'
   ) {
@@ -103,6 +117,7 @@ function VerifiedMediaPreview({
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [docPreviewOpen, setDocPreviewOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -110,7 +125,7 @@ function VerifiedMediaPreview({
     setObjectUrl(null);
     setError(null);
 
-    if (file.mimeType !== 'image/webp' || !serverUrl) {
+    if ((file.mimeType !== 'image/webp' && file.mimeType !== 'image/png') || !serverUrl) {
       return;
     }
 
@@ -155,7 +170,7 @@ function VerifiedMediaPreview({
 
       {error && <span className="md-body-small text-removal">{error}</span>}
 
-      {file.mimeType === 'image/webp' && objectUrl && (
+      {(file.mimeType === 'image/webp' || file.mimeType === 'image/png') && objectUrl && (
         <div className="flex max-h-[220px] justify-center overflow-hidden rounded-[var(--radius-sm)] border border-outline-variant bg-surface-subtle">
           <img
             src={objectUrl}
@@ -175,7 +190,23 @@ function VerifiedMediaPreview({
           <MaterialIcon name="download" />
           <span>{downloading ? 'Baixando...' : 'Baixar arquivo'}</span>
         </Button>
+        {serverUrl && isPreviewableDocumentMime(file.mimeType) && (
+          <MediaPreviewToggleButton
+            open={docPreviewOpen}
+            onToggle={() => setDocPreviewOpen((prev) => !prev)}
+          />
+        )}
       </div>
+
+      {serverUrl && isPreviewableDocumentMime(file.mimeType) && (
+        <InlineMediaDocumentPreview
+          sha256={file.sha256}
+          mimeType={file.mimeType}
+          label={file.latestLabel}
+          serverUrl={serverUrl}
+          open={docPreviewOpen}
+        />
+      )}
     </div>
   );
 }
@@ -356,10 +387,13 @@ export function CommunityFilesView({
       if (filter === 'videos') {
         return false;
       }
-      if (filter === 'images' && file.mimeType !== 'image/webp') {
+      if (filter === 'images' && file.mimeType !== 'image/webp' && file.mimeType !== 'image/png') {
         return false;
       }
-      if (filter === 'documents' && file.mimeType === 'image/webp') {
+      if (
+        filter === 'documents' &&
+        (file.mimeType === 'image/webp' || file.mimeType === 'image/png')
+      ) {
         return false;
       }
       if (!normalizedQuery) {
@@ -581,7 +615,7 @@ export function CommunityFilesView({
           ) : (
             <div className="entity-list" role="list">
               {filteredMedia.map((file) => {
-                const isImage = file.mimeType === 'image/webp';
+                const isImage = file.mimeType === 'image/webp' || file.mimeType === 'image/png';
                 const isExpanded = expandedPreviewSha === file.sha256;
                 const isDownloading = downloadingSha === file.sha256;
                 const rowError = downloadErrors[file.sha256];
