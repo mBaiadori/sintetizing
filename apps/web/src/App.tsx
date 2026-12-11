@@ -36,7 +36,10 @@ import type { AppViewMode } from './components/NavigationRail.js';
 import { NotificationsModal } from './components/NotificationsModal.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
-import { SimilaritySuggestionsBanner } from './components/SimilaritySuggestionsBanner.js';
+import {
+  SimilarityDetailsModal,
+  SimilarityInputAlertButton,
+} from './components/SimilaritySuggestionsBanner.js';
 import { SubjectStageView } from './components/subject/SubjectStageView.js';
 import { Badge, Button, Dialog, Field, Input, Textarea } from './components/ui/index.js';
 import { NavigateOptions, useAppRouter } from './hooks/useAppRouter.js';
@@ -185,6 +188,8 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
   const [newSubjectBody, setNewSubjectBody] = useState('');
   const [newSubjectTemplateHashHex, setNewSubjectTemplateHashHex] = useState('');
   const [newSubjectError, setNewSubjectError] = useState<string | null>(null);
+  const [categorySimilarityModalOpen, setCategorySimilarityModalOpen] = useState(false);
+  const [subjectSimilarityModalOpen, setSubjectSimilarityModalOpen] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [openSettingsSection, setOpenSettingsSection] = useState<'relay' | 'media' | 'push' | null>(
     null,
@@ -199,6 +204,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
     setShowNewCategoryForm(false);
     setConfirmNewCategory(false);
     setNewCatError(null);
+    setCategorySimilarityModalOpen(false);
   }, []);
 
   const closeNewSubjectModal = useCallback(() => {
@@ -208,6 +214,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
     setNewSubjectBody('');
     setNewSubjectTemplateHashHex('');
     setNewSubjectError(null);
+    setSubjectSimilarityModalOpen(false);
   }, []);
 
   const handleCreateSubjectModalSubmit = async (e: React.FormEvent) => {
@@ -1837,6 +1844,15 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                         if (newCatError) setNewCatError(null);
                       }}
                       placeholder="Ex.: Infraestrutura"
+                      rightAdornment={
+                        categorySimilarityItems.length > 0 ? (
+                          <SimilarityInputAlertButton
+                            count={categorySimilarityItems.length}
+                            ariaLabel={`Ver ${categorySimilarityItems.length} ${categorySimilarityItems.length === 1 ? 'categoria parecida' : 'categorias parecidas'}`}
+                            onClick={() => setCategorySimilarityModalOpen(true)}
+                          />
+                        ) : undefined
+                      }
                     />
                   </Field>
                   <Field label="Descrição (opcional)" htmlFor="new-cat-body">
@@ -1847,11 +1863,6 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       placeholder="Ex.: Obras, iluminação e manutenção"
                     />
                   </Field>
-                  <SimilaritySuggestionsBanner
-                    heading="Categorias parecidas já existem"
-                    subtitle="Você pode continuar criando ou abrir uma existente."
-                    items={categorySimilarityItems}
-                  />
                   <div className="mt-1 flex flex-wrap gap-2">
                     <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="visibility" />
@@ -1878,10 +1889,24 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       </li>
                     )}
                   </ul>
-                  <SimilaritySuggestionsBanner
-                    heading="Atenção: há categorias com nome próximo"
-                    items={categorySimilarityItems}
-                  />
+                  {categorySimilarityItems.length > 0 && (
+                    <button
+                      type="button"
+                      className="banner banner--warning w-full cursor-pointer justify-between border-0 text-left"
+                      onClick={() => setCategorySimilarityModalOpen(true)}
+                    >
+                      <span className="flex items-center gap-2 text-xs font-semibold">
+                        <MaterialIcon name="warning" className="shrink-0 text-[16px]" />
+                        <span>
+                          {categorySimilarityItems.length}{' '}
+                          {categorySimilarityItems.length === 1
+                            ? 'categoria parecida encontrada'
+                            : 'categorias parecidas encontradas'}
+                        </span>
+                      </span>
+                      <span className="text-xs font-semibold underline">Ver parecidas</span>
+                    </button>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="send" />
@@ -1957,6 +1982,15 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                         if (newSubjectError) setNewSubjectError(null);
                       }}
                       placeholder="Ex.: Iluminação da praça central"
+                      rightAdornment={
+                        subjectSimilarityItems.length > 0 ? (
+                          <SimilarityInputAlertButton
+                            count={subjectSimilarityItems.length}
+                            ariaLabel={`Ver ${subjectSimilarityItems.length} ${subjectSimilarityItems.length === 1 ? 'assunto parecido' : 'assuntos parecidos'}`}
+                            onClick={() => setSubjectSimilarityModalOpen(true)}
+                          />
+                        ) : undefined
+                      }
                     />
                   </Field>
                   <Field label="Descrição (opcional)" htmlFor="new-subj-body">
@@ -1968,11 +2002,6 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       placeholder="Contexto inicial para a discussão..."
                     />
                   </Field>
-                  <SimilaritySuggestionsBanner
-                    heading="Assuntos parecidos na comunidade"
-                    subtitle="Evite dividir apoios — confira se algum já trata do mesmo tema."
-                    items={subjectSimilarityItems}
-                  />
                   <Field label="Modelo de proposta (opcional)">
                     <SelectMenu
                       value={newSubjectTemplateHashHex}
@@ -2024,11 +2053,24 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       </li>
                     )}
                   </ul>
-                  <SimilaritySuggestionsBanner
-                    heading="Assuntos parecidos encontrados"
-                    subtitle="Publicar mesmo assim criará um novo assunto independente."
-                    items={subjectSimilarityItems}
-                  />
+                  {subjectSimilarityItems.length > 0 && (
+                    <button
+                      type="button"
+                      className="banner banner--warning w-full cursor-pointer justify-between border-0 text-left"
+                      onClick={() => setSubjectSimilarityModalOpen(true)}
+                    >
+                      <span className="flex items-center gap-2 text-xs font-semibold">
+                        <MaterialIcon name="warning" className="shrink-0 text-[16px]" />
+                        <span>
+                          {subjectSimilarityItems.length}{' '}
+                          {subjectSimilarityItems.length === 1
+                            ? 'assunto parecido na comunidade'
+                            : 'assuntos parecidos na comunidade'}
+                        </span>
+                      </span>
+                      <span className="text-xs font-semibold underline">Ver parecidos</span>
+                    </button>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="send" />
@@ -2047,6 +2089,28 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
             </form>
           )}
         </Dialog>
+
+        <SimilarityDetailsModal
+          open={
+            categorySimilarityModalOpen && showNewCategoryForm && categorySimilarityItems.length > 0
+          }
+          onOpenChange={setCategorySimilarityModalOpen}
+          title="Categorias parecidas já existem"
+          subtitle="Você pode abrir uma categoria existente ou continuar criando a nova."
+          items={categorySimilarityItems}
+        />
+
+        <SimilarityDetailsModal
+          open={
+            subjectSimilarityModalOpen &&
+            newSubjectModalCategoryId !== null &&
+            subjectSimilarityItems.length > 0
+          }
+          onOpenChange={setSubjectSimilarityModalOpen}
+          title="Assuntos parecidos na comunidade"
+          subtitle="Evite dividir apoios — confira se algum já trata do mesmo tema ou continue criando."
+          items={subjectSimilarityItems}
+        />
 
         {playgroundMode && (
           <>

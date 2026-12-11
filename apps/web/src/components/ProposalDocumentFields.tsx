@@ -1023,6 +1023,7 @@ export interface ProposalDocumentComposerProps {
   readonly hideDeadlineInput?: boolean | undefined;
   readonly titleLabel?: string | undefined;
   readonly titlePlaceholder?: string | undefined;
+  readonly titleAdornment?: ReactNode | undefined;
   readonly onChangeTitle: (value: string) => void;
   readonly onChangeDeadlineInput: (value: string) => void;
   readonly onChangeFields: (fields: readonly ProposalFieldView[]) => void;
@@ -1057,6 +1058,7 @@ export function ProposalDocumentComposer({
   hideDeadlineInput = false,
   titleLabel = 'Título da proposta (mín. 5 caracteres)',
   titlePlaceholder = 'Ex.: Instalar 12 luminárias LED',
+  titleAdornment,
   onChangeTitle,
   onChangeDeadlineInput,
   onChangeFields,
@@ -1279,16 +1281,23 @@ export function ProposalDocumentComposer({
       <div className={hideDeadlineInput ? 'stack' : 'row-2'}>
         <div className="field">
           <label htmlFor={`prop-title-${draftId}`}>{titleLabel}</label>
-          <input
-            id={`prop-title-${draftId}`}
-            className="input"
-            minLength={5}
-            required
-            autoFocus={typeof window !== 'undefined' && window.innerWidth > 900}
-            value={title}
-            onChange={(e) => onChangeTitle(e.target.value)}
-            placeholder={titlePlaceholder}
-          />
+          <div className="relative w-full">
+            <input
+              id={`prop-title-${draftId}`}
+              className={titleAdornment ? 'input !pr-16' : 'input'}
+              minLength={5}
+              required
+              autoFocus={typeof window !== 'undefined' && window.innerWidth > 900}
+              value={title}
+              onChange={(e) => onChangeTitle(e.target.value)}
+              placeholder={titlePlaceholder}
+            />
+            {titleAdornment && (
+              <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+                {titleAdornment}
+              </div>
+            )}
+          </div>
         </div>
 
         {!hideDeadlineInput && (

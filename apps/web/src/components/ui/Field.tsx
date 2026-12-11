@@ -6,20 +6,35 @@ const controlBaseClasses =
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   readonly monospace?: boolean | undefined;
+  readonly rightAdornment?: ReactNode | undefined;
 }
 
 /** Campo de texto de linha única estilizado com os tokens semânticos. */
-export function Input({ className, monospace = false, ...props }: InputProps) {
-  return (
+export function Input({ className, monospace = false, rightAdornment, ...props }: InputProps) {
+  const inputEl = (
     <input
       className={cn(
         controlBaseClasses,
         'min-h-[42px]',
         monospace && 'font-mono text-[0.8125rem]',
+        rightAdornment !== undefined && rightAdornment !== null && 'pr-16',
         className,
       )}
       {...props}
     />
+  );
+
+  if (rightAdornment === undefined || rightAdornment === null) {
+    return inputEl;
+  }
+
+  return (
+    <div className="relative w-full">
+      {inputEl}
+      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
+        {rightAdornment}
+      </div>
+    </div>
   );
 }
 

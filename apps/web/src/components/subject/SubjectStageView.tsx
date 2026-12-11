@@ -50,7 +50,11 @@ import {
   validateProposalDocument,
 } from '../ProposalDocumentFields.js';
 import { SelectMenu } from '../SelectMenu.js';
-import { SimilaritySuggestionsBanner } from '../SimilaritySuggestionsBanner.js';
+import {
+  SimilarityDetailsModal,
+  SimilarityInputAlertButton,
+  type SimilarityNotice,
+} from '../SimilaritySuggestionsBanner.js';
 import { SubjectWorkshopPanel } from '../SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
 import { Button, Dialog, Field, Input } from '../ui/index.js';
@@ -189,8 +193,8 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   const [newTplCategoryId, setNewTplCategoryId] = useState('');
   const [newTplUseExamples, setNewTplUseExamples] = useState(true);
   const [newTplError, setNewTplError] = useState<string | null>(null);
-  const [dismissedSimilarKey, setDismissedSimilarKey] = useState<string | null>(null);
-  const [dismissedTitleOnlyWarning, setDismissedTitleOnlyWarning] = useState(false);
+  const [proposalSimilarityModalOpen, setProposalSimilarityModalOpen] = useState(false);
+  const [tplSimilarityModalOpen, setTplSimilarityModalOpen] = useState(false);
   const [visitNew, setVisitNew] = useState<{ key: string; ids: ReadonlySet<string> }>(() => ({
     key: '',
     ids: new Set(),
@@ -310,16 +314,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       ? draftSimilarityReport.exactOpenDuplicate
       : null);
 
-  const similarProposalsKey = draftSimilarityReport
-    ? draftSimilarityReport.similarProposals.map((item) => item.proposal.docIdHex).join(',')
-    : '';
-
-  const visibleSimilarProposals =
-    draftSimilarityReport &&
-    similarProposalsKey.length > 0 &&
-    dismissedSimilarKey !== similarProposalsKey
-      ? draftSimilarityReport.similarProposals
-      : [];
+  const similarProposals = draftSimilarityReport?.similarProposals ?? [];
 
   const visitKey = `${communityId}:${subject.scope}`;
 
@@ -415,6 +410,98 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     void props.onPickProposal(subject.scope, id);
   };
 
+  const navigateFromSimilarityModal = (id: string) => {
+    setProposalSimilarityModalOpen(false);
+    openProposalPage(id);
+  };
+
+  const proposalSimilarityNotice: SimilarityNotice | null = (() => {
+    if (composer.base && draftSimilarityReport?.branchChangeKind === 'UNCHANGED_FROM_BASE') {
+      const baseId = composer.base.docIdHex;
+      const isOpen = composer.base.isVotingOpen;
+      return {
+        tone: duplicateProposalMatch ? 'warning' : 'info',
+        title: 'Ramificação ainda idêntica à proposta original',
+        description: isOpen
+          ? 'Edite algum campo antes de publicar ou apoie a proposta original.'
+          : 'Edite algum campo antes de publicar para diferenciar da proposta original.',
+        actionLabel: isOpen ? 'Ir para original' : 'Ver original',
+        onAction: () => navigateFromSimilarityModal(baseId),
+      };
+    }
+    if (composer.base && draftSimilarityReport?.branchChangeKind === 'TITLE_ONLY_CHANGE') {
+      const baseId = composer.base.docIdHex;
+      return {
+        tone: 'warning',
+        title: 'Apenas o título mudou em relação à original',
+        description:
+          'Os demais campos e prazos continuam iguais. Confira se não é uma alteração apenas cosmética.',
+        actionLabel: 'Ver original',
+        onAction: () => navigateFromSimilarityModal(baseId),
+      };
+    }
+    if (activeExactDuplicate) {
+      const dupId = activeExactDuplicate.docIdHex;
+      return {
+        tone: 'warning',
+        title: 'Já existe uma proposta aberta idêntica',
+        description: `Proposta existente: “${activeExactDuplicate.title}”. Apoie a existente em vez de duplicar.`,
+        actionLabel: 'Abrir proposta existente',
+        onAction: () => navigateFromSimilarityModal(dupId),
+      };
+    }
+    if (draftSimilarityReport?.exactClosedDuplicate) {
+      const closedDup = draftSimilarityReport.exactClosedDuplicate;
+      return {
+        tone: 'info',
+        title: 'Já existe uma proposta encerrada idêntica',
+        description: `Proposta encerrada: “${closedDup.title}”.`,
+        actionLabel: 'Ver encerrada',
+        onAction: () => navigateFromSimilarityModal(closedDup.docIdHex),
+      };
+    }
+    return null;
+  })();
+
+  const proposalSimilarityItems = similarProposals.map((item) => {
+    const statusLabel = item.proposal.isVotingOpen
+      ? `Aberta · ${item.proposal.pickCount} ${item.proposal.pickCount === 1 ? 'apoio' : 'apoios'}`
+      : item.proposal.status === 'APPROVED'
+        ? 'Aprovada'
+        : 'Encerrada';
+    return {
+      id: item.proposal.docIdHex,
+      title: item.proposal.title,
+      meta: statusLabel,
+      percent: item.percent,
+      badge: item.sharedReferenceCount > 0 ? 'Referência/anexo em comum' : undefined,
+      actionLabel: 'Abrir',
+      onSelect: () => navigateFromSimilarityModal(item.proposal.docIdHex),
+    };
+  });
+
+  const hasProposalAlert = proposalSimilarityNotice !== null || proposalSimilarityItems.length > 0;
+  const proposalAlertCount =
+    proposalSimilarityItems.length > 0 ? proposalSimilarityItems.length : 1;
+  const proposalAlertTone =
+    proposalSimilarityItems.length > 0 || proposalSimilarityNotice?.tone === 'warning'
+      ? 'warning'
+      : 'info';
+
+  const templateSimilarityItems = similarTemplates.map((match) => ({
+    id: match.id,
+    title: match.item.title,
+    meta: match.item.originSubjectTitle
+      ? `Origem: ${match.item.originSubjectTitle}`
+      : `${match.item.fields.length} campos`,
+    percent: match.percent,
+    actionLabel: 'Fechar criador',
+    onSelect: () => {
+      setTplSimilarityModalOpen(false);
+      setTemplateModalSource(null);
+    },
+  }));
+
   const openComposer = (base: ProposalSummaryView | null) => {
     setWorkshopDrawer('closed');
     setTemplateSheetOpen(false);
@@ -434,8 +521,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setDuplicateProposalMatch(null);
     setConfirmPublishOpen(false);
     setTemplateOfferDismissed(false);
-    setDismissedSimilarKey(null);
-    setDismissedTitleOnlyWarning(false);
+    setProposalSimilarityModalOpen(false);
   };
 
   const closeComposer = () => {
@@ -445,8 +531,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     setDuplicateProposalMatch(null);
     setConfirmPublishOpen(false);
     setTemplateOfferDismissed(false);
-    setDismissedSimilarKey(null);
-    setDismissedTitleOnlyWarning(false);
+    setProposalSimilarityModalOpen(false);
   };
 
   const openCreateTemplateModal = (proposal: ProposalSummaryView) => {
@@ -570,6 +655,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       setComposerError(
         'Já existe uma proposta idêntica aberta neste assunto. Apoie a proposta existente em vez de duplicar.',
       );
+      setProposalSimilarityModalOpen(true);
       return null;
     }
 
@@ -771,134 +857,26 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       <div className="subject-stage-body">
         {composer.open ? (
           <div className="stack gap-2.5">
-            {composer.base && draftSimilarityReport?.branchChangeKind === 'UNCHANGED_FROM_BASE' && (
-              <div
-                className={`${duplicateProposalMatch ? 'banner banner--warning' : 'banner banner--info'} flex flex-wrap items-center justify-between gap-2`}
-                role="status"
-              >
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <MaterialIcon name="fork_right" className="shrink-0 text-[18px]" />
-                  <span>
-                    Esta ramificação ainda está idêntica à proposta original. Edite algum ponto
-                    antes de publicar
-                    {composer.base.isVotingOpen ? ' ou volte para apoiar a original.' : '.'}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--outlined !min-h-[32px] !px-2.5 !text-xs"
-                  onClick={() => {
-                    const targetId = composer.base?.docIdHex;
-                    if (targetId) {
-                      closeComposer();
-                      openProposalPage(targetId);
-                    }
-                  }}
-                >
-                  <span>{composer.base.isVotingOpen ? 'Ir para original' : 'Ver original'}</span>
-                </button>
-              </div>
-            )}
-            {composer.base &&
-              draftSimilarityReport?.branchChangeKind === 'TITLE_ONLY_CHANGE' &&
-              !dismissedTitleOnlyWarning && (
-                <div
-                  className="banner banner--warning flex flex-wrap items-center justify-between gap-2"
-                  role="status"
-                >
-                  <span className="flex items-center gap-2 text-xs font-medium">
-                    <MaterialIcon name="warning" className="shrink-0 text-[18px]" />
-                    <span>
-                      Apenas o título foi alterado em relação à proposta original — os demais campos
-                      continuam idênticos.
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn--outlined !min-h-[30px] !px-2 !text-xs"
-                    onClick={() => setDismissedTitleOnlyWarning(true)}
-                  >
-                    <span>Dispensar</span>
-                  </button>
-                </div>
-              )}
-            {activeExactDuplicate && (
-              <div className="banner banner--warning flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Proposta existente: <strong>{activeExactDuplicate.title}</strong>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--outlined"
-                  onClick={() => {
-                    const targetId = activeExactDuplicate.docIdHex;
-                    closeComposer();
-                    openProposalPage(targetId);
-                  }}
-                >
-                  <span>Abrir proposta existente</span>
-                </button>
-              </div>
-            )}
-            {!activeExactDuplicate &&
-              draftSimilarityReport?.exactClosedDuplicate &&
-              draftSimilarityReport.branchChangeKind !== 'UNCHANGED_FROM_BASE' && (
-                <div
-                  className="banner banner--info flex flex-wrap items-center justify-between gap-2"
-                  role="status"
-                >
-                  <span className="text-xs">
-                    Já existe uma proposta encerrada idêntica:{' '}
-                    <strong>{draftSimilarityReport.exactClosedDuplicate.title}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn--outlined !min-h-[30px] !px-2.5 !text-xs"
-                    onClick={() => {
-                      const targetId = draftSimilarityReport.exactClosedDuplicate?.docIdHex;
-                      if (targetId) {
-                        closeComposer();
-                        openProposalPage(targetId);
-                      }
-                    }}
-                  >
-                    <span>Ver encerrada</span>
-                  </button>
-                </div>
-              )}
-            <SimilaritySuggestionsBanner
-              heading="Propostas parecidas neste assunto"
-              subtitle={
-                visibleSimilarProposals.some((item) => item.sharedReferenceCount > 0)
-                  ? 'Encontramos referência/anexo em comum ou texto próximo — confira se vale apoiar ou comparar.'
-                  : 'Confira se alguma proposta existente já atende sua ideia antes de publicar.'
-              }
-              items={visibleSimilarProposals.map((item) => {
-                const statusLabel = item.proposal.isVotingOpen
-                  ? `Aberta · ${item.proposal.pickCount} ${item.proposal.pickCount === 1 ? 'apoio' : 'apoios'}`
-                  : item.proposal.status === 'APPROVED'
-                    ? 'Aprovada'
-                    : 'Encerrada';
-                return {
-                  id: item.proposal.docIdHex,
-                  title: item.proposal.title,
-                  meta: statusLabel,
-                  percent: item.percent,
-                  actionLabel: 'Abrir',
-                  onSelect: () => {
-                    closeComposer();
-                    openProposalPage(item.proposal.docIdHex);
-                  },
-                };
-              })}
-              onDismiss={() => setDismissedSimilarKey(similarProposalsKey)}
-            />
             <ProposalDocumentEditor
               subject={subject}
               baseProposal={composer.base}
               appliedTemplate={appliedTemplate}
               suggestedTemplate={!templateOfferDismissed ? suggestedTemplate : null}
               title={composerTitle}
+              titleAdornment={
+                hasProposalAlert ? (
+                  <SimilarityInputAlertButton
+                    count={proposalAlertCount}
+                    tone={proposalAlertTone}
+                    ariaLabel={
+                      proposalSimilarityItems.length > 0
+                        ? `Ver ${proposalSimilarityItems.length} ${proposalSimilarityItems.length === 1 ? 'proposta parecida' : 'propostas parecidas'}`
+                        : (proposalSimilarityNotice?.title ?? 'Ver alerta de similaridade')
+                    }
+                    onClick={() => setProposalSimilarityModalOpen(true)}
+                  />
+                ) : undefined
+              }
               deadlineInput={composerDeadlineInput}
               fields={composerFields}
               error={composerError}
@@ -1342,21 +1320,17 @@ export function SubjectStageView(props: SubjectStageViewProps) {
                   setNewTplTitle(e.target.value);
                   if (newTplError) setNewTplError(null);
                 }}
+                rightAdornment={
+                  templateSimilarityItems.length > 0 ? (
+                    <SimilarityInputAlertButton
+                      count={templateSimilarityItems.length}
+                      ariaLabel={`Ver ${templateSimilarityItems.length} ${templateSimilarityItems.length === 1 ? 'modelo parecido' : 'modelos parecidos'}`}
+                      onClick={() => setTplSimilarityModalOpen(true)}
+                    />
+                  ) : undefined
+                }
               />
             </Field>
-            <SimilaritySuggestionsBanner
-              heading="Já existe um modelo parecido"
-              items={similarTemplates.map((match) => ({
-                id: match.id,
-                title: match.item.title,
-                meta: match.item.originSubjectTitle
-                  ? `Origem: ${match.item.originSubjectTitle}`
-                  : `${match.item.fields.length} campos`,
-                percent: match.percent,
-                actionLabel: 'Ver modelos',
-                onSelect: () => setTemplateModalSource(null),
-              }))}
-            />
             <Field label="Categoria de modelos">
               <SelectMenu
                 value={newTplCategoryId}
@@ -1436,6 +1410,31 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           </div>
         </div>
       </Dialog>
+
+      <SimilarityDetailsModal
+        open={proposalSimilarityModalOpen && composer.open && hasProposalAlert}
+        onOpenChange={setProposalSimilarityModalOpen}
+        title={
+          proposalSimilarityItems.length > 0
+            ? 'Propostas parecidas neste assunto'
+            : (proposalSimilarityNotice?.title ?? 'Aviso sobre a proposta')
+        }
+        subtitle="Compare com o que já existe neste assunto ou continue editando sua proposta."
+        notice={proposalSimilarityNotice}
+        items={proposalSimilarityItems}
+      />
+
+      <SimilarityDetailsModal
+        open={
+          tplSimilarityModalOpen &&
+          templateModalSource !== null &&
+          templateSimilarityItems.length > 0
+        }
+        onOpenChange={setTplSimilarityModalOpen}
+        title="Modelos parecidos já existem"
+        subtitle="Você pode conferir os modelos existentes ou continuar criando este modelo."
+        items={templateSimilarityItems}
+      />
     </div>
   );
 }

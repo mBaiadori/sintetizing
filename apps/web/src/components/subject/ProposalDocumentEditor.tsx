@@ -6,7 +6,7 @@ import {
   type ProposalTemplateSummaryView,
   type SubjectSummaryView,
 } from '@sintetizing/domain';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { formatDeadlineShort, formatValueAmount } from '../../utils/format.js';
 import { MaterialIcon } from '../MaterialIcon.js';
 import {
@@ -24,6 +24,7 @@ export interface ProposalDocumentEditorProps {
   readonly appliedTemplate: ProposalTemplateSummaryView | null;
   readonly suggestedTemplate?: ProposalTemplateSummaryView | null | undefined;
   readonly title: string;
+  readonly titleAdornment?: ReactNode | undefined;
   readonly deadlineInput: string;
   readonly fields: readonly ProposalFieldView[];
   readonly error: string | null;
@@ -110,6 +111,7 @@ export function ProposalDocumentEditor({
   appliedTemplate,
   suggestedTemplate = null,
   title,
+  titleAdornment,
   deadlineInput,
   fields,
   error,
@@ -339,24 +341,33 @@ export function ProposalDocumentEditor({
             </div>
           )}
 
-          <AutoResizeTextarea
-            className="proposal-detail-header__title proposal-notion-title"
-            ariaLabel="Título da proposta"
-            placeholder="Título da proposta..."
-            value={title}
-            disabled={busy}
-            autoFocus={shouldAutoFocusTitle}
-            onChange={onChangeTitle}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                const firstInput = docRef.current?.querySelector<HTMLElement>(
-                  '.proposal-notion-block [data-primary-input="true"]',
-                );
-                firstInput?.focus();
+          <div className="relative w-full">
+            <AutoResizeTextarea
+              className={
+                titleAdornment
+                  ? 'proposal-detail-header__title proposal-notion-title pr-16'
+                  : 'proposal-detail-header__title proposal-notion-title'
               }
-            }}
-          />
+              ariaLabel="Título da proposta"
+              placeholder="Título da proposta..."
+              value={title}
+              disabled={busy}
+              autoFocus={shouldAutoFocusTitle}
+              onChange={onChangeTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const firstInput = docRef.current?.querySelector<HTMLElement>(
+                    '.proposal-notion-block [data-primary-input="true"]',
+                  );
+                  firstInput?.focus();
+                }
+              }}
+            />
+            {titleAdornment && (
+              <div className="absolute right-0 top-1 flex items-center">{titleAdornment}</div>
+            )}
+          </div>
 
           <div className="proposal-detail-header__meta proposal-notion-meta">
             <span>

@@ -30,7 +30,10 @@ import {
   ProposalFieldsRenderer,
 } from './ProposalDocumentFields.js';
 import { SelectMenu } from './SelectMenu.js';
-import { SimilaritySuggestionsBanner } from './SimilaritySuggestionsBanner.js';
+import {
+  SimilarityDetailsModal,
+  SimilarityInputAlertButton,
+} from './SimilaritySuggestionsBanner.js';
 import { SupportersCollapsible } from './SupportersCollapsible.js';
 import { Badge, Button, Dialog, Drawer, Field, Input, TabList } from './ui/index.js';
 
@@ -162,6 +165,7 @@ export function CommunityTemplatesView({
   const [tplFields, setTplFields] = useState<readonly ProposalFieldView[]>(() => [
     createDefaultField('TEXT'),
   ]);
+  const [tplSimilarityModalOpen, setTplSimilarityModalOpen] = useState(false);
 
   const templatesCorpus = useMemo(
     () =>
@@ -194,6 +198,20 @@ export function CommunityTemplatesView({
       limit: 3,
     });
   }, [debouncedTplFields, debouncedTplTitle, drawerMode, templatesCorpus]);
+
+  const newTemplateSimilarityItems = similarNewTemplates.map((match) => ({
+    id: match.id,
+    title: match.item.title,
+    meta: `${match.item.fields.length} campos · ${match.item.pickCount} apoios`,
+    percent: match.percent,
+    actionLabel: 'Abrir modelo',
+    onSelect: () => {
+      setTplSimilarityModalOpen(false);
+      setDrawerMode('closed');
+      onSelectCategory(match.item.categoryId);
+      onSelectTemplate(match.item.docIdHex);
+    },
+  }));
 
   const [forkTitle, setForkTitle] = useState('');
   const [forkDeadlinePlaceholder, setForkDeadlinePlaceholder] = useState('');
@@ -616,26 +634,6 @@ export function CommunityTemplatesView({
               Preencha os campos com exemplos ou instruções (ex.: “Ex.: Descreva o orçamento...”)
               para orientar quem criar propostas usando este modelo.
             </p>
-            {similarNewTemplates.length > 0 && (
-              <div className="mb-3">
-                <SimilaritySuggestionsBanner
-                  heading="Modelos parecidos já existem"
-                  subtitle="Você pode criar uma melhoria sobre um modelo existente em vez de duplicar."
-                  items={similarNewTemplates.map((match) => ({
-                    id: match.id,
-                    title: match.item.title,
-                    meta: `${match.item.fields.length} campos · ${match.item.pickCount} apoios`,
-                    percent: match.percent,
-                    actionLabel: 'Abrir modelo',
-                    onSelect: () => {
-                      setDrawerMode('closed');
-                      onSelectCategory(match.item.categoryId);
-                      onSelectTemplate(match.item.docIdHex);
-                    },
-                  }))}
-                />
-              </div>
-            )}
             <ProposalDocumentComposer
               modeLabel="Novo Modelo"
               submitLabel="publicar modelo"
@@ -654,6 +652,15 @@ export function CommunityTemplatesView({
               hideDeadlineInput
               titleLabel="Nome do modelo (mín. 5 caracteres)"
               titlePlaceholder="Ex.: Reforma ou Manutenção Predial"
+              titleAdornment={
+                newTemplateSimilarityItems.length > 0 ? (
+                  <SimilarityInputAlertButton
+                    count={newTemplateSimilarityItems.length}
+                    ariaLabel={`Ver ${newTemplateSimilarityItems.length} ${newTemplateSimilarityItems.length === 1 ? 'modelo parecido' : 'modelos parecidos'}`}
+                    onClick={() => setTplSimilarityModalOpen(true)}
+                  />
+                ) : undefined
+              }
               onChangeTitle={setTplTitle}
               onChangeDeadlineInput={setTplDeadlinePlaceholder}
               onChangeFields={setTplFields}
@@ -938,6 +945,18 @@ export function CommunityTemplatesView({
           </div>
         )}
       </Dialog>
+
+      <SimilarityDetailsModal
+        open={
+          tplSimilarityModalOpen &&
+          drawerMode === 'new-template' &&
+          newTemplateSimilarityItems.length > 0
+        }
+        onOpenChange={setTplSimilarityModalOpen}
+        title="Modelos parecidos já existem"
+        subtitle="Você pode criar uma melhoria sobre um modelo existente em vez de duplicar."
+        items={newTemplateSimilarityItems}
+      />
     </div>
   );
 }
