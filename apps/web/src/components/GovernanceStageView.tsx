@@ -423,9 +423,14 @@ export function GovernanceStageView({
                   key={ver.docIdHex}
                   className={
                     ver.status === 'ACTIVE'
-                      ? 'proposal-flat-row proposal-flat-row--active'
-                      : 'proposal-flat-row'
+                      ? 'proposal-flat-row proposal-flat-row--clickable proposal-flat-row--active'
+                      : 'proposal-flat-row proposal-flat-row--clickable'
                   }
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('button, a')) return;
+                    setShowCompare(false);
+                    setSelectedVersionId(ver.docIdHex);
+                  }}
                 >
                   <div className="proposal-flat-row__main">
                     {statusLabel && (

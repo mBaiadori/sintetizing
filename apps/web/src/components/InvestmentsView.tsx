@@ -212,7 +212,14 @@ export function InvestmentsView({
         : `-${item.units.toLocaleString('pt-BR')}`;
 
     return (
-      <article key={item.docIdHex} className="proposal-flat-row">
+      <article
+        key={item.docIdHex}
+        className="proposal-flat-row proposal-flat-row--clickable"
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, a')) return;
+          setSelectedItemId(item.docIdHex);
+        }}
+      >
         <div className="proposal-flat-row__main">
           <h3 className="proposal-flat-row__title">
             <button

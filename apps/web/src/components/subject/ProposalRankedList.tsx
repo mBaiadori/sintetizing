@@ -82,7 +82,13 @@ export function ProposalRankedList({
 
     return (
       <div key={prop.docIdHex} className="proposal-tree-node">
-        <article className="proposal-flat-row">
+        <article
+          className="proposal-flat-row proposal-flat-row--clickable"
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('button, a')) return;
+            onOpenProposal(prop.docIdHex);
+          }}
+        >
           <div className="proposal-flat-row__main">
             {hasBadges && (
               <div className="proposal-flat-row__badges">

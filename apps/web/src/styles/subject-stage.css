@@ -197,6 +197,20 @@
   border-bottom: 1px solid var(--gov-border-subtle);
 }
 
+.proposal-flat-row--clickable {
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+
+.proposal-flat-row--clickable:hover {
+  background-color: var(--md-sys-color-surface-container-low, rgba(0, 0, 0, 0.03));
+}
+
+.proposal-flat-row--clickable:hover .official-proposal-doc__open-btn {
+  color: var(--gov-primary);
+}
+
 .proposal-flat-row--active {
   background-color: rgba(11, 87, 208, 0.045);
   border-left: 2.5px solid var(--gov-primary);
