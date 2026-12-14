@@ -12,7 +12,13 @@ import {
   type EvaluatedSubjectItem,
   type HomeFilterTab,
 } from '../utils/subject-attention.js';
+import {
+  loadFolderAppearances,
+  saveFolderAppearance,
+  type FolderAppearance,
+} from '../utils/folder-appearance.js';
 import { CommunitySwitcherSheet } from './CommunitySwitcherSheet.js';
+import { FolderAppearanceDialog } from './FolderAppearanceDialog.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
 
 export interface CommunityHomeViewProps {
@@ -487,6 +493,13 @@ export function CommunityHomeView({
   const [expandedCats, setExpandedCats] = useState<Readonly<Record<string, boolean>>>(() =>
     loadExpandedCats(communityId),
   );
+  const [folderAppearances, setFolderAppearances] = useState<
+    Readonly<Record<string, FolderAppearance>>
+  >(() => loadFolderAppearances(communityId));
+  const [editingFolder, setEditingFolder] = useState<{
+    readonly categoryId: string;
+    readonly categoryTitle: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!communityId || !projection || autoCommunityId === communityId) return;
@@ -508,6 +521,7 @@ export function CommunityHomeView({
     setSearchOpen(false);
     setSearchQuery('');
     setExpandedCats(loadExpandedCats(communityId));
+    setFolderAppearances(loadFolderAppearances(communityId));
     setAutoCommunityId(communityId);
   }, [autoCommunityId, communityId, needsReviewCount, projection]);
 
@@ -856,6 +870,8 @@ export function CommunityHomeView({
                     : group.categoryId === autoOpenRootId;
                 const isCollapsed = !isExpanded;
                 const rows = isCollapsed ? [] : group.items;
+                const appearance = folderAppearances[group.categoryId];
+                const folderIcon = appearance?.icon ?? (appearance?.color ? 'folder_open' : null);
                 return (
                   <section
                     key={group.categoryId}
@@ -866,39 +882,62 @@ export function CommunityHomeView({
                         : 'slack-category-section home-cat-section'
                     }
                   >
-                    <button
-                      type="button"
-                      className="slack-category-header"
-                      aria-expanded={!isCollapsed}
-                      onClick={() => {
-                        saveLastCategoryId(communityId, group.categoryId);
-                        setExpandedCats((prev) => {
-                          const base = hasSavedExpandState
-                            ? prev
-                            : autoOpenRootId
-                              ? { [autoOpenRootId]: true }
-                              : {};
-                          const currentlyExpanded = base[group.categoryId] ?? false;
-                          const next = {
-                            ...base,
-                            [group.categoryId]: !currentlyExpanded,
-                          };
-                          saveExpandedCats(communityId, next);
-                          return next;
-                        });
-                      }}
-                    >
-                      <MaterialIcon
-                        name="chevron_right"
-                        className={
-                          isCollapsed
-                            ? 'home-cat-chevron'
-                            : 'home-cat-chevron home-cat-chevron--expanded'
+                    <div className="slack-category-header-row">
+                      <button
+                        type="button"
+                        className="slack-category-header"
+                        aria-expanded={!isCollapsed}
+                        onClick={() => {
+                          saveLastCategoryId(communityId, group.categoryId);
+                          setExpandedCats((prev) => {
+                            const base = hasSavedExpandState
+                              ? prev
+                              : autoOpenRootId
+                                ? { [autoOpenRootId]: true }
+                                : {};
+                            const currentlyExpanded = base[group.categoryId] ?? false;
+                            const next = {
+                              ...base,
+                              [group.categoryId]: !currentlyExpanded,
+                            };
+                            saveExpandedCats(communityId, next);
+                            return next;
+                          });
+                        }}
+                      >
+                        <MaterialIcon
+                          name="chevron_right"
+                          className={
+                            isCollapsed
+                              ? 'home-cat-chevron'
+                              : 'home-cat-chevron home-cat-chevron--expanded'
+                          }
+                        />
+                        {folderIcon && (
+                          <MaterialIcon
+                            name={folderIcon}
+                            className="home-cat-custom-icon"
+                            style={appearance?.color ? { color: appearance.color } : undefined}
+                          />
+                        )}
+                        <span className="slack-category-header__title">{group.categoryTitle}</span>
+                        <span className="slack-category-header__count">{group.totalCount}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="home-cat-customize-btn"
+                        title={`Personalizar ${group.categoryTitle}`}
+                        aria-label={`Personalizar ${group.categoryTitle}`}
+                        onClick={() =>
+                          setEditingFolder({
+                            categoryId: group.categoryId,
+                            categoryTitle: group.categoryTitle,
+                          })
                         }
-                      />
-                      <span className="slack-category-header__title">{group.categoryTitle}</span>
-                      <span className="slack-category-header__count">{group.totalCount}</span>
-                    </button>
+                      >
+                        <MaterialIcon name="palette" className="gov-icon-xs" />
+                      </button>
+                    </div>
                     {!isCollapsed && (group.children.length > 0 || rows.length > 0) && (
                       <div className="home-cat-body">
                         {group.children.length > 0 && (
@@ -1031,6 +1070,21 @@ export function CommunityHomeView({
           <MaterialIcon name="add" />
         </button>
       </div>
+
+      {editingFolder && (
+        <FolderAppearanceDialog
+          key={editingFolder.categoryId}
+          open
+          categoryTitle={editingFolder.categoryTitle}
+          initialAppearance={folderAppearances[editingFolder.categoryId] ?? {}}
+          onClose={() => setEditingFolder(null)}
+          onSave={(appearance) => {
+            setFolderAppearances(
+              saveFolderAppearance(communityId, editingFolder.categoryId, appearance),
+            );
+          }}
+        />
+      )}
     </div>
   );
 }
