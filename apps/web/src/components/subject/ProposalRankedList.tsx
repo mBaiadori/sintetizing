@@ -121,6 +121,17 @@ export function ProposalRankedList({
               </button>
             </h3>
 
+            {(() => {
+              const summaryField = prop.fields.find((f) => f.kind === 'SUMMARY');
+              const summaryText =
+                summaryField && summaryField.kind === 'SUMMARY'
+                  ? summaryField.text.trim()
+                  : prop.body.trim();
+              return summaryText ? (
+                <p className="proposal-flat-row__summary">{summaryText}</p>
+              ) : null;
+            })()}
+
             <div className="proposal-flat-row__meta">
               {authorLabel} · {formatDateOnly(prop.timestampMs)}
             </div>

@@ -31,7 +31,7 @@ export function buildCategoryTree<
     readonly parentCategoryHashHex: string | null;
     readonly absorbedIntoHashHex: string | null;
   },
->(categories: readonly T[]): readonly CategoryTreeNode<T>[] {
+>(categories: readonly T[], sortCompare?: (a: T, b: T) => number): readonly CategoryTreeNode<T>[] {
   const visible = categories.filter((c) => c.absorbedIntoHashHex === null);
   const byId = new Map(visible.map((c) => [c.docIdHex, c]));
   const childrenMap = new Map<string, T[]>();
@@ -50,7 +50,10 @@ export function buildCategoryTree<
   const visited = new Set<string>();
   const buildNode = (cat: T, depth: number): CategoryTreeNode<T> => {
     visited.add(cat.docIdHex);
-    const rawChildren = childrenMap.get(cat.docIdHex) ?? [];
+    const rawChildren = [...(childrenMap.get(cat.docIdHex) ?? [])];
+    if (sortCompare) {
+      rawChildren.sort(sortCompare);
+    }
     const children: CategoryTreeNode<T>[] = [];
     for (const child of rawChildren) {
       if (!visited.has(child.docIdHex)) {
@@ -60,7 +63,8 @@ export function buildCategoryTree<
     return { category: cat, depth, children };
   };
 
-  return roots.map((r) => buildNode(r, 0));
+  const sortedRoots = sortCompare ? [...roots].sort(sortCompare) : roots;
+  return sortedRoots.map((r) => buildNode(r, 0));
 }
 
 export function flattenCategoryTree<
@@ -70,8 +74,11 @@ export function flattenCategoryTree<
     readonly parentCategoryHashHex: string | null;
     readonly absorbedIntoHashHex: string | null;
   },
->(categories: readonly T[]): readonly FlattenedCategoryNode<T>[] {
-  const tree = buildCategoryTree(categories);
+>(
+  categories: readonly T[],
+  sortCompare?: (a: T, b: T) => number,
+): readonly FlattenedCategoryNode<T>[] {
+  const tree = buildCategoryTree(categories, sortCompare);
   const result: FlattenedCategoryNode<T>[] = [];
   const visit = (node: CategoryTreeNode<T>): void => {
     const prefix = node.depth > 0 ? `${'  '.repeat(node.depth)}↳ ` : '';

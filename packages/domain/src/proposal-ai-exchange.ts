@@ -96,7 +96,73 @@ function formatFieldAsMarkdown(field: ProposalFieldView): string {
   }
 }
 
-function buildSchemaPromptSection(): string {
+export interface ProposalSchemaFieldDescriptor {
+  readonly kind: Exclude<ProposalFieldView['kind'], 'MEDIA'>;
+  readonly schemaExample: string;
+  readonly description: string;
+}
+
+export const PROPOSAL_SCHEMA_FIELD_DESCRIPTORS: readonly ProposalSchemaFieldDescriptor[] = [
+  {
+    kind: 'SUBTITLE',
+    schemaExample: '{ "kind": "SUBTITLE", "label": "Título da seção (1..160 bytes)" }',
+    description: 'organize seções longas',
+  },
+  {
+    kind: 'SUMMARY',
+    schemaExample:
+      '{ "kind": "SUMMARY", "text": "Resumo curto em texto puro (1..320 caracteres, máx. 512 bytes)" }',
+    description: 'opcional (máx. 1 por proposta) para chamar atenção na listagem',
+  },
+  {
+    kind: 'TEXT',
+    schemaExample:
+      '{ "kind": "TEXT", "label": "Rótulo (0..120 bytes)", "text": "Conteúdo (1..4000 bytes)" }',
+    description: 'justificativa, contexto e detalhamento',
+  },
+  {
+    kind: 'VALUE',
+    schemaExample:
+      '{ "kind": "VALUE", "label": "Rótulo (1..120 bytes)", "amount": 1450.5, "unit": "BRL (1..16 bytes)" }',
+    description: 'orçamento, custos ou valores monetários (use decimais em `amount`)',
+  },
+  {
+    kind: 'LINK',
+    schemaExample: '{ "kind": "LINK", "label": "Rótulo (0..120 bytes)", "url": "https://..." }',
+    description: 'links de apoio',
+  },
+  {
+    kind: 'TABLE',
+    schemaExample:
+      '{ "kind": "TABLE", "label": "Rótulo (0..120 bytes)", "columns": ["Col 1", "Col 2"], "rows": [["A", "B"]] }',
+    description: 'cronogramas, comparativos ou orçamentos tabulados (1..12 colunas, 1..200 linhas)',
+  },
+  {
+    kind: 'ARTICLE',
+    schemaExample:
+      '{ "kind": "ARTICLE", "articleNum": 1, "label": "Art. 1", "text": "Regra (1..2000 bytes)" }',
+    description: 'regras, cláusulas ou normas numeradas',
+  },
+  {
+    kind: 'METRIC',
+    schemaExample:
+      '{ "kind": "METRIC", "label": "Rótulo (1..120 bytes)", "value": 0.0042, "uncertainty": 0.0005, "unit": "p (0..16 bytes)" }',
+    description: 'indicadores quantitativos ou científicos (`uncertainty` opcional)',
+  },
+  {
+    kind: 'CITATION',
+    schemaExample:
+      '{ "kind": "CITATION", "label": "Rótulo (0..120 bytes)", "relation": "CITES" | "EXTENDS" | "REPLICATES" | "REFUTES", "reference": "DOI / arXiv / Autor (Ano)", "targetDocIdHex": "opcional 64 hex", "url": "opcional https://..." }',
+    description: 'fontes e referências verificáveis',
+  },
+];
+
+export function buildSchemaPromptSection(): string {
+  const fieldLines = PROPOSAL_SCHEMA_FIELD_DESCRIPTORS.map(
+    (descriptor) =>
+      `  - \`${descriptor.kind}\`: \`${descriptor.schemaExample}\` — ${descriptor.description}`,
+  ).join('\n');
+
   return `## Como Conduzir Esta Conversa e Formato da Resposta
 
 Responda sempre em **duas partes**, para que a pessoa possa discutir e ajustar a proposta com você antes de levá-la de volta ao Sintetize:
@@ -113,15 +179,7 @@ Ao final da resposta, inclua **apenas 1 proposta** dentro de um único bloco \`\
 - \`title\`: string objetiva de 5 a 160 bytes UTF-8
 - \`synthesisNote\`: (opcional) resumo curto de convergências e trade-offs atendidos (máx. ${MAX_SYNTHESIS_NOTE_CHARS} caracteres)
 - \`fields\`: lista não vazia (até ${MAX_IMPORT_FIELDS} blocos) usando apenas os tipos abaixo:
-  - \`SUBTITLE\`: \`{ "kind": "SUBTITLE", "label": "Título da seção (1..160 bytes)" }\` — organize seções longas
-  - \`SUMMARY\`: \`{ "kind": "SUMMARY", "text": "Resumo curto em texto puro (1..320 caracteres, máx. 512 bytes)" }\` — opcional (máx. 1 por proposta) para chamar atenção na listagem
-  - \`TEXT\`: \`{ "kind": "TEXT", "label": "Rótulo (0..120 bytes)", "text": "Conteúdo (1..4000 bytes)" }\` — justificativa, contexto e detalhamento
-  - \`VALUE\`: \`{ "kind": "VALUE", "label": "Rótulo (1..120 bytes)", "amount": 1450.5, "unit": "BRL (1..16 bytes)" }\` — orçamento, custos ou valores monetários (use decimais em \`amount\`)
-  - \`LINK\`: \`{ "kind": "LINK", "label": "Rótulo (0..120 bytes)", "url": "https://..." }\` — links de apoio
-  - \`TABLE\`: \`{ "kind": "TABLE", "label": "Rótulo (0..120 bytes)", "columns": ["Col 1", "Col 2"], "rows": [["A", "B"]] }\` — cronogramas, comparativos ou orçamentos tabulados (1..12 colunas, 1..200 linhas)
-  - \`ARTICLE\`: \`{ "kind": "ARTICLE", "articleNum": 1, "label": "Art. 1", "text": "Regra (1..2000 bytes)" }\` — regras, cláusulas ou normas numeradas
-  - \`METRIC\`: \`{ "kind": "METRIC", "label": "Rótulo (1..120 bytes)", "value": 0.0042, "uncertainty": 0.0005, "unit": "p (0..16 bytes)" }\` — indicadores quantitativos ou científicos (\`uncertainty\` opcional)
-  - \`CITATION\`: \`{ "kind": "CITATION", "label": "Rótulo (0..120 bytes)", "relation": "CITES" | "EXTENDS" | "REPLICATES" | "REFUTES", "reference": "DOI / arXiv / Autor (Ano)", "targetDocIdHex": "opcional 64 hex", "url": "opcional https://..." }\` — fontes e referências verificáveis
+${fieldLines}
 - **Não** invente campos \`MEDIA\`. Preserve números, prazos e valores exatos presentes nos dados.
 
 Exemplo do bloco ao final da sua resposta:
@@ -147,6 +205,26 @@ function formatDeadline(deadlineUnixSeconds: number | null): string {
   return new Date(deadlineUnixSeconds * 1000).toISOString();
 }
 
+export const DEFAULT_AI_INSTRUCTIONS_MD = [
+  'Você é o **Secretário Neutro de Mediação** do Sintetize.',
+  '',
+  'Sua tarefa é analisar o assunto e o material abaixo, conversar com a pessoa sobre onde há convergência real e quais são os trade-offs objetivos, e ajudá-la a compor e refinar **1 única proposta de síntese equilibrada** que maximize consenso sem inventar números nem tomar partido.',
+  '',
+  '- Apresente uma leitura clara e humana do material: convergências, divergências, trade-offs e lacunas.',
+  '- Convide a pessoa a conversar, questionar ou pedir ajustes antes de finalizar.',
+].join('\n');
+
+function buildUserInstructionsSection(
+  customUserPromptMd: string | undefined,
+  fallbackLines: readonly string[],
+): string[] {
+  const trimmed = customUserPromptMd?.trim();
+  if (trimmed) {
+    return [trimmed, ''];
+  }
+  return [...fallbackLines, ''];
+}
+
 /**
  * Gera um documento Markdown completo para o usuário anexar em qualquer IA externa
  * com o papel de Secretário Neutro e gerar 1 única proposta de síntese.
@@ -158,6 +236,7 @@ export function buildSubjectSynthesisExportMarkdown(params: {
   readonly proposals: readonly ProposalSummaryView[];
   readonly workshop?: SubjectWorkshopView | null | undefined;
   readonly includeWorkshop?: boolean | undefined;
+  readonly customUserPromptMd?: string | undefined;
 }): string {
   const {
     communityTitle,
@@ -166,6 +245,7 @@ export function buildSubjectSynthesisExportMarkdown(params: {
     proposals,
     workshop,
     includeWorkshop = true,
+    customUserPromptMd,
   } = params;
 
   const activeProposals = proposals
@@ -176,9 +256,10 @@ export function buildSubjectSynthesisExportMarkdown(params: {
   const lines: string[] = [
     '# Solicitação de Síntese Neutra — Sintetize',
     '',
-    'Você é o **Secretário Neutro de Mediação** do Sintetize.',
-    'Sua tarefa é analisar o assunto e as propostas abaixo, conversar com a pessoa sobre onde há convergência real e quais são os trade-offs objetivos, e ajudá-la a compor e refinar **1 única proposta de síntese equilibrada** que maximize consenso sem inventar números nem tomar partido.',
-    '',
+    ...buildUserInstructionsSection(customUserPromptMd, [
+      'Você é o **Secretário Neutro de Mediação** do Sintetize.',
+      'Sua tarefa é analisar o assunto e as propostas abaixo, conversar com a pessoa sobre onde há convergência real e quais são os trade-offs objetivos, e ajudá-la a compor e refinar **1 única proposta de síntese equilibrada** que maximize consenso sem inventar números nem tomar partido.',
+    ]),
     buildSchemaPromptSection(),
     '',
     '---',
@@ -270,17 +351,19 @@ export function buildChatSynthesisExportMarkdown(params: {
   readonly categoryTitle?: string | undefined;
   readonly subject: SubjectSummaryView;
   readonly workshop: SubjectWorkshopView | null;
+  readonly customUserPromptMd?: string | undefined;
 }): string {
-  const { communityTitle, categoryTitle, subject, workshop } = params;
+  const { communityTitle, categoryTitle, subject, workshop, customUserPromptMd } = params;
   const messages = workshop?.messages ?? [];
   const activeDrafts = workshop?.activeDrafts ?? [];
 
   const lines: string[] = [
     '# Síntese de Conversa do Chat — Sintetize',
     '',
-    'Você é o **Secretário Neutro de Mediação** do Sintetize.',
-    'Sua tarefa é ler a conversa abaixo, filtrar ruídos emocionais e mensagens paralelas, conversar com a pessoa sobre os pontos levantados (fatos, números, restrições e ideias em comum) e ajudá-la a transformar tudo em **1 única proposta clara e objetiva**.',
-    '',
+    ...buildUserInstructionsSection(customUserPromptMd, [
+      'Você é o **Secretário Neutro de Mediação** do Sintetize.',
+      'Sua tarefa é ler a conversa abaixo, filtrar ruídos emocionais e mensagens paralelas, conversar com a pessoa sobre os pontos levantados (fatos, números, restrições e ideias em comum) e ajudá-la a transformar tudo em **1 única proposta clara e objetiva**.',
+    ]),
     buildSchemaPromptSection(),
     '',
     '---',
@@ -338,14 +421,17 @@ export function buildProposalDraftExportMarkdown(params: {
   readonly currentFields: readonly ProposalFieldView[];
   readonly baseProposal?: ProposalSummaryView | null | undefined;
   readonly templateTitle?: string | null | undefined;
+  readonly customUserPromptMd?: string | undefined;
 }): string {
-  const { subject, currentTitle, currentFields, baseProposal, templateTitle } = params;
+  const { subject, currentTitle, currentFields, baseProposal, templateTitle, customUserPromptMd } =
+    params;
 
   const lines: string[] = [
     '# Assistente de Redação de Proposta — Sintetize',
     '',
-    'Ajude-me a discutir, redigir e aprimorar **1 proposta clara, estruturada e objetiva** para o assunto abaixo, conversando comigo sobre melhorias antes e durante o refinamento.',
-    '',
+    ...buildUserInstructionsSection(customUserPromptMd, [
+      'Ajude-me a discutir, redigir e aprimorar **1 proposta clara, estruturada e objetiva** para o assunto abaixo, conversando comigo sobre melhorias antes e durante o refinamento.',
+    ]),
     buildSchemaPromptSection(),
     '',
     '---',

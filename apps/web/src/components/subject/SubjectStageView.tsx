@@ -74,6 +74,7 @@ import { SubjectWorkshopPanel } from '../SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
 import { Button, Dialog, Field, Input } from '../ui/index.js';
 import { type AiAssistantModalMode, ProposalAiAssistantModal } from './ProposalAiAssistantModal.js';
+import { loadLocalAiPromptMd } from '../../services/local-ai-prompt.js';
 import { ProposalDocumentEditor } from './ProposalDocumentEditor.js';
 import { ProposalRankedList } from './ProposalRankedList.js';
 import { SubjectStageHeader } from './SubjectStageHeader.js';
@@ -865,11 +866,13 @@ export function SubjectStageView(props: SubjectStageViewProps) {
   };
 
   const buildAiTextPrompt = () => {
+    const customUserPromptMd = loadLocalAiPromptMd();
     if (aiModalMode === 'chat') {
       return buildChatSynthesisExportMarkdown({
         categoryTitle: props.categoryTitle,
         subject,
         workshop: props.workshop ?? null,
+        customUserPromptMd,
       });
     }
     if (aiModalMode === 'proposal' || composer.open || subjectProposals.length === 0) {
@@ -879,6 +882,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         currentFields: composerFields,
         baseProposal: composer.base,
         templateTitle: appliedTemplate?.title ?? null,
+        customUserPromptMd,
       });
     }
     return buildSubjectSynthesisExportMarkdown({
@@ -887,6 +891,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       proposals: subjectProposals,
       workshop: props.workshop,
       includeWorkshop: true,
+      customUserPromptMd,
     });
   };
 
@@ -1116,11 +1121,13 @@ export function SubjectStageView(props: SubjectStageViewProps) {
             </div>
           </header>
 
-          {bodyText.length > 0 && (
-            <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
+          {proposal.fields.length > 0 ? (
+            <ProposalFieldsRenderer fields={proposal.fields} />
+          ) : (
+            bodyText.length > 0 && (
+              <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
+            )
           )}
-
-          {proposal.fields.length > 0 && <ProposalFieldsRenderer fields={proposal.fields} />}
 
           <div className="official-proposal-doc__progress">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

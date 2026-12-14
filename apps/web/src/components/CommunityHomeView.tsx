@@ -1,6 +1,7 @@
 import type { CommunityProjection } from '@sintetizing/domain';
 import type { CommunityRecord, ProposalDraftRecord } from '@sintetizing/storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { flattenCategoryTree } from '../utils/category-tree.js';
 import { GENERAL_CATEGORY_ID } from '../utils/format.js';
 import { formatDraftUpdatedAt } from '../utils/local-drafts.js';
 import type { AppRoute } from '../utils/router.js';
@@ -37,8 +38,33 @@ export interface CommunityHomeViewProps {
 interface CategoryGroup {
   readonly categoryId: string;
   readonly categoryTitle: string;
+  readonly depth: number;
   readonly items: readonly EvaluatedSubjectItem[];
 }
+
+type CategorySortMode = 'alpha' | 'active' | 'recent';
+
+const CAT_SORT_STORAGE_KEY = 'sintetize:home-cat-sort:v1';
+
+function loadCategorySortMode(): CategorySortMode {
+  try {
+    const raw = globalThis.localStorage?.getItem(CAT_SORT_STORAGE_KEY);
+    if (raw === 'alpha' || raw === 'active' || raw === 'recent') {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'alpha';
+}
+
+const CAT_SORT_LABELS: Record<CategorySortMode, string> = {
+  alpha: 'A → Z',
+  active: 'Mais ativas',
+  recent: 'Mais recentes',
+};
+
+const CAT_SORT_ORDER: readonly CategorySortMode[] = ['alpha', 'active', 'recent'];
 
 const FILTER_TABS: ReadonlyArray<{
   readonly id: HomeFilterTab;
@@ -381,6 +407,31 @@ export function CommunityHomeView({
   const [autoCommunityId, setAutoCommunityId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [catSortMode, setCatSortMode] = useState<CategorySortMode>(() => loadCategorySortMode());
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const sortMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!sortMenuOpen) {
+      return;
+    }
+    const handlePointerDown = (e: PointerEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(e.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSortMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sortMenuOpen]);
   const [draftsExpanded, setDraftsExpanded] = useState(true);
   const [expandedCats, setExpandedCats] = useState<Readonly<Record<string, boolean>>>(() =>
     loadExpandedCats(communityId),
@@ -426,21 +477,40 @@ export function CommunityHomeView({
     const seenCatIds = new Set<string>();
     const hideEmpty =
       (activeTab !== 'open' && activeTab !== 'all') || searchQuery.trim().length > 0;
-    for (const cat of projection.categories) {
+    const generalItems = itemsByCat.get(GENERAL_CATEGORY_ID) ?? [];
+    if (!hideEmpty || generalItems.length > 0) {
+      seenCatIds.add(GENERAL_CATEGORY_ID);
+      groups.push({
+        categoryId: GENERAL_CATEGORY_ID,
+        categoryTitle: 'Geral',
+        depth: 0,
+        items: generalItems,
+      });
+    }
+    for (const node of flattenCategoryTree(projection.categories, (a, b) => {
+      if (catSortMode === 'active') {
+        const diff =
+          (itemsByCat.get(b.docIdHex)?.length ?? 0) - (itemsByCat.get(a.docIdHex)?.length ?? 0);
+        if (diff !== 0) return diff;
+      } else if (catSortMode === 'recent') {
+        const diff = b.timestampMs - a.timestampMs;
+        if (diff !== 0) return diff;
+      }
+      return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
+    })) {
+      const cat = node.category;
       const items = itemsByCat.get(cat.docIdHex) ?? [];
       if (hideEmpty && items.length === 0) continue;
       seenCatIds.add(cat.docIdHex);
-      groups.push({ categoryId: cat.docIdHex, categoryTitle: cat.title, items });
+      groups.push({
+        categoryId: cat.docIdHex,
+        categoryTitle: cat.title,
+        depth: node.depth,
+        items,
+      });
     }
-    const generalItems = itemsByCat.get(GENERAL_CATEGORY_ID) ?? [];
-    if (!seenCatIds.has(GENERAL_CATEGORY_ID) && (!hideEmpty || generalItems.length > 0)) {
-      groups.push({ categoryId: GENERAL_CATEGORY_ID, categoryTitle: 'Geral', items: generalItems });
-    }
-    groups.sort((a, b) =>
-      a.categoryTitle.localeCompare(b.categoryTitle, 'pt-BR', { sensitivity: 'base' }),
-    );
     return groups;
-  }, [activeTab, projection, searchQuery, visibleItems]);
+  }, [activeTab, catSortMode, projection, searchQuery, visibleItems]);
 
   const hasSearch = searchQuery.trim().length > 0;
   const emptyCopy = getEmptyCopy(activeTab, hasSearch);
@@ -491,7 +561,7 @@ export function CommunityHomeView({
   return (
     <div className="subview-frame">
       <header className="channel-topbar">
-        <div className="channel-topbar__left">
+        <div className="channel-topbar__left flex-1 min-w-0">
           {sidebarCollapsed && (
             <button
               type="button"
@@ -511,37 +581,10 @@ export function CommunityHomeView({
             onNavigate={onNavigate}
           />
         </div>
-        <div className="channel-topbar__actions">
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={busy || !projection}
-            onClick={onRequestNewCategory}
-            aria-label="Nova categoria"
-            title="Nova categoria"
-          >
-            <MaterialIcon name="create_new_folder" />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() =>
-              setSearchOpen((prev) => {
-                if (prev) setSearchQuery('');
-                return !prev;
-              })
-            }
-            aria-label={searchOpen ? 'Fechar busca' : 'Buscar assuntos'}
-            aria-expanded={searchOpen}
-            title={searchOpen ? 'Fechar busca' : 'Buscar assuntos'}
-          >
-            <MaterialIcon name={searchOpen ? 'search_off' : 'search'} />
-          </button>
-        </div>
       </header>
 
       <div
-        className="subview-scroll home-list-surface"
+        className="subview-scroll home-list-surface pb-28"
         onTouchStart={handleSurfaceTouchStart}
         onTouchMove={handleSurfaceTouchMove}
         onTouchEnd={handleSurfaceTouchEnd}
@@ -702,7 +745,15 @@ export function CommunityHomeView({
               const isCollapsed = !isExpanded;
               const rows = isCollapsed ? [] : group.items;
               return (
-                <section key={group.categoryId} className="slack-category-section home-cat-section">
+                <section
+                  key={group.categoryId}
+                  className="slack-category-section home-cat-section"
+                  style={
+                    group.depth > 0
+                      ? { paddingLeft: `${Math.min(group.depth, 5) * 16}px` }
+                      : undefined
+                  }
+                >
                   <button
                     type="button"
                     className="slack-category-header"
@@ -755,18 +806,96 @@ export function CommunityHomeView({
         )}
       </div>
 
-      <button
-        type="button"
-        className="slack-fab"
-        disabled={busy || !projection}
-        onClick={() =>
-          onRequestNewSubject(resolveDefaultCategoryId(communityId, categoryGroups, expandedCats))
-        }
-        title="Novo assunto"
-        aria-label="Novo assunto"
-      >
-        <MaterialIcon name="add" />
-      </button>
+      <div className="home-fab-bar">
+        <button
+          type="button"
+          className="home-fab-secondary"
+          onClick={() =>
+            setSearchOpen((prev) => {
+              if (prev) setSearchQuery('');
+              return !prev;
+            })
+          }
+          aria-label={searchOpen ? 'Fechar busca' : 'Buscar assuntos'}
+          aria-expanded={searchOpen}
+          title={searchOpen ? 'Fechar busca' : 'Buscar assuntos'}
+        >
+          <MaterialIcon name={searchOpen ? 'search_off' : 'search'} />
+        </button>
+
+        <button
+          type="button"
+          className="home-fab-secondary"
+          disabled={busy || !projection}
+          onClick={onRequestNewCategory}
+          aria-label="Nova categoria"
+          title="Nova categoria"
+        >
+          <MaterialIcon name="create_new_folder" />
+        </button>
+
+        <div ref={sortMenuRef} className="relative">
+          {sortMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Ordenar pastas"
+              className="absolute bottom-full right-0 mb-2 min-w-40 rounded-xl border border-border-subtle bg-[#ffffff] p-1 shadow-lg"
+            >
+              {CAT_SORT_ORDER.map((mode) => {
+                const isSelected = catSortMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isSelected}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium ${
+                      isSelected
+                        ? 'bg-surface-muted text-fg'
+                        : 'text-fg-muted hover:bg-surface-muted'
+                    }`}
+                    onClick={() => {
+                      setCatSortMode(mode);
+                      setSortMenuOpen(false);
+                      try {
+                        globalThis.localStorage?.setItem(CAT_SORT_STORAGE_KEY, mode);
+                      } catch {
+                        // ignore storage errors
+                      }
+                    }}
+                  >
+                    <span>{CAT_SORT_LABELS[mode]}</span>
+                    {isSelected && <MaterialIcon name="check" className="gov-icon-xs" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <button
+            type="button"
+            className="home-fab-secondary"
+            onClick={() => setSortMenuOpen((prev) => !prev)}
+            title={`Ordenar pastas: ${CAT_SORT_LABELS[catSortMode]}`}
+            aria-label={`Ordenar pastas: ${CAT_SORT_LABELS[catSortMode]}`}
+            aria-expanded={sortMenuOpen}
+          >
+            <MaterialIcon name="sort" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="slack-fab !static"
+          disabled={busy || !projection}
+          onClick={() =>
+            onRequestNewSubject(resolveDefaultCategoryId(communityId, categoryGroups, expandedCats))
+          }
+          title="Novo assunto"
+          aria-label="Novo assunto"
+        >
+          <MaterialIcon name="add" />
+        </button>
+      </div>
     </div>
   );
 }

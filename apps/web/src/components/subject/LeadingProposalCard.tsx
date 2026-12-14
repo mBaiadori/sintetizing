@@ -125,11 +125,13 @@ export function LeadingProposalCard({
         )}
       </div>
 
-      {bodyText.length > 0 && (
-        <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
+      {proposal.fields.length > 0 ? (
+        <ProposalFieldsRenderer fields={proposal.fields} />
+      ) : (
+        bodyText.length > 0 && (
+          <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
+        )
       )}
-
-      {proposal.fields.length > 0 && <ProposalFieldsRenderer fields={proposal.fields} />}
 
       <div className="official-proposal-doc__progress">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

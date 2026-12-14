@@ -7,6 +7,7 @@ import {
 } from '@sintetizing/domain';
 import { useEffect, useState } from 'react';
 import { MaterialIcon, type MaterialIconName } from '../MaterialIcon.js';
+import { LocalAiPromptModal } from './LocalAiPromptModal.js';
 
 export type AiAssistantModalMode = 'subject' | 'proposal' | 'chat';
 
@@ -158,6 +159,7 @@ export function ProposalAiAssistantModal({
   const [duplicateMatch, setDuplicateMatch] = useState<ProposalSummaryView | null>(null);
   const [manualPasteOpen, setManualPasteOpen] = useState(false);
   const [manualText, setManualText] = useState('');
+  const [localPromptOpen, setLocalPromptOpen] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -473,8 +475,20 @@ export function ProposalAiAssistantModal({
               </div>
             </div>
           )}
+          <div className="border-t border-border-subtle pt-3 text-right">
+            <button
+              type="button"
+              className="btn btn--ghost text-xs text-on-surface-variant"
+              onClick={() => setLocalPromptOpen(true)}
+            >
+              <MaterialIcon name="tune" />
+              <span>Editar instruções locais da IA</span>
+            </button>
+          </div>
         </div>
       </aside>
+
+      <LocalAiPromptModal open={localPromptOpen} onClose={() => setLocalPromptOpen(false)} />
     </div>
   );
 }
