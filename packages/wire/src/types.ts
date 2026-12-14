@@ -150,6 +150,7 @@ export const Tag = {
   FIELD_CITATION: 55,
   INVITE_ENDORSEMENTS: 56,
   ORG_ACTION: 57,
+  FIELD_SUMMARY: 58,
 } as const;
 
 export const DEFAULT_INVITE_ENDORSEMENTS = 1;
@@ -182,6 +183,11 @@ export interface StructuredSubtitleField {
 export interface StructuredTextField {
   readonly fieldId: string;
   readonly label: string;
+  readonly text: string;
+}
+
+export interface StructuredSummaryField {
+  readonly fieldId: string;
   readonly text: string;
 }
 

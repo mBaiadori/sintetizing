@@ -618,6 +618,26 @@ export function ProposalDocumentEditor({
                   </section>
                 )}
 
+                {field.kind === 'SUMMARY' && (
+                  <section className="proposal-field-card proposal-field-card--summary proposal-notion-card">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <h3 className="proposal-field-card__label">Resumo</h3>
+                      <span className="muted text-xs gov-tabular">{field.text.length} / 320</span>
+                    </div>
+                    <AutoResizeTextarea
+                      dataPrimaryInput={true}
+                      className="proposal-field-card__text proposal-notion-card__text"
+                      ariaLabel="Resumo da proposta"
+                      placeholder="Resumo curto em texto puro (até 320 caracteres) para destacar a proposta..."
+                      value={field.text}
+                      disabled={busy}
+                      onChange={(text) =>
+                        updateFieldAt(idx, { ...field, text: text.slice(0, 320) })
+                      }
+                    />
+                  </section>
+                )}
+
                 {field.kind === 'VALUE' && (
                   <div className="proposal-field-value proposal-notion-value">
                     <input
@@ -1076,6 +1096,15 @@ export function ProposalDocumentEditor({
           >
             <MaterialIcon name="smart_display" className="gov-icon-xs" />
             <span>Link / Vídeo</span>
+          </button>
+          <button
+            type="button"
+            className="proposal-notion-add-pill"
+            disabled={busy || fields.some((f) => f.kind === 'SUMMARY')}
+            onClick={() => addField('SUMMARY')}
+          >
+            <MaterialIcon name="add" className="gov-icon-xs" />
+            <span>Resumo</span>
           </button>
           <button
             type="button"

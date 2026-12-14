@@ -47,6 +47,7 @@ import {
   createFieldMediaBlock,
   createFieldMetricBlock,
   createFieldSubtitleBlock,
+  createFieldSummaryBlock,
   createFieldTableBlock,
   createFieldTextBlock,
   createFieldValueBlock,
@@ -242,6 +243,11 @@ function buildStructuredFieldBlocks(fields: readonly ProposalFieldView[] | undef
           createFieldSubtitleBlock({ fieldId: field.fieldId, label: field.label }),
         );
         break;
+      case 'SUMMARY':
+        structuredBlocks.push(
+          createFieldSummaryBlock({ fieldId: field.fieldId, text: field.text }),
+        );
+        break;
       case 'TEXT':
         structuredBlocks.push(
           createFieldTextBlock({
@@ -323,6 +329,10 @@ function buildStructuredFieldBlocks(fields: readonly ProposalFieldView[] | undef
 }
 
 function buildSummaryBody(body: string, fields: readonly ProposalFieldView[] | undefined): string {
+  const summaryField = (fields ?? []).find((f) => f.kind === 'SUMMARY');
+  if (summaryField && summaryField.kind === 'SUMMARY' && summaryField.text.trim().length > 0) {
+    return summaryField.text.slice(0, 320).trim();
+  }
   const trimmed = body.trim();
   if (trimmed.length > 0) {
     return trimmed;

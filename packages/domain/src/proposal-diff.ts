@@ -67,6 +67,8 @@ function areFieldsEqual(a: ProposalFieldView, b: ProposalFieldView): boolean {
       return true;
     case 'TEXT':
       return b.kind === 'TEXT' && a.text === b.text;
+    case 'SUMMARY':
+      return b.kind === 'SUMMARY' && a.text === b.text;
     case 'VALUE':
       return b.kind === 'VALUE' && a.amountCents === b.amountCents && a.unit === b.unit;
     case 'LINK':

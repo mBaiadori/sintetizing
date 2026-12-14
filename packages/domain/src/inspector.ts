@@ -28,6 +28,7 @@ import {
   readFieldMediaBlock,
   readFieldMetricBlock,
   readFieldSubtitleBlock,
+  readFieldSummaryBlock,
   readFieldTableBlock,
   readFieldTextBlock,
   readFieldValueBlock,
@@ -103,6 +104,7 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.FIELD_CITATION]: 'FIELD_CITATION',
   [Tag.INVITE_ENDORSEMENTS]: 'INVITE_ENDORSEMENTS',
   [Tag.ORG_ACTION]: 'ORG_ACTION',
+  [Tag.FIELD_SUMMARY]: 'FIELD_SUMMARY',
 };
 
 function shortHex(hex: string): string {
@@ -245,6 +247,12 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.FIELD_TEXT: {
       const f = readFieldTextBlock(block);
       displayValue = `[${f.fieldId}] ${f.label ? `${f.label}: ` : ''}${f.text}`;
+      break;
+    }
+
+    case Tag.FIELD_SUMMARY: {
+      const f = readFieldSummaryBlock(block);
+      displayValue = `[${f.fieldId}] ${f.text}`;
       break;
     }
 

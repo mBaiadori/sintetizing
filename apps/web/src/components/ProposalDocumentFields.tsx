@@ -26,6 +26,7 @@ import { InteractiveTableBlock } from './TableChartVisualizer.js';
 
 export const FIELD_KIND_LABELS: Readonly<Record<ProposalFieldView['kind'], string>> = {
   SUBTITLE: 'Subtítulo',
+  SUMMARY: 'Resumo',
   TEXT: 'Texto',
   VALUE: 'Valor',
   LINK: 'Link',
@@ -220,6 +221,13 @@ export function createDefaultField(kind: ProposalFieldView['kind']): ProposalFie
   switch (kind) {
     case 'SUBTITLE':
       return { kind: 'SUBTITLE', fieldId: makeFieldId('sub'), label: '' };
+    case 'SUMMARY':
+      return {
+        kind: 'SUMMARY',
+        fieldId: makeFieldId('sum'),
+        label: '',
+        text: '',
+      };
     case 'TEXT':
       return {
         kind: 'TEXT',
@@ -778,6 +786,13 @@ export function ProposalSingleFieldRenderer({
           <p className="proposal-field-card__text">{renderedText ?? markText(field.text)}</p>
         </section>
       );
+    case 'SUMMARY':
+      return (
+        <section className="proposal-field-card proposal-field-card--summary">
+          <h3 className="proposal-field-card__label">Resumo</h3>
+          <p className="proposal-field-card__text">{renderedText ?? markText(field.text)}</p>
+        </section>
+      );
     case 'VALUE':
       return (
         <div className="proposal-field-value">
@@ -954,9 +969,22 @@ export function validateProposalDocument(params: {
   if (!allowTitleOnly && fields.length === 0) {
     return 'Adicione pelo menos 1 campo ao documento da proposta.';
   }
+  const summaryCount = fields.filter((f) => f.kind === 'SUMMARY').length;
+  if (summaryCount > 1) {
+    return 'Use no máximo 1 bloco de resumo por proposta.';
+  }
   for (const f of fields) {
     if (f.kind === 'SUBTITLE' && !f.label.trim()) {
       return 'Todo subtítulo precisa ter um texto.';
+    }
+    if (f.kind === 'SUMMARY') {
+      const clean = f.text.trim();
+      if (!clean) {
+        return 'O bloco de resumo não pode ficar vazio.';
+      }
+      if (clean.length > 320 || new TextEncoder().encode(clean).length > 512) {
+        return 'O resumo deve ter no máximo 320 caracteres (512 bytes).';
+      }
     }
     if (f.kind === 'TEXT' && !allowTitleOnly && !f.text.trim()) {
       return `O bloco de texto "${f.label || 'sem rótulo'}" não pode ficar vazio.`;
@@ -1118,9 +1146,14 @@ export function ProposalDocumentComposer({
 
   const handleConfirmPublish = async () => {
     const deadlineUnixSeconds = localInputToUnixSeconds(deadlineInput);
+    const summaryField = fields.find((f) => f.kind === 'SUMMARY');
     const firstText = fields.find((f) => f.kind === 'TEXT');
     const summaryBody =
-      firstText && firstText.kind === 'TEXT' ? firstText.text.slice(0, 300) : title.trim();
+      summaryField && summaryField.kind === 'SUMMARY'
+        ? summaryField.text.slice(0, 320)
+        : firstText && firstText.kind === 'TEXT'
+          ? firstText.text.slice(0, 300)
+          : title.trim();
 
     const ok = await onSubmitPublish({
       title: title.trim(),
@@ -1139,6 +1172,7 @@ export function ProposalDocumentComposer({
 
   const handleSaveDraftClick = async (asNew = false) => {
     const deadlineUnixSeconds = localInputToUnixSeconds(deadlineInput) ?? null;
+    const summaryField = fields.find((f) => f.kind === 'SUMMARY');
     const firstText = fields.find((f) => f.kind === 'TEXT');
     const targetDraftId = !asNew && activeDraftId ? activeDraftId : `${draftId}:${Date.now()}`;
     await onSaveDraft({
@@ -1146,7 +1180,12 @@ export function ProposalDocumentComposer({
       subjectScope,
       parentHashHex,
       title,
-      body: firstText && firstText.kind === 'TEXT' ? firstText.text : '',
+      body:
+        summaryField && summaryField.kind === 'SUMMARY'
+          ? summaryField.text
+          : firstText && firstText.kind === 'TEXT'
+            ? firstText.text
+            : '',
       deadlineUnixSeconds,
       fields,
     });
@@ -1334,6 +1373,14 @@ export function ProposalDocumentComposer({
           <button
             type="button"
             className="btn btn--outlined btn--sm"
+            disabled={fields.some((f) => f.kind === 'SUMMARY')}
+            onClick={() => addField('SUMMARY')}
+          >
+            + Resumo
+          </button>
+          <button
+            type="button"
+            className="btn btn--outlined btn--sm"
             onClick={() => addField('VALUE')}
           >
             + Valor
@@ -1449,6 +1496,22 @@ export function ProposalDocumentComposer({
                   onChange={(e) => updateFieldAt(idx, { ...field, text: e.target.value })}
                   placeholder="Texto da seção..."
                 />
+              </div>
+            )}
+
+            {field.kind === 'SUMMARY' && (
+              <div className="stack-sm">
+                <textarea
+                  className="textarea"
+                  aria-label="Resumo da proposta"
+                  maxLength={320}
+                  value={field.text}
+                  onChange={(e) => updateFieldAt(idx, { ...field, text: e.target.value })}
+                  placeholder="Resumo curto em texto puro (até 320 caracteres) para destacar a proposta..."
+                />
+                <span className="muted text-xs gov-tabular">
+                  {field.text.length} / 320 caracteres
+                </span>
               </div>
             )}
 

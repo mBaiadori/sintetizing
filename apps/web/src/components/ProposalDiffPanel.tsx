@@ -253,6 +253,7 @@ function matchesSearchQuery(cand: ProposalSummaryView, rawQuery: string): boolea
     }
     switch (field.kind) {
       case 'TEXT':
+      case 'SUMMARY':
         if (field.text.toLowerCase().includes(q)) return true;
         break;
       case 'ARTICLE':
@@ -915,6 +916,7 @@ export function ProposalDiffPanel({
 
     const textTokens =
       (baseField.kind === 'TEXT' && targetField.kind === 'TEXT') ||
+      (baseField.kind === 'SUMMARY' && targetField.kind === 'SUMMARY') ||
       (baseField.kind === 'ARTICLE' && targetField.kind === 'ARTICLE')
         ? computeInlineTextDiff(baseField.text, targetField.text)
         : null;

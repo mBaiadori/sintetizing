@@ -97,6 +97,12 @@ export type DraftFieldInput =
       readonly targetDocIdHex?: string | undefined;
       readonly reference: string;
       readonly url?: string | undefined;
+    }
+  | {
+      readonly kind: 'SUMMARY';
+      readonly fieldId: string;
+      readonly label: string;
+      readonly text: string;
     };
 
 export interface ProposalDraftRecord {

@@ -572,8 +572,12 @@ function buildContentViews(
 
     const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : '';
     const fields = extractProposalFields(env.doc, rawBody);
+    const summaryField = fields.find((f) => f.kind === 'SUMMARY');
     const firstText = fields.find((f) => f.kind === 'TEXT');
-    const summaryBody = rawBody || (firstText && firstText.kind === 'TEXT' ? firstText.text : '');
+    const summaryBody =
+      rawBody ||
+      (summaryField && summaryField.kind === 'SUMMARY' ? summaryField.text : '') ||
+      (firstText && firstText.kind === 'TEXT' ? firstText.text : '');
 
     const subject = subjectByScope.get(env.scope) ?? null;
     const deliberationMode: DeliberationModeKind = subject?.deliberationMode ?? 'QUORUM';
@@ -2342,8 +2346,12 @@ export async function projectSubjectWorkshop(params: {
 
       const rawBody = bodyBlock ? readUtf8Block(bodyBlock) : '';
       const fields = extractProposalFields(doc, rawBody);
+      const summaryField = fields.find((f) => f.kind === 'SUMMARY');
       const firstText = fields.find((f) => f.kind === 'TEXT');
-      const summaryBody = rawBody || (firstText && firstText.kind === 'TEXT' ? firstText.text : '');
+      const summaryBody =
+        rawBody ||
+        (summaryField && summaryField.kind === 'SUMMARY' ? summaryField.text : '') ||
+        (firstText && firstText.kind === 'TEXT' ? firstText.text : '');
 
       const candidate: CandidateDraft = {
         docIdHex,

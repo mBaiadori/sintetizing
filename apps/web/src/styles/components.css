@@ -1901,6 +1901,13 @@ a.icon-btn {
   padding-left: 14px;
 }
 
+.proposal-field-card--summary {
+  border-left: 3px solid var(--md-sys-color-primary);
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 6%, transparent);
+}
+
 .proposal-field-card__label {
   margin: 0 0 6px;
   font-size: 0.75rem;

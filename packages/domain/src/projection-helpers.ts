@@ -9,6 +9,7 @@ import {
   readFieldMediaBlock,
   readFieldMetricBlock,
   readFieldSubtitleBlock,
+  readFieldSummaryBlock,
   readFieldTableBlock,
   readFieldTextBlock,
   readFieldValueBlock,
@@ -200,6 +201,9 @@ export function extractProposalFields(doc: BinaryDocument, rawBody: string): Pro
     switch (block.tag) {
       case Tag.FIELD_SUBTITLE:
         fields.push({ kind: 'SUBTITLE', ...readFieldSubtitleBlock(block) });
+        break;
+      case Tag.FIELD_SUMMARY:
+        fields.push({ kind: 'SUMMARY', label: '', ...readFieldSummaryBlock(block) });
         break;
       case Tag.FIELD_TEXT:
         fields.push({ kind: 'TEXT', ...readFieldTextBlock(block) });

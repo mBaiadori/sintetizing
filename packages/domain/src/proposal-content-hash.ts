@@ -82,6 +82,11 @@ function normalizeFieldForHash(field: ProposalFieldView): unknown {
         ref: normalizeSingleLine(field.reference),
         url: field.url?.trim() ?? null,
       };
+    case 'SUMMARY':
+      return {
+        k: 'SUMMARY',
+        t: normalizeMultiLine(field.text),
+      };
   }
 }
 

@@ -616,6 +616,11 @@ export function extractProposalSearchSignature(
           textParts.push(field.text.slice(0, MAX_FIELD_TEXT_SAMPLE));
         }
         break;
+      case 'SUMMARY':
+        if (field.text.trim()) {
+          textParts.push(field.text.slice(0, MAX_FIELD_TEXT_SAMPLE));
+        }
+        break;
       case 'ARTICLE':
         textParts.push(`artigo ${field.articleNum}`);
         if (field.text.trim()) {

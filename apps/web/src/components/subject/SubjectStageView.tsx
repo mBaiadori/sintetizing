@@ -464,6 +464,7 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     }
     lastSavedSignatureRef.current = signature;
     draftWasPersistedRef.current = true;
+    const summaryField = snap.fields.find((f) => f.kind === 'SUMMARY');
     const firstText = snap.fields.find((f) => f.kind === 'TEXT');
     const deadlineUnixSeconds = localInputToUnixSeconds(snap.deadlineInput) ?? null;
     setDraftSaveState('saving');
@@ -473,7 +474,12 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         subjectScope: snap.subjectScope,
         parentHashHex: snap.parentHashHex,
         title: snap.title,
-        body: firstText && firstText.kind === 'TEXT' ? firstText.text : '',
+        body:
+          summaryField && summaryField.kind === 'SUMMARY'
+            ? summaryField.text
+            : firstText && firstText.kind === 'TEXT'
+              ? firstText.text
+              : '',
         deadlineUnixSeconds,
         fields: cloneDraftFields(snap.fields),
       })
@@ -971,8 +977,14 @@ export function SubjectStageView(props: SubjectStageViewProps) {
       return;
     }
     const { deadlineUnixSeconds, effectiveFields } = validated;
+    const summaryField = effectiveFields.find((f) => f.kind === 'SUMMARY');
     const firstText = effectiveFields.find((f) => f.kind === 'TEXT');
-    const summaryBody = firstText && firstText.kind === 'TEXT' ? firstText.text.slice(0, 300) : '';
+    const summaryBody =
+      summaryField && summaryField.kind === 'SUMMARY'
+        ? summaryField.text.slice(0, 320)
+        : firstText && firstText.kind === 'TEXT'
+          ? firstText.text.slice(0, 300)
+          : '';
 
     const createdId = await props.onCreateProposal({
       subjectScope: subject.scope,

@@ -24,6 +24,7 @@ import {
   createFieldMediaBlock,
   createFieldMetricBlock,
   createFieldSubtitleBlock,
+  createFieldSummaryBlock,
   createFieldTableBlock,
   createFieldTextBlock,
   createFieldValueBlock,
@@ -73,6 +74,7 @@ import {
   readFieldMediaBlock,
   readFieldMetricBlock,
   readFieldSubtitleBlock,
+  readFieldSummaryBlock,
   readFieldTableBlock,
   readFieldTextBlock,
   readFieldValueBlock,
@@ -1331,5 +1333,35 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
       .filter((b) => b.tag === Tag.INVITE_ENDORSEMENT)
       .map(readInviteEndorsementBlock);
     expect(endorsements).toHaveLength(2);
+  });
+
+  it('empacota e valida bloco de resumo (FIELD_SUMMARY) em texto puro até 512 bytes', async () => {
+    const alice = await makeKeyPair();
+    const summaryText =
+      'Reduz o custo em 28% usando fornecedor local e mantém garantia de 24 meses.';
+
+    const propBytes = await packDocument(
+      {
+        docType: DocType.PROPOSAL,
+        authorPub: alice.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock('cmnt-1/subj-1'),
+          createTitleBlock('Proposta com resumo executivo'),
+          createFieldSummaryBlock({ fieldId: 'sum-1', text: summaryText }),
+          createTimestampBlock(Date.now()),
+        ],
+      },
+      alice.priv,
+    );
+
+    const doc = await unpackAndVerifyDocument(propBytes);
+    const summaries = doc.blocks
+      .filter((b) => b.tag === Tag.FIELD_SUMMARY)
+      .map(readFieldSummaryBlock);
+    expect(summaries).toEqual([{ fieldId: 'sum-1', text: summaryText }]);
+
+    expect(() => createFieldSummaryBlock({ fieldId: 'sum-empty', text: '' })).toThrow();
+    expect(() => createFieldSummaryBlock({ fieldId: 'sum-big', text: 'a'.repeat(513) })).toThrow();
   });
 });

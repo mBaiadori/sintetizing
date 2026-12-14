@@ -320,6 +320,11 @@ export function instantiateTemplateFields(
             ? { url: clearExamples && isExampleString(field.url) ? 'https://' : field.url }
             : {}),
         };
+      case 'SUMMARY':
+        return {
+          ...field,
+          text: clearExamples && isExampleString(field.text) ? '' : field.text,
+        };
     }
   });
 }
@@ -400,6 +405,11 @@ export function convertProposalFieldsToTemplateExamples(
         return {
           ...field,
           reference: 'Ex.: DOI: 10.1000/exemplo ou Autor (Ano)',
+        };
+      case 'SUMMARY':
+        return {
+          ...field,
+          text: 'Ex.: Resumo direto em até 320 caracteres destacando objetivo e impacto.',
         };
     }
   });

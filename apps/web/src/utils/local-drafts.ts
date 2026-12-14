@@ -45,6 +45,7 @@ export function hasDraftContent(input: {
       case 'SUBTITLE':
         return field.label.trim().length > 0;
       case 'TEXT':
+      case 'SUMMARY':
       case 'ARTICLE':
         return field.text.trim().length > 0;
       case 'VALUE':

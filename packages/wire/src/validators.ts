@@ -35,6 +35,7 @@ import {
   StructuredMediaField,
   StructuredMetricField,
   StructuredSubtitleField,
+  StructuredSummaryField,
   StructuredTableField,
   StructuredTextField,
   StructuredValueField,
@@ -51,6 +52,7 @@ const MAX_FIELD_ID_BYTES = 32;
 const MAX_FIELD_LABEL_BYTES = 120;
 const MAX_SUBTITLE_LABEL_BYTES = 160;
 const MAX_FIELD_TEXT_BYTES = 4000;
+export const MAX_FIELD_SUMMARY_BYTES = 512;
 const MAX_VALUE_UNIT_BYTES = 16;
 const MIN_LINK_URL_BYTES = 8;
 const MAX_LINK_URL_BYTES = 1024;
@@ -343,6 +345,10 @@ export function validateBlock(block: TLVBlock): void {
 
     case Tag.ORG_ACTION:
       readOrgActionBlock(block);
+      break;
+
+    case Tag.FIELD_SUMMARY:
+      readFieldSummaryBlock(block);
       break;
 
     default:
@@ -1085,6 +1091,20 @@ export function createFieldTextBlock(field: StructuredTextField): TLVBlock {
   return { tag: Tag.FIELD_TEXT, value };
 }
 
+export function createFieldSummaryBlock(field: StructuredSummaryField): TLVBlock {
+  const header = encodeFieldHeader(field.fieldId, '', 0, 0, 'FIELD_SUMMARY (58)');
+  const textBytes = textEncoder.encode(field.text);
+  if (textBytes.length < 1 || textBytes.length > MAX_FIELD_SUMMARY_BYTES) {
+    throw new Error(
+      `FIELD_SUMMARY (58) inválido: resumo com ${textBytes.length} bytes fora de [1..${MAX_FIELD_SUMMARY_BYTES}].`,
+    );
+  }
+  const value = new Uint8Array(header.length + textBytes.length);
+  value.set(header, 0);
+  value.set(textBytes, header.length);
+  return { tag: Tag.FIELD_SUMMARY, value };
+}
+
 export function createFieldValueBlock(field: StructuredValueField): TLVBlock {
   if (!Number.isSafeInteger(field.amountCents)) {
     throw new Error(`FIELD_VALUE (27) inválido: amountCents deve ser inteiro seguro.`);
@@ -1657,6 +1677,18 @@ export function readFieldTextBlock(block: TLVBlock): StructuredTextField {
   }
   const text = decodeStrictUtf8(textBytes, 'FIELD_TEXT (26)');
   return { fieldId, label, text };
+}
+
+export function readFieldSummaryBlock(block: TLVBlock): StructuredSummaryField {
+  const { fieldId, payloadOffset } = decodeFieldHeader(block.value, 'FIELD_SUMMARY (58)', 0, 0);
+  const textBytes = block.value.subarray(payloadOffset);
+  if (textBytes.length < 1 || textBytes.length > MAX_FIELD_SUMMARY_BYTES) {
+    throw new Error(
+      `Bloco FIELD_SUMMARY (58) inválido: resumo com ${textBytes.length} bytes fora de [1..${MAX_FIELD_SUMMARY_BYTES}].`,
+    );
+  }
+  const text = decodeStrictUtf8(textBytes, 'FIELD_SUMMARY (58)');
+  return { fieldId, text };
 }
 
 export function readFieldValueBlock(block: TLVBlock): StructuredValueField {

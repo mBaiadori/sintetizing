@@ -16,6 +16,7 @@ const MIN_TITLE_BYTES = 5;
 const MAX_SUBTITLE_LABEL_BYTES = 160;
 const MAX_FIELD_LABEL_BYTES = 120;
 const MAX_FIELD_TEXT_BYTES = 4000;
+const MAX_FIELD_SUMMARY_BYTES = 512;
 const MAX_VALUE_UNIT_BYTES = 16;
 const MIN_LINK_URL_BYTES = 8;
 const MAX_LINK_URL_BYTES = 1024;
@@ -56,6 +57,8 @@ function formatFieldAsMarkdown(field: ProposalFieldView): string {
       return `#### ${field.label}`;
     case 'TEXT':
       return field.label.trim() ? `**${field.label}:**\n${field.text}` : field.text;
+    case 'SUMMARY':
+      return `> **Resumo:** ${field.text}`;
     case 'VALUE':
       return `- **${field.label}:** ${formatCents(field.amountCents)} ${field.unit}`;
     case 'LINK':
@@ -111,6 +114,7 @@ Ao final da resposta, inclua **apenas 1 proposta** dentro de um único bloco \`\
 - \`synthesisNote\`: (opcional) resumo curto de convergências e trade-offs atendidos (máx. ${MAX_SYNTHESIS_NOTE_CHARS} caracteres)
 - \`fields\`: lista não vazia (até ${MAX_IMPORT_FIELDS} blocos) usando apenas os tipos abaixo:
   - \`SUBTITLE\`: \`{ "kind": "SUBTITLE", "label": "Título da seção (1..160 bytes)" }\` — organize seções longas
+  - \`SUMMARY\`: \`{ "kind": "SUMMARY", "text": "Resumo curto em texto puro (1..320 caracteres, máx. 512 bytes)" }\` — opcional (máx. 1 por proposta) para chamar atenção na listagem
   - \`TEXT\`: \`{ "kind": "TEXT", "label": "Rótulo (0..120 bytes)", "text": "Conteúdo (1..4000 bytes)" }\` — justificativa, contexto e detalhamento
   - \`VALUE\`: \`{ "kind": "VALUE", "label": "Rótulo (1..120 bytes)", "amount": 1450.5, "unit": "BRL (1..16 bytes)" }\` — orçamento, custos ou valores monetários (use decimais em \`amount\`)
   - \`LINK\`: \`{ "kind": "LINK", "label": "Rótulo (0..120 bytes)", "url": "https://..." }\` — links de apoio
@@ -542,6 +546,16 @@ export function parseImportedProposalFromText(rawText: string): ProposalImportRe
           continue;
         }
         parsedFields.push({ kind: 'TEXT', fieldId, label, text });
+      } else if (kind === 'SUMMARY') {
+        const text = typeof item.text === 'string' ? item.text.trim() : '';
+        const textBytes = byteLength(text);
+        if (textBytes < 1 || textBytes > MAX_FIELD_SUMMARY_BYTES) {
+          errors.push(
+            `${idxLabel} (SUMMARY): "text" deve ter entre 1 e ${MAX_FIELD_SUMMARY_BYTES} bytes.`,
+          );
+          continue;
+        }
+        parsedFields.push({ kind: 'SUMMARY', fieldId, label: '', text });
       } else if (kind === 'VALUE') {
         const label = typeof item.label === 'string' ? item.label.trim() : '';
         const labelBytes = byteLength(label);
