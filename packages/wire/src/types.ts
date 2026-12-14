@@ -64,9 +64,19 @@ export const ConfigKind = {
   SUBJECT: 2,
   CATEGORY: 3,
   TEMPLATE_CATEGORY: 4,
+  ORG_SUGGESTION: 5,
 } as const;
 
 export type ConfigKindValue = (typeof ConfigKind)[keyof typeof ConfigKind];
+
+export const OrgAction = {
+  MOVE_SUBJECT: 1,
+  REPARENT_CATEGORY: 2,
+  RENAME_CATEGORY: 3,
+  ABSORB_CATEGORY: 4,
+} as const;
+
+export type OrgActionValue = (typeof OrgAction)[keyof typeof OrgAction];
 
 export const InvitePolicy = {
   ANY_ACTIVE_MEMBER: 1,
@@ -139,6 +149,7 @@ export const Tag = {
   FIELD_METRIC: 54,
   FIELD_CITATION: 55,
   INVITE_ENDORSEMENTS: 56,
+  ORG_ACTION: 57,
 } as const;
 
 export const DEFAULT_INVITE_ENDORSEMENTS = 1;

@@ -65,6 +65,7 @@ import {
   createLawArticleBlock,
   createMediaOrphanDaysBlock,
   createMediaServerUrlBlock,
+  createOrgActionBlock,
   createParentHashBlock,
   createPickTargetBlock,
   createPrunedMerkleRootBlock,
@@ -84,6 +85,8 @@ import {
   InvestmentPickAction,
   InvestmentPickActionValue,
   InvitePolicyValue,
+  OrgAction,
+  type OrgActionValue,
   packDocument,
   TLVBlock,
   unpackAndVerifyDocument,
@@ -159,11 +162,21 @@ export interface CreateInvestmentInput {
 export interface CreateCategoryInput {
   readonly title: string;
   readonly body: string;
+  readonly parentCategoryHashHex?: string | undefined;
 }
 
 export interface CreateTemplateCategoryInput {
   readonly title: string;
   readonly body: string;
+  readonly parentCategoryHashHex?: string | undefined;
+}
+
+export interface CreateOrgSuggestionInput {
+  readonly action: 'MOVE_SUBJECT' | 'REPARENT_CATEGORY' | 'RENAME_CATEGORY' | 'ABSORB_CATEGORY';
+  readonly targetDocIdHex: string;
+  readonly targetCategoryHashHex?: string | null | undefined;
+  readonly title: string;
+  readonly body?: string | undefined;
 }
 
 export interface CreateProposalTemplateInput {
@@ -1248,6 +1261,9 @@ export function useExplorer(options?: UseExplorerOptions) {
             blocks: [
               createScopeBlock(categoryScope),
               createConfigKindBlock(ConfigKind.CATEGORY),
+              ...(input.parentCategoryHashHex
+                ? [createCategoryHashBlock(hexToBytes(input.parentCategoryHashHex))]
+                : []),
               createTitleBlock(input.title.trim()),
               createBodyBlock(input.body.trim() || 'Categoria de assuntos'),
               createAuthorNameBlock(identity.displayName),
@@ -1423,6 +1439,9 @@ export function useExplorer(options?: UseExplorerOptions) {
             blocks: [
               createScopeBlock(catScope),
               createConfigKindBlock(ConfigKind.TEMPLATE_CATEGORY),
+              ...(input.parentCategoryHashHex
+                ? [createCategoryHashBlock(hexToBytes(input.parentCategoryHashHex))]
+                : []),
               createTitleBlock(input.title.trim()),
               createBodyBlock(input.body.trim() || 'Categoria de modelos de proposta'),
               createAuthorNameBlock(identity.displayName),
@@ -1443,6 +1462,99 @@ export function useExplorer(options?: UseExplorerOptions) {
         };
       }),
     [identity, publishAndStore, runActionWithResult, selectedCommunity],
+  );
+
+  const createOrgSuggestion = useCallback(
+    (input: CreateOrgSuggestionInput) =>
+      runActionWithResult(async () => {
+        if (!identity || !selectedCommunity) {
+          throw new Error('Selecione uma comunidade.');
+        }
+        const actionValue: OrgActionValue =
+          input.action === 'MOVE_SUBJECT'
+            ? OrgAction.MOVE_SUBJECT
+            : input.action === 'REPARENT_CATEGORY'
+              ? OrgAction.REPARENT_CATEGORY
+              : input.action === 'RENAME_CATEGORY'
+                ? OrgAction.RENAME_CATEGORY
+                : OrgAction.ABSORB_CATEGORY;
+        const orgScope =
+          input.action === 'MOVE_SUBJECT'
+            ? `${selectedCommunity.communityId}/org/subj/${input.targetDocIdHex}`
+            : input.action === 'RENAME_CATEGORY'
+              ? `${selectedCommunity.communityId}/org/cat-rename/${input.targetDocIdHex}`
+              : `${selectedCommunity.communityId}/org/cat/${input.targetDocIdHex}`;
+
+        const seq = await storeRef.current!.getNextSeq(
+          selectedCommunity.communityId,
+          identity.publicKeyHex,
+        );
+        const blocks: TLVBlock[] = [
+          createScopeBlock(orgScope),
+          createConfigKindBlock(ConfigKind.ORG_SUGGESTION),
+          createOrgActionBlock(actionValue),
+          ...(input.action === 'MOVE_SUBJECT'
+            ? [createSubjectHashBlock(hexToBytes(input.targetDocIdHex))]
+            : [createParentHashBlock(hexToBytes(input.targetDocIdHex))]),
+          ...(input.targetCategoryHashHex
+            ? [createCategoryHashBlock(hexToBytes(input.targetCategoryHashHex))]
+            : []),
+          createTitleBlock(input.title.trim()),
+          ...(input.body?.trim() ? [createBodyBlock(input.body.trim())] : []),
+          createAuthorNameBlock(identity.displayName),
+          createTimestampBlock(Date.now()),
+        ];
+
+        const rawBytes = await packDocument(
+          {
+            docType: DocType.CONFIG,
+            authorPub: identity.publicKey,
+            seq,
+            blocks,
+          },
+          identity.privateKey,
+        );
+        const res = await publishAndStore(
+          selectedCommunity.communityId,
+          selectedCommunity.relays,
+          rawBytes,
+        );
+        return {
+          result: res.docIdHex,
+          message: 'Sugestão de organização publicada na comunidade.',
+        };
+      }),
+    [identity, publishAndStore, runActionWithResult, selectedCommunity],
+  );
+
+  const pickOrgSuggestion = useCallback(
+    (scope: string, suggestionDocIdHex: string) =>
+      runAction(async () => {
+        if (!identity || !selectedCommunity) {
+          throw new Error('Selecione uma comunidade.');
+        }
+        const seq = await storeRef.current!.getNextSeq(
+          selectedCommunity.communityId,
+          identity.publicKeyHex,
+        );
+        const rawBytes = await packDocument(
+          {
+            docType: DocType.PICK,
+            authorPub: identity.publicKey,
+            seq,
+            blocks: [
+              createScopeBlock(scope),
+              createPickTargetBlock(hexToBytes(suggestionDocIdHex)),
+              createAuthorNameBlock(identity.displayName),
+              createTimestampBlock(Date.now()),
+            ],
+          },
+          identity.privateKey,
+        );
+        await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
+        setStatusMessage('Apoio (Pick) registrado para a organização.');
+      }),
+    [identity, publishAndStore, runAction, selectedCommunity],
   );
 
   const createProposalTemplate = useCallback(
@@ -2149,6 +2261,8 @@ export function useExplorer(options?: UseExplorerOptions) {
     createProposal,
     createTemplateCategory,
     createProposalTemplate,
+    createOrgSuggestion,
+    pickOrgSuggestion,
     sendChatMessage,
     publishSharedDraft,
     deleteSharedDraft,

@@ -20,6 +20,7 @@ import type {
   CreateTemplateCategoryInput,
 } from '../hooks/useExplorer.js';
 import { useViewportMode } from '../hooks/useViewportMode.js';
+import { flattenCategoryTree } from '../utils/category-tree.js';
 import { formatDateMs, getInitials } from '../utils/format.js';
 import { MaterialIcon } from './MaterialIcon.js';
 import { OverflowMenu, type OverflowMenuItem } from './OverflowMenu.js';
@@ -220,6 +221,7 @@ export function CommunityTemplatesView({
   const [showNewCatModal, setShowNewCatModal] = useState(false);
   const [newCatTitle, setNewCatTitle] = useState('');
   const [newCatBody, setNewCatBody] = useState('');
+  const [newCatParentHashHex, setNewCatParentHashHex] = useState('');
   const [newCatError, setNewCatError] = useState<string | null>(null);
 
   const [showUseModal, setShowUseModal] = useState(false);
@@ -292,10 +294,12 @@ export function CommunityTemplatesView({
     const createdId = await onCreateTemplateCategory({
       title: trimmed,
       body: newCatBody.trim(),
+      parentCategoryHashHex: newCatParentHashHex || undefined,
     });
     if (createdId) {
       setNewCatTitle('');
       setNewCatBody('');
+      setNewCatParentHashHex('');
       setShowNewCatModal(false);
       onSelectCategory(createdId);
     }
@@ -887,6 +891,24 @@ export function CommunityTemplatesView({
               value={newCatBody}
               onChange={(e) => setNewCatBody(e.target.value)}
               placeholder="Ex.: Relatórios mensais, notas fiscais e auditoria"
+            />
+          </Field>
+          <Field label="Pasta-pai (opcional)">
+            <SelectMenu
+              value={newCatParentHashHex}
+              options={[
+                { value: '', label: 'Raiz (nível principal)' },
+                ...flattenCategoryTree(categories)
+                  .filter((n) => n.depth < 5)
+                  .map((n) => ({
+                    value: n.category.docIdHex,
+                    label: n.indentedTitle,
+                  })),
+              ]}
+              onChange={setNewCatParentHashHex}
+              icon="category"
+              variant="pill"
+              ariaLabel="Selecionar pasta-pai da categoria de modelos"
             />
           </Field>
           <div className="mt-1 flex flex-wrap gap-2">

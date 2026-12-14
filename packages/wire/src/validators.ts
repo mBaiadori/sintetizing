@@ -28,6 +28,8 @@ import {
   InvestmentPickActionValue,
   MEDIA_MIME_MAX_BYTES,
   MediaMimeType,
+  OrgAction,
+  OrgActionValue,
   StructuredCitationField,
   StructuredLinkField,
   StructuredMediaField,
@@ -178,11 +180,10 @@ export function validateBlock(block: TLVBlock): void {
         kind !== ConfigKind.COMMUNITY &&
         kind !== ConfigKind.SUBJECT &&
         kind !== ConfigKind.CATEGORY &&
-        kind !== ConfigKind.TEMPLATE_CATEGORY
+        kind !== ConfigKind.TEMPLATE_CATEGORY &&
+        kind !== ConfigKind.ORG_SUGGESTION
       ) {
-        throw new Error(
-          `Tag CONFIG_KIND (17) inválida: tipo ${kind} desconhecido. Esperado 1 (COMMUNITY), 2 (SUBJECT), 3 (CATEGORY) ou 4 (TEMPLATE_CATEGORY).`,
-        );
+        throw new Error(`Tag CONFIG_KIND (17) inválida: tipo ${kind} desconhecido. Esperado 1..5.`);
       }
       break;
     }
@@ -340,6 +341,10 @@ export function validateBlock(block: TLVBlock): void {
       readInviteEndorsementsBlock(block);
       break;
 
+    case Tag.ORG_ACTION:
+      readOrgActionBlock(block);
+      break;
+
     default:
       break;
   }
@@ -370,11 +375,41 @@ export function validateDocumentStructure(
   }
 
   switch (docType) {
-    case DocType.CONFIG:
+    case DocType.CONFIG: {
       assertPositiveSeq(docType, seq);
       assertHasTag(blocks, Tag.SCOPE, 'Documento CONFIG (0) requer a tag SCOPE (1).');
       assertHasTag(blocks, Tag.TITLE, 'Documento CONFIG (0) requer a tag TITLE (10).');
+      const kindBlock = blocks.find((b) => b.tag === Tag.CONFIG_KIND);
+      if (kindBlock && readConfigKindBlock(kindBlock) === ConfigKind.ORG_SUGGESTION) {
+        assertHasTag(
+          blocks,
+          Tag.ORG_ACTION,
+          'Documento ORG_SUGGESTION (5) requer a tag ORG_ACTION (57).',
+        );
+        const action = readOrgActionBlock(blocks.find((b) => b.tag === Tag.ORG_ACTION)!);
+        if (action === OrgAction.MOVE_SUBJECT) {
+          assertHasTag(
+            blocks,
+            Tag.SUBJECT_HASH,
+            'ORG_SUGGESTION (MOVE_SUBJECT) requer a tag SUBJECT_HASH (53).',
+          );
+        } else {
+          assertHasTag(
+            blocks,
+            Tag.PARENT_HASH,
+            'ORG_SUGGESTION para categoria requer a tag PARENT_HASH (2) com o ID alvo.',
+          );
+          if (action === OrgAction.ABSORB_CATEGORY) {
+            assertHasTag(
+              blocks,
+              Tag.CATEGORY_HASH,
+              'ORG_SUGGESTION (ABSORB_CATEGORY) requer a tag CATEGORY_HASH (23) de destino.',
+            );
+          }
+        }
+      }
       break;
+    }
 
     case DocType.PROPOSAL:
       if (seq !== 1) {
@@ -542,7 +577,8 @@ export function getDocumentUniverse(doc: BinaryDocument): DocUniverse {
       if (
         kind === ConfigKind.SUBJECT ||
         kind === ConfigKind.CATEGORY ||
-        kind === ConfigKind.TEMPLATE_CATEGORY
+        kind === ConfigKind.TEMPLATE_CATEGORY ||
+        kind === ConfigKind.ORG_SUGGESTION
       ) {
         return 'stze';
       }
@@ -663,13 +699,25 @@ export function createConfigKindBlock(kind: ConfigKindValue): TLVBlock {
     kind !== ConfigKind.COMMUNITY &&
     kind !== ConfigKind.SUBJECT &&
     kind !== ConfigKind.CATEGORY &&
-    kind !== ConfigKind.TEMPLATE_CATEGORY
+    kind !== ConfigKind.TEMPLATE_CATEGORY &&
+    kind !== ConfigKind.ORG_SUGGESTION
   ) {
-    throw new Error(
-      `Tipo de configuração inválido: ${String(kind)}. Esperado 1 (COMMUNITY), 2 (SUBJECT), 3 (CATEGORY) ou 4 (TEMPLATE_CATEGORY).`,
-    );
+    throw new Error(`Tipo de configuração inválido: ${String(kind)}. Esperado 1..5.`);
   }
   return { tag: Tag.CONFIG_KIND, value: new Uint8Array([kind]) };
+}
+
+/** Cria bloco TLV indicando a ação organizacional de uma `ORG_SUGGESTION (5)`. */
+export function createOrgActionBlock(action: OrgActionValue): TLVBlock {
+  if (
+    action !== OrgAction.MOVE_SUBJECT &&
+    action !== OrgAction.REPARENT_CATEGORY &&
+    action !== OrgAction.RENAME_CATEGORY &&
+    action !== OrgAction.ABSORB_CATEGORY
+  ) {
+    throw new Error(`Ação organizacional inválida: ${String(action)}. Esperado 1..4.`);
+  }
+  return { tag: Tag.ORG_ACTION, value: new Uint8Array([action]) };
 }
 
 function createFixedHashBlock(tag: number, hash: Uint8Array, label: string): TLVBlock {
@@ -1503,11 +1551,27 @@ export function readConfigKindBlock(block: TLVBlock): ConfigKindValue {
     kind !== ConfigKind.COMMUNITY &&
     kind !== ConfigKind.SUBJECT &&
     kind !== ConfigKind.CATEGORY &&
-    kind !== ConfigKind.TEMPLATE_CATEGORY
+    kind !== ConfigKind.TEMPLATE_CATEGORY &&
+    kind !== ConfigKind.ORG_SUGGESTION
   ) {
     throw new Error(`Bloco CONFIG_KIND corrompido: tipo ${kind} inválido.`);
   }
   return kind;
+}
+
+/** Lê e valida a ação organizacional de `Tag.ORG_ACTION (57)`. */
+export function readOrgActionBlock(block: TLVBlock): OrgActionValue {
+  assertExactBytes(block.value, 1, 'ORG_ACTION (57)');
+  const action = block.value[0]!;
+  if (
+    action !== OrgAction.MOVE_SUBJECT &&
+    action !== OrgAction.REPARENT_CATEGORY &&
+    action !== OrgAction.RENAME_CATEGORY &&
+    action !== OrgAction.ABSORB_CATEGORY
+  ) {
+    throw new Error(`Bloco ORG_ACTION corrompido: ação ${action} inválida.`);
+  }
+  return action;
 }
 
 export function readInactivityDaysBlock(block: TLVBlock): number {

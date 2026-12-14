@@ -34,6 +34,7 @@ import { MaterialIcon } from './components/MaterialIcon.js';
 import { MembersView } from './components/MembersView.js';
 import type { AppViewMode } from './components/NavigationRail.js';
 import { NotificationsModal } from './components/NotificationsModal.js';
+import { OrgSuggestionsDialog } from './components/OrgSuggestionsDialog.js';
 import { ProfileView } from './components/ProfileView.js';
 import { SelectMenu } from './components/SelectMenu.js';
 import {
@@ -52,6 +53,7 @@ import {
 import { usePushNotifications } from './hooks/usePushNotifications.js';
 import { isCompactViewport, useViewportMode } from './hooks/useViewportMode.js';
 import { HIDE_TEST_TOOLS } from './utils/env.js';
+import { flattenCategoryTree } from './utils/category-tree.js';
 import { GENERAL_CATEGORY_ID } from './utils/format.js';
 import {
   getMediaServerOverride,
@@ -182,6 +184,8 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
   const [newCatError, setNewCatError] = useState<string | null>(null);
   const [newCatTitle, setNewCatTitle] = useState('');
   const [newCatBody, setNewCatBody] = useState('');
+  const [newCatParentHashHex, setNewCatParentHashHex] = useState('');
+  const [showOrgModal, setShowOrgModal] = useState(false);
   const [newSubjectModalCategoryId, setNewSubjectModalCategoryId] = useState<string | null>(null);
   const [confirmNewSubject, setConfirmNewSubject] = useState(false);
   const [newSubjectTitle, setNewSubjectTitle] = useState('');
@@ -902,6 +906,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
     const createdId = await explorer.createCategory({
       title: trimmedTitle,
       body: newCatBody.trim(),
+      parentCategoryHashHex: newCatParentHashHex || undefined,
     });
     if (createdId) {
       if (activeCommunityId) {
@@ -909,6 +914,7 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
       }
       setNewCatTitle('');
       setNewCatBody('');
+      setNewCatParentHashHex('');
       setConfirmNewCategory(false);
       setNewCatError(null);
       setShowNewCategoryForm(false);
@@ -1507,6 +1513,9 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                 selectedCategoryId,
                 selectedSubjectScope,
                 pendingSupportCount,
+                pendingOrgSuggestionsCount: (projection?.orgSuggestions ?? []).filter(
+                  (s) => s.status === 'PENDING',
+                ).length,
                 invtEnabled,
                 pendingInvestmentCount,
                 hasCommunity: explorer.selectedCommunity !== null,
@@ -1521,8 +1530,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                 onOpenNotifications: () => setShowNotificationsModal(true),
                 onNavigate: navigateAndClose,
                 onRequestNewCategory: () => {
+                  setNewCatParentHashHex('');
                   setShowNewCategoryForm(true);
                 },
+                onOpenOrgModal: () => setShowOrgModal(true),
                 onSelectCommunity: (communityId) => {
                   navigate({ kind: 'feed', communityId });
                 },
@@ -1882,6 +1893,26 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       placeholder="Ex.: Obras, iluminação e manutenção"
                     />
                   </Field>
+                  {categories.length > 0 && (
+                    <Field label="Pasta-pai (opcional)">
+                      <SelectMenu
+                        value={newCatParentHashHex}
+                        options={[
+                          { value: '', label: 'Raiz (nível principal)' },
+                          ...flattenCategoryTree(categories)
+                            .filter((n) => n.depth < 5)
+                            .map((n) => ({
+                              value: n.category.docIdHex,
+                              label: n.indentedTitle,
+                            })),
+                        ]}
+                        onChange={setNewCatParentHashHex}
+                        icon="category"
+                        variant="pill"
+                        ariaLabel="Selecionar pasta-pai da categoria"
+                      />
+                    </Field>
+                  )}
                   <div className="mt-1 flex flex-wrap gap-2">
                     <Button type="submit" variant="primary" disabled={explorer.busy}>
                       <MaterialIcon name="visibility" />
@@ -1946,6 +1977,19 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
         </Dialog>
 
         {/* Modal para criação de novo assunto mantendo a página atual */}
+        <OrgSuggestionsDialog
+          open={showOrgModal && explorer.selectedCommunity !== null}
+          onOpenChange={setShowOrgModal}
+          myPubHex={explorer.identity?.publicKeyHex ?? ''}
+          busy={explorer.busy}
+          orgQuorumPct={projection?.effectiveAdvancedParams.orgQuorumPct ?? 15}
+          categories={projection?.categories ?? []}
+          subjects={projection?.subjects ?? []}
+          orgSuggestions={projection?.orgSuggestions ?? []}
+          onCreateSuggestion={explorer.createOrgSuggestion}
+          onPickSuggestion={explorer.pickOrgSuggestion}
+        />
+
         <Dialog
           open={newSubjectModalCategoryId !== null && explorer.selectedCommunity !== null}
           onOpenChange={(open) => {
@@ -1973,10 +2017,10 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                       value={newSubjectModalCategoryId}
                       options={[
                         { value: GENERAL_CATEGORY_ID, label: 'Geral' },
-                        ...(projection?.categories.map((cat) => ({
-                          value: cat.docIdHex,
-                          label: cat.title,
-                        })) ?? []),
+                        ...flattenCategoryTree(projection?.categories ?? []).map((n) => ({
+                          value: n.category.docIdHex,
+                          label: n.indentedTitle,
+                        })),
                       ]}
                       onChange={(catId) => {
                         setNewSubjectModalCategoryId(catId);

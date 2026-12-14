@@ -29,6 +29,8 @@ export const AdvancedParamId = {
   INVITE_ROTATION_WINDOW: 8,
   MEDIA_ORPHAN_DAYS: 9,
   MAX_MEDIA_BYTES_PER_FILE: 10,
+  ORG_QUORUM_PCT: 11,
+  MAX_ORG_ACTIONS_PER_EPOCH: 12,
 } as const;
 
 export type AdvancedParamIdValue = (typeof AdvancedParamId)[keyof typeof AdvancedParamId];
@@ -127,6 +129,22 @@ export const COMMUNITY_ADVANCED_DEFAULTS = {
     max: PROTOCOL_INVARIANTS.MAX_GLOBAL_MEDIA_BYTES,
     unit: 'bytes',
   },
+  orgQuorumPct: {
+    id: AdvancedParamId.ORG_QUORUM_PCT,
+    key: 'orgQuorumPct',
+    defaultValue: 15,
+    min: 1,
+    max: 100,
+    unit: '%',
+  },
+  maxOrgActionsPerEpoch: {
+    id: AdvancedParamId.MAX_ORG_ACTIONS_PER_EPOCH,
+    key: 'maxOrgActionsPerEpoch',
+    defaultValue: 10,
+    min: 1,
+    max: 200,
+    unit: 'ações/época',
+  },
 } as const satisfies Record<string, AdvancedParamSpec>;
 
 export type CommunityAdvancedParamKey = keyof typeof COMMUNITY_ADVANCED_DEFAULTS;
@@ -171,6 +189,8 @@ export function getDefaultCommunityAdvancedParams(): CommunityAdvancedParams {
     inviteRotationWindow: COMMUNITY_ADVANCED_DEFAULTS.inviteRotationWindow.defaultValue,
     mediaOrphanDays: COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.defaultValue,
     maxMediaBytesPerFile: COMMUNITY_ADVANCED_DEFAULTS.maxMediaBytesPerFile.defaultValue,
+    orgQuorumPct: COMMUNITY_ADVANCED_DEFAULTS.orgQuorumPct.defaultValue,
+    maxOrgActionsPerEpoch: COMMUNITY_ADVANCED_DEFAULTS.maxOrgActionsPerEpoch.defaultValue,
   };
 }
 

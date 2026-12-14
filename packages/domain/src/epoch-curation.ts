@@ -16,8 +16,10 @@ import {
   VerifiedEnvelope,
 } from './projection-helpers.js';
 import type {
+  CategorySummaryView,
   EpochCurationView,
   InvestmentView,
+  OrgSuggestionSummaryView,
   ProposalSummaryView,
   SnapshotCurationItemView,
   SnapshotCurationReason,
@@ -40,6 +42,8 @@ const REASON_LABELS: Readonly<Record<SnapshotCurationReason, string>> = {
   SUPERSEDED_PICK: 'Troca intermediária de voto em pauta encerrada',
   EMPTY_EXPIRED_SUBJECT: 'Assunto encerrado sem propostas mantidas',
   EXPIRED_INVT_NO_SUPPORT: 'Pedido de investimento expirado sem apoios',
+  EMPTY_CATEGORY: 'Categoria vazia sem assuntos ou subcategorias vivas',
+  UNUSED_ORG_SUGGESTION: 'Sugestão organizacional não adotada',
 };
 
 function getDocLabel(env: VerifiedEnvelope): string {
@@ -116,11 +120,14 @@ export function computeDeterministicCuration(params: {
   readonly epochDays: number;
   readonly subjects: readonly SubjectSummaryView[];
   readonly proposals: readonly ProposalSummaryView[];
+  readonly categories?: readonly CategorySummaryView[] | undefined;
+  readonly orgSuggestions?: readonly OrgSuggestionSummaryView[] | undefined;
   readonly investments: readonly InvestmentView[];
   readonly subjectPicksRaw: readonly PickEventRecord[];
   readonly communityPicksRaw: readonly PickEventRecord[];
   readonly validInvestmentPickIds: ReadonlySet<string>;
   readonly cutoffTimestampMs?: number | undefined;
+  readonly currentEpochIndex?: number | undefined;
 }): SnapshotCurationComputation {
   const {
     envelopes,
@@ -128,11 +135,14 @@ export function computeDeterministicCuration(params: {
     epochDays,
     subjects,
     proposals,
+    categories = [],
+    orgSuggestions = [],
     investments,
     subjectPicksRaw,
     communityPicksRaw,
     validInvestmentPickIds,
     cutoffTimestampMs,
+    currentEpochIndex,
   } = params;
 
   const eligible =
@@ -290,6 +300,50 @@ export function computeDeterministicCuration(params: {
     Array.from(latestCommunityPickByAuthor.values()).map((p) => p.docIdHex),
   );
 
+  // 3b. Calcula categorias vivas (bottom-up: assunto mantido, subcategoria viva ou época aberta)
+  const orgSuggestionById = new Map(orgSuggestions.map((s) => [s.docIdHex, s]));
+  const categoryById = new Map(categories.map((c) => [c.docIdHex, c]));
+  const keptCategoryIds = new Set<string>();
+
+  for (const subj of subjects) {
+    if (!subj.categoryHashHex) {
+      continue;
+    }
+    const isSubjectKept = !subj.isExpired || scopesWithKeptProposal.has(subj.scope);
+    if (isSubjectKept) {
+      keptCategoryIds.add(subj.categoryHashHex);
+    }
+  }
+  for (const env of eligible) {
+    if (env.doc.docType === DocType.PROPOSAL_TEMPLATE) {
+      const catBlock = env.doc.blocks.find((b) => b.tag === Tag.CATEGORY_HASH);
+      if (catBlock) {
+        keptCategoryIds.add(bytesToHex(catBlock.value));
+      }
+    } else if (env.doc.docType === DocType.CONFIG && currentEpochIndex !== undefined) {
+      const kindBlock = env.doc.blocks.find((b) => b.tag === Tag.CONFIG_KIND);
+      const kind = kindBlock ? readConfigKindBlock(kindBlock) : ConfigKind.COMMUNITY;
+      if (kind === ConfigKind.CATEGORY || kind === ConfigKind.TEMPLATE_CATEGORY) {
+        const envEpoch = computeEpochIndex(env.timestampMs, genesisTimestampMs, epochDays);
+        if (envEpoch >= currentEpochIndex) {
+          keptCategoryIds.add(env.docIdHex);
+        }
+      }
+    }
+  }
+  // Propaga sobrevivência de baixo para cima na árvore de categorias (parent)
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const catId of Array.from(keptCategoryIds)) {
+      const cat = categoryById.get(catId);
+      if (cat?.parentCategoryHashHex && !keptCategoryIds.has(cat.parentCategoryHashHex)) {
+        keptCategoryIds.add(cat.parentCategoryHashHex);
+        changed = true;
+      }
+    }
+  }
+
   // 4. Classificação dos demais documentos
   for (const env of eligible) {
     if (dispositionById.has(env.docIdHex)) {
@@ -301,8 +355,27 @@ export function computeDeterministicCuration(params: {
         const kind = kindBlock ? readConfigKindBlock(kindBlock) : ConfigKind.COMMUNITY;
         if (kind === ConfigKind.COMMUNITY) {
           setDisposition(env.docIdHex, 'KEPT', 'RULE_CONFIG');
-        } else if (kind === ConfigKind.CATEGORY || kind === ConfigKind.TEMPLATE_CATEGORY) {
+        } else if (kind === ConfigKind.CATEGORY) {
+          if (categories.length === 0 || keptCategoryIds.has(env.docIdHex)) {
+            setDisposition(env.docIdHex, 'KEPT', 'TEMPLATE_OR_CATEGORY');
+          } else {
+            setDisposition(env.docIdHex, 'PRUNED', 'EMPTY_CATEGORY');
+          }
+        } else if (kind === ConfigKind.TEMPLATE_CATEGORY) {
           setDisposition(env.docIdHex, 'KEPT', 'TEMPLATE_OR_CATEGORY');
+        } else if (kind === ConfigKind.ORG_SUGGESTION) {
+          const sug = orgSuggestionById.get(env.docIdHex);
+          const envEpoch = computeEpochIndex(env.timestampMs, genesisTimestampMs, epochDays);
+          const inOpenEpoch = currentEpochIndex !== undefined && envEpoch >= currentEpochIndex;
+          if (!sug) {
+            setDisposition(env.docIdHex, 'PRUNED', 'UNUSED_ORG_SUGGESTION');
+          } else if (sug.status === 'APPROVED') {
+            setDisposition(env.docIdHex, 'KEPT', 'APPROVED_OR_CONSENSUS');
+          } else if (sug.status === 'PENDING' && (inOpenEpoch || sug.pickCount > 1)) {
+            setDisposition(env.docIdHex, 'KEPT', 'OPEN_ITEM');
+          } else {
+            setDisposition(env.docIdHex, 'PRUNED', 'UNUSED_ORG_SUGGESTION');
+          }
         } else {
           // SUBJECT
           const subj = subjectByScope.get(env.scope);
@@ -437,6 +510,8 @@ export function buildEpochCurationView(params: {
   readonly nowMs: number;
   readonly subjects: readonly SubjectSummaryView[];
   readonly proposals: readonly ProposalSummaryView[];
+  readonly categories?: readonly CategorySummaryView[] | undefined;
+  readonly orgSuggestions?: readonly OrgSuggestionSummaryView[] | undefined;
   readonly investments: readonly InvestmentView[];
   readonly subjectPicksRaw: readonly PickEventRecord[];
   readonly communityPicksRaw: readonly PickEventRecord[];
@@ -455,6 +530,8 @@ export function buildEpochCurationView(params: {
     nowMs,
     subjects,
     proposals,
+    categories = [],
+    orgSuggestions = [],
     investments,
     subjectPicksRaw,
     communityPicksRaw,
@@ -489,11 +566,14 @@ export function buildEpochCurationView(params: {
     epochDays,
     subjects,
     proposals,
+    categories,
+    orgSuggestions,
     investments,
     subjectPicksRaw,
     communityPicksRaw,
     validInvestmentPickIds,
     cutoffTimestampMs: targetCutoffEnv?.timestampMs,
+    currentEpochIndex,
   });
 
   // Conta uso de cota na época atual (ou geral para visualização se myPubHex foi informado)

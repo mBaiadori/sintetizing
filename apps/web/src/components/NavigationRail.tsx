@@ -1,6 +1,7 @@
 import type { CategorySummaryView, SubjectSummaryView } from '@sintetizing/domain';
 import type { CommunityRecord } from '@sintetizing/storage';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { flattenCategoryTree } from '../utils/category-tree.js';
 import { GENERAL_CATEGORY_ID, getInitials } from '../utils/format.js';
 import type { AppRoute } from '../utils/router.js';
 import {
@@ -42,6 +43,7 @@ export interface NavigationRailProps {
   readonly selectedCategoryId: string;
   readonly selectedSubjectScope: string | null;
   readonly pendingSupportCount: number;
+  readonly pendingOrgSuggestionsCount?: number | undefined;
   readonly invtEnabled: boolean;
   readonly pendingInvestmentCount: number;
   readonly hasCommunity: boolean;
@@ -58,6 +60,7 @@ export interface NavigationRailProps {
   readonly onSelectCommunity?: (communityId: string) => void;
   readonly onRequestNewCategory: () => void;
   readonly onRequestNewSubject?: (categoryId: string) => void;
+  readonly onOpenOrgModal?: (() => void) | undefined;
 }
 
 interface IndexedSubject {
@@ -68,6 +71,8 @@ interface IndexedSubject {
 interface CategoryGroup {
   readonly id: string;
   readonly title: string;
+  readonly indentedTitle: string;
+  readonly depth: number;
   readonly items: readonly IndexedSubject[];
 }
 
@@ -102,6 +107,7 @@ export function NavigationRail({
   selectedCategoryId,
   selectedSubjectScope,
   pendingSupportCount,
+  pendingOrgSuggestionsCount = 0,
   invtEnabled,
   pendingInvestmentCount,
   hasCommunity,
@@ -118,6 +124,7 @@ export function NavigationRail({
   onSelectCommunity,
   onRequestNewCategory,
   onRequestNewSubject,
+  onOpenOrgModal,
 }: NavigationRailProps) {
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const [isResizing, setIsResizing] = useState(false);
@@ -300,16 +307,21 @@ export function NavigationRail({
       }
     }
 
+    const orderedCategories = flattenCategoryTree(categories);
     return [
       {
         id: GENERAL_CATEGORY_ID,
         title: 'Geral',
+        indentedTitle: 'Geral',
+        depth: 0,
         items: generalItems,
       },
-      ...categories.map((cat) => ({
-        id: cat.docIdHex,
-        title: cat.title,
-        items: byCategory.get(cat.docIdHex) ?? [],
+      ...orderedCategories.map((node) => ({
+        id: node.category.docIdHex,
+        title: node.category.title,
+        indentedTitle: node.indentedTitle,
+        depth: node.depth,
+        items: byCategory.get(node.category.docIdHex) ?? [],
       })),
     ];
   }, [categories, indexedSubjects]);
@@ -330,6 +342,8 @@ export function NavigationRail({
         matched.push({
           id: group.id,
           title: group.title,
+          indentedTitle: group.indentedTitle,
+          depth: group.depth,
           items: matchingItems,
         });
       }
@@ -623,16 +637,39 @@ export function NavigationRail({
               <div className="sidebar-controls">
                 <div className="sidebar-section-header">
                   <span className="sidebar-section-title">Assuntos</span>
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--xs"
-                    onClick={onRequestNewCategory}
-                    disabled={busy}
-                    title="Nova categoria"
-                    aria-label="Criar nova categoria"
-                  >
-                    <MaterialIcon name="add" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    {onOpenOrgModal && (
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn--xs relative"
+                        onClick={onOpenOrgModal}
+                        disabled={busy}
+                        title={
+                          pendingOrgSuggestionsCount > 0
+                            ? `Organizar pastas (${pendingOrgSuggestionsCount} sugestões pendentes)`
+                            : 'Organizar pastas e assuntos'
+                        }
+                        aria-label="Organizar pastas e assuntos"
+                      >
+                        <MaterialIcon name="account_tree" />
+                        {pendingOrgSuggestionsCount > 0 && (
+                          <span className="nav-badge gov-tabular">
+                            {pendingOrgSuggestionsCount}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--xs"
+                      onClick={onRequestNewCategory}
+                      disabled={busy}
+                      title="Nova categoria"
+                      aria-label="Criar nova categoria"
+                    >
+                      <MaterialIcon name="add" />
+                    </button>
+                  </div>
                 </div>
 
                 <div ref={filterMenuRef} className="sidebar-search-wrap">
@@ -731,7 +768,9 @@ export function NavigationRail({
                               setCategoryMenuOpen(false);
                             }}
                           >
-                            <span className="sidebar-filter-menu__label">{group.title}</span>
+                            <span className="sidebar-filter-menu__label">
+                              {group.indentedTitle}
+                            </span>
                             <span className="sidebar-filter-menu__count gov-tabular">
                               {group.items.length}
                             </span>
@@ -817,7 +856,15 @@ export function NavigationRail({
                       const panelId = `sidebar-cat-${group.id}`;
 
                       return (
-                        <div key={group.id} className="tree-group">
+                        <div
+                          key={group.id}
+                          className="tree-group"
+                          style={
+                            group.depth > 0
+                              ? { paddingLeft: `${Math.min(group.depth, 5) * 12}px` }
+                              : undefined
+                          }
+                        >
                           <div className="tree-category-row">
                             <button
                               type="button"

@@ -130,4 +130,37 @@ describe('Constantes centrais de segurança e Tag.ADVANCED_PARAM (46)', () => {
       {},
     );
   });
+
+  it('expõe defaults de organização (15% quórum e cota 10/época) e valida ORG_SUGGESTION', async () => {
+    const defaults = getDefaultCommunityAdvancedParams();
+    expect(defaults.orgQuorumPct).toBe(15);
+    expect(defaults.maxOrgActionsPerEpoch).toBe(10);
+
+    const { createOrgActionBlock, createSubjectHashBlock, OrgAction, readOrgActionBlock } =
+      await import('../src/index.js');
+    const author = await makeKeyPair();
+    const subjectId = new Uint8Array(32).fill(0xab);
+
+    const sugBytes = await packDocument(
+      {
+        docType: DocType.CONFIG,
+        authorPub: author.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock('comunidade-segura/org/subj/ab'),
+          createConfigKindBlock(ConfigKind.ORG_SUGGESTION),
+          createOrgActionBlock(OrgAction.MOVE_SUBJECT),
+          createSubjectHashBlock(subjectId),
+          createTitleBlock('Mover para Infraestrutura'),
+          createTimestampBlock(1_760_000_600_000),
+        ],
+      },
+      author.priv,
+    );
+
+    const decoded = await unpackAndVerifyDocument(sugBytes);
+    const actionBlock = decoded.blocks.find((b) => b.tag === Tag.ORG_ACTION);
+    expect(actionBlock).toBeDefined();
+    expect(readOrgActionBlock(actionBlock!)).toBe(OrgAction.MOVE_SUBJECT);
+  });
 });

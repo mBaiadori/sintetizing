@@ -152,6 +152,8 @@ export interface CategorySummaryView {
   readonly scope: string;
   readonly title: string;
   readonly body: string;
+  readonly parentCategoryHashHex: string | null;
+  readonly absorbedIntoHashHex: string | null;
   readonly authorPubHex: string;
   readonly timestampMs: number;
   readonly subjectCount: number;
@@ -162,10 +164,33 @@ export interface TemplateCategorySummaryView {
   readonly scope: string;
   readonly title: string;
   readonly body: string;
+  readonly parentCategoryHashHex: string | null;
+  readonly absorbedIntoHashHex: string | null;
   readonly authorPubHex: string;
   readonly timestampMs: number;
   readonly templateCount: number;
   readonly isBuiltIn: boolean;
+}
+
+export type OrgSuggestionActionKind =
+  'MOVE_SUBJECT' | 'REPARENT_CATEGORY' | 'RENAME_CATEGORY' | 'ABSORB_CATEGORY';
+
+export type OrgSuggestionStatus = 'PENDING' | 'APPROVED' | 'SUPERSEDED';
+
+export interface OrgSuggestionSummaryView {
+  readonly docIdHex: string;
+  readonly scope: string;
+  readonly action: OrgSuggestionActionKind;
+  readonly targetDocIdHex: string;
+  readonly targetCategoryHashHex: string | null;
+  readonly title: string;
+  readonly body: string;
+  readonly authorPubHex: string;
+  readonly timestampMs: number;
+  readonly pickCount: number;
+  readonly supporterPubs: readonly string[];
+  readonly requiredVotes: number;
+  readonly status: OrgSuggestionStatus;
 }
 
 export interface ProposalTemplateSummaryView {
@@ -263,7 +288,9 @@ export type SnapshotCurationReason =
   | 'EXPIRED_NO_SUPPORT'
   | 'SUPERSEDED_PICK'
   | 'EMPTY_EXPIRED_SUBJECT'
-  | 'EXPIRED_INVT_NO_SUPPORT';
+  | 'EXPIRED_INVT_NO_SUPPORT'
+  | 'EMPTY_CATEGORY'
+  | 'UNUSED_ORG_SUGGESTION';
 
 export interface SnapshotCurationItemView {
   readonly docIdHex: string;
@@ -392,7 +419,7 @@ export interface InvestmentLedgerView {
 
 export interface PickHistoryEntry {
   readonly docIdHex: string;
-  readonly kind: 'PROPOSAL' | 'COMMUNITY' | 'TEMPLATE' | 'INVESTMENT';
+  readonly kind: 'PROPOSAL' | 'COMMUNITY' | 'TEMPLATE' | 'INVESTMENT' | 'ORG';
   readonly action?: InvestmentPickActionKind | undefined;
   readonly scope: string;
   readonly authorPubHex: string;
@@ -415,6 +442,7 @@ export interface CommunityProjection {
   readonly proposals: readonly ProposalSummaryView[];
   readonly templateCategories: readonly TemplateCategorySummaryView[];
   readonly templates: readonly ProposalTemplateSummaryView[];
+  readonly orgSuggestions: readonly OrgSuggestionSummaryView[];
   readonly snapshots: readonly SnapshotSummaryView[];
   readonly epochCuration: EpochCurationView | null;
   readonly investmentLedger: InvestmentLedgerView;

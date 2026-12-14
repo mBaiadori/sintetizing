@@ -74,6 +74,13 @@ function getPickMeta(pick: PickHistoryEntry): {
         fallbackTitle: 'Alteração de regras',
         destinationHint: 'Abrir governança',
       };
+    case 'ORG':
+      return {
+        label: 'Organização',
+        variant: 'neutral',
+        fallbackTitle: 'Sugestão organizacional',
+        destinationHint: 'Abrir workspace',
+      };
   }
 }
 

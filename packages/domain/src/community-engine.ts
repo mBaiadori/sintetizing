@@ -14,6 +14,8 @@ import {
   getDocumentUniverse,
   InvitePolicy,
   InvitePolicyValue,
+  OrgAction,
+  OrgActionValue,
   readActiveMembersTableBlock,
   readConfigKindBlock,
   readCosignaturesBlock,
@@ -28,6 +30,7 @@ import {
   readInvtQuorumPctBlock,
   readMediaOrphanDaysBlock,
   readMediaServerUrlBlock,
+  readOrgActionBlock,
   readPickTargetBlock,
   readTimestampBlock,
   readUtf8Block,
@@ -76,6 +79,9 @@ import {
   InvitePolicyRulesView,
   MemberStatus,
   MemberView,
+  OrgSuggestionActionKind,
+  OrgSuggestionStatus,
+  OrgSuggestionSummaryView,
   PickHistoryEntry,
   ProposalFieldView,
   ProposalStatus,
@@ -310,6 +316,84 @@ interface ContentSecurityContext {
   } | null;
 }
 
+interface MutableCategoryNode {
+  docIdHex: string;
+  scope: string;
+  title: string;
+  body: string;
+  parentCategoryHashHex: string | null;
+  absorbedIntoHashHex: string | null;
+  authorPubHex: string;
+  timestampMs: number;
+  isBuiltIn?: boolean;
+}
+
+function mapOrgActionKind(action: OrgActionValue): OrgSuggestionActionKind {
+  switch (action) {
+    case OrgAction.MOVE_SUBJECT:
+      return 'MOVE_SUBJECT';
+    case OrgAction.REPARENT_CATEGORY:
+      return 'REPARENT_CATEGORY';
+    case OrgAction.RENAME_CATEGORY:
+      return 'RENAME_CATEGORY';
+    case OrgAction.ABSORB_CATEGORY:
+      return 'ABSORB_CATEGORY';
+  }
+}
+
+function resolveCanonicalCategoryId(
+  id: string | null,
+  absorbedById: ReadonlyMap<string, string>,
+): string | null {
+  if (!id) {
+    return null;
+  }
+  const visited = new Set<string>();
+  let current = id;
+  while (absorbedById.has(current) && !visited.has(current)) {
+    visited.add(current);
+    const next = absorbedById.get(current);
+    if (!next) {
+      break;
+    }
+    current = next;
+  }
+  return current;
+}
+
+function breakCategoryCycles(nodes: MutableCategoryNode[]): void {
+  const byId = new Map(nodes.map((n) => [n.docIdHex, n]));
+  for (const node of nodes) {
+    if (node.parentCategoryHashHex === node.docIdHex) {
+      node.parentCategoryHashHex = null;
+      continue;
+    }
+    const chain: MutableCategoryNode[] = [];
+    const seen = new Set<string>();
+    let curr: MutableCategoryNode | undefined = node;
+    while (curr && curr.parentCategoryHashHex) {
+      if (seen.has(curr.docIdHex)) {
+        // Quebra o elo do nó mais recente no ciclo para manter determinismo
+        let newest = chain[0]!;
+        for (const item of chain) {
+          if (
+            item.timestampMs > newest.timestampMs ||
+            (item.timestampMs === newest.timestampMs &&
+              item.docIdHex.localeCompare(newest.docIdHex) > 0)
+          ) {
+            newest = item;
+          }
+        }
+        newest.parentCategoryHashHex = null;
+        break;
+      }
+      seen.add(curr.docIdHex);
+      chain.push(curr);
+      curr = byId.get(curr.parentCategoryHashHex);
+    }
+  }
+}
+
 function buildContentViews(
   communityId: string,
   sortedVerified: readonly VerifiedEnvelope[],
@@ -324,6 +408,7 @@ function buildContentViews(
   readonly proposals: ProposalSummaryView[];
   readonly templateCategories: TemplateCategorySummaryView[];
   readonly templates: ProposalTemplateSummaryView[];
+  readonly orgSuggestions: OrgSuggestionSummaryView[];
   readonly snapshots: SnapshotSummaryView[];
 } {
   const advancedParams = securityContext?.advancedParams ?? getDefaultCommunityAdvancedParams();
@@ -627,7 +712,22 @@ function buildContentViews(
       proposalsByScope.get(s.scope)?.filter((p) => p.duplicateOfDocIdHex === null).length ?? 0,
   }));
 
-  const categories: CategorySummaryView[] = [];
+  const rawCategoryNodes: MutableCategoryNode[] = [];
+  const orgCountByAuthorEpoch = new Map<string, number>();
+  const consumeOrgQuota = (env: VerifiedEnvelope): boolean => {
+    const key = `${env.authorPubHex}#${computeEpochIndex(
+      env.timestampMs,
+      genesisTimestampMs,
+      advancedParams.epochDays,
+    )}`;
+    const count = orgCountByAuthorEpoch.get(key) ?? 0;
+    if (count >= advancedParams.maxOrgActionsPerEpoch) {
+      return false;
+    }
+    orgCountByAuthorEpoch.set(key, count + 1);
+    return true;
+  };
+
   for (const env of sortedVerified) {
     if (env.doc.docType !== DocType.CONFIG) {
       continue;
@@ -636,16 +736,21 @@ function buildContentViews(
     if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.CATEGORY) {
       continue;
     }
+    if (!isWithinTemporalBounds(env.timestampMs) || !consumeOrgQuota(env)) {
+      continue;
+    }
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
     const bodyBlock = env.doc.blocks.find((b) => b.tag === Tag.BODY);
-    categories.push({
+    const parentCatBlock = env.doc.blocks.find((b) => b.tag === Tag.CATEGORY_HASH);
+    rawCategoryNodes.push({
       docIdHex: env.docIdHex,
       scope: env.scope,
       title: titleBlock ? readUtf8Block(titleBlock) : 'Categoria',
       body: bodyBlock ? readUtf8Block(bodyBlock) : '',
+      parentCategoryHashHex: parentCatBlock ? bytesToHex(parentCatBlock.value) : null,
+      absorbedIntoHashHex: null,
       authorPubHex: env.authorPubHex,
       timestampMs: env.timestampMs,
-      subjectCount: subjectCountByCategory.get(env.docIdHex) ?? 0,
     });
   }
 
@@ -680,7 +785,7 @@ function buildContentViews(
   }
 
   // 4. Categorias e Templates de Proposta (built-in + comunitários) com deliberação por Pick
-  const networkTemplateCategories: TemplateCategorySummaryView[] = [];
+  const networkTemplateCategoryNodes: MutableCategoryNode[] = [];
   for (const env of sortedVerified) {
     if (env.doc.docType !== DocType.CONFIG) {
       continue;
@@ -689,16 +794,21 @@ function buildContentViews(
     if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.TEMPLATE_CATEGORY) {
       continue;
     }
+    if (!isWithinTemporalBounds(env.timestampMs) || !consumeOrgQuota(env)) {
+      continue;
+    }
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
     const bodyBlock = env.doc.blocks.find((b) => b.tag === Tag.BODY);
-    networkTemplateCategories.push({
+    const parentCatBlock = env.doc.blocks.find((b) => b.tag === Tag.CATEGORY_HASH);
+    networkTemplateCategoryNodes.push({
       docIdHex: env.docIdHex,
       scope: env.scope,
       title: titleBlock ? readUtf8Block(titleBlock) : 'Modelos',
       body: bodyBlock ? readUtf8Block(bodyBlock) : '',
+      parentCategoryHashHex: parentCatBlock ? bytesToHex(parentCatBlock.value) : null,
+      absorbedIntoHashHex: null,
       authorPubHex: env.authorPubHex,
       timestampMs: env.timestampMs,
-      templateCount: 0,
       isBuiltIn: false,
     });
   }
@@ -785,9 +895,262 @@ function buildContentViews(
       a.docIdHex.localeCompare(b.docIdHex),
   );
 
+  // 5. Sugestões Incrementais de Organização (ORG_SUGGESTION) por Pick
+  const subjectByDocId = new Map(subjects.map((s) => [s.docIdHex, s]));
+  const allCategoryNodes: MutableCategoryNode[] = [
+    ...rawCategoryNodes,
+    ...networkTemplateCategoryNodes,
+  ];
+  const categoryNodeById = new Map(allCategoryNodes.map((c) => [c.docIdHex, c]));
+
+  const baseOrgRequiredVotes =
+    activeSetAtNow.size <= 1
+      ? 1
+      : Math.max(2, computeQuorumRequired(activeSetAtNow.size, advancedParams.orgQuorumPct));
+
+  const subjectAuthorsByCategory = new Map<string, Set<string>>();
+  for (const s of subjects) {
+    if (s.categoryHashHex) {
+      const set = subjectAuthorsByCategory.get(s.categoryHashHex) ?? new Set<string>();
+      set.add(s.authorPubHex);
+      subjectAuthorsByCategory.set(s.categoryHashHex, set);
+    }
+  }
+  for (const tpl of rawTemplates) {
+    if (tpl.categoryHashHex && !tpl.isBuiltIn) {
+      const set = subjectAuthorsByCategory.get(tpl.categoryHashHex) ?? new Set<string>();
+      set.add(tpl.authorPubHex);
+      subjectAuthorsByCategory.set(tpl.categoryHashHex, set);
+    }
+  }
+
+  interface DraftOrgSuggestion {
+    readonly docIdHex: string;
+    readonly scope: string;
+    readonly action: OrgSuggestionActionKind;
+    readonly targetDocIdHex: string;
+    readonly targetCategoryHashHex: string | null;
+    readonly title: string;
+    readonly body: string;
+    readonly authorPubHex: string;
+    readonly timestampMs: number;
+    readonly requiredVotes: number;
+    supporterPubs: string[];
+    status: OrgSuggestionStatus;
+  }
+
+  const orgDrafts: DraftOrgSuggestion[] = [];
+  for (const env of sortedVerified) {
+    if (env.doc.docType !== DocType.CONFIG) {
+      continue;
+    }
+    const kindBlock = env.doc.blocks.find((b) => b.tag === Tag.CONFIG_KIND);
+    if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.ORG_SUGGESTION) {
+      continue;
+    }
+    if (!isWithinTemporalBounds(env.timestampMs) || !consumeOrgQuota(env)) {
+      continue;
+    }
+    const actionBlock = env.doc.blocks.find((b) => b.tag === Tag.ORG_ACTION);
+    if (!actionBlock) {
+      continue;
+    }
+    const action = mapOrgActionKind(readOrgActionBlock(actionBlock));
+    const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
+    const bodyBlock = env.doc.blocks.find((b) => b.tag === Tag.BODY);
+    const subjectHashBlock = env.doc.blocks.find((b) => b.tag === Tag.SUBJECT_HASH);
+    const parentHashBlock = env.doc.blocks.find((b) => b.tag === Tag.PARENT_HASH);
+    const targetCatBlock = env.doc.blocks.find((b) => b.tag === Tag.CATEGORY_HASH);
+
+    const targetDocIdHex =
+      action === 'MOVE_SUBJECT'
+        ? subjectHashBlock
+          ? bytesToHex(subjectHashBlock.value)
+          : ''
+        : parentHashBlock
+          ? bytesToHex(parentHashBlock.value)
+          : '';
+    if (!targetDocIdHex) {
+      continue;
+    }
+
+    let requiredVotes = baseOrgRequiredVotes;
+    if (action === 'MOVE_SUBJECT') {
+      const subj = subjectByDocId.get(targetDocIdHex);
+      if (subj && subj.authorPubHex === env.authorPubHex && !subj.isExpired) {
+        requiredVotes = 1;
+      }
+    } else if (action === 'REPARENT_CATEGORY' || action === 'RENAME_CATEGORY') {
+      const catNode = categoryNodeById.get(targetDocIdHex);
+      const itemAuthors = subjectAuthorsByCategory.get(targetDocIdHex);
+      const onlyAuthorItems =
+        !itemAuthors ||
+        itemAuthors.size === 0 ||
+        (itemAuthors.size === 1 && itemAuthors.has(env.authorPubHex));
+      if (catNode && catNode.authorPubHex === env.authorPubHex && onlyAuthorItems) {
+        requiredVotes = 1;
+      }
+    }
+
+    orgDrafts.push({
+      docIdHex: env.docIdHex,
+      scope: env.scope,
+      action,
+      targetDocIdHex,
+      targetCategoryHashHex: targetCatBlock ? bytesToHex(targetCatBlock.value) : null,
+      title: titleBlock ? readUtf8Block(titleBlock) : '',
+      body: bodyBlock ? readUtf8Block(bodyBlock) : '',
+      authorPubHex: env.authorPubHex,
+      timestampMs: env.timestampMs,
+      requiredVotes,
+      supporterPubs: [],
+      status: 'PENDING',
+    });
+  }
+
+  // Agrupa por scope para computar Picks (autor conta como apoio implícito se não votou em outra opção do mesmo scope)
+  const orgDraftsByScope = new Map<string, DraftOrgSuggestion[]>();
+  for (const draft of orgDrafts) {
+    const list = orgDraftsByScope.get(draft.scope) ?? [];
+    list.push(draft);
+    orgDraftsByScope.set(draft.scope, list);
+  }
+
+  const approvedOrgSuggestions: DraftOrgSuggestion[] = [];
+  for (const [scope, group] of orgDraftsByScope.entries()) {
+    const scopePicks = getLatestPicksAt(scope, nowMs);
+    const latestDraftByAuthor = new Map<string, string>();
+    for (const draft of group) {
+      latestDraftByAuthor.set(draft.authorPubHex, draft.docIdHex);
+    }
+
+    for (const draft of group) {
+      const supporters = new Set<string>();
+      for (const [authorHex, pick] of scopePicks.entries()) {
+        if (activeSetAtNow.has(authorHex) && pick.targetHex === draft.docIdHex) {
+          supporters.add(authorHex);
+        }
+      }
+      if (
+        !scopePicks.has(draft.authorPubHex) &&
+        (activeSetAtNow.size === 0 || activeSetAtNow.has(draft.authorPubHex)) &&
+        latestDraftByAuthor.get(draft.authorPubHex) === draft.docIdHex
+      ) {
+        supporters.add(draft.authorPubHex);
+      }
+      draft.supporterPubs = Array.from(supporters);
+    }
+
+    const qualified = group.filter((d) => d.supporterPubs.length >= d.requiredVotes);
+    if (qualified.length > 0) {
+      qualified.sort(
+        (a, b) =>
+          b.supporterPubs.length - a.supporterPubs.length ||
+          a.timestampMs - b.timestampMs ||
+          a.docIdHex.localeCompare(b.docIdHex),
+      );
+      const winner = qualified[0]!;
+      winner.status = 'APPROVED';
+      approvedOrgSuggestions.push(winner);
+      for (const other of group) {
+        if (other.docIdHex !== winner.docIdHex && other.timestampMs <= winner.timestampMs) {
+          other.status = 'SUPERSEDED';
+        }
+      }
+    }
+  }
+
+  // Aplica sugestões aprovadas em ordem cronológica
+  approvedOrgSuggestions.sort(
+    (a, b) => a.timestampMs - b.timestampMs || a.docIdHex.localeCompare(b.docIdHex),
+  );
+  const subjectCategoryOverride = new Map<string, string | null>();
+  for (const sug of approvedOrgSuggestions) {
+    if (sug.action === 'MOVE_SUBJECT') {
+      subjectCategoryOverride.set(sug.targetDocIdHex, sug.targetCategoryHashHex);
+      continue;
+    }
+    const targetNode = categoryNodeById.get(sug.targetDocIdHex);
+    if (!targetNode) {
+      continue;
+    }
+    if (sug.action === 'RENAME_CATEGORY') {
+      if (sug.title.trim()) {
+        targetNode.title = sug.title.trim();
+      }
+      if (sug.body.trim()) {
+        targetNode.body = sug.body.trim();
+      }
+    } else if (sug.action === 'REPARENT_CATEGORY') {
+      targetNode.parentCategoryHashHex = sug.targetCategoryHashHex;
+    } else if (sug.action === 'ABSORB_CATEGORY' && sug.targetCategoryHashHex) {
+      if (sug.targetCategoryHashHex !== targetNode.docIdHex) {
+        targetNode.absorbedIntoHashHex = sug.targetCategoryHashHex;
+      }
+    }
+  }
+
+  // Resolve absorções transitivas e quebra eventuais ciclos em árvore
+  const absorbedById = new Map<string, string>();
+  for (const node of allCategoryNodes) {
+    if (node.absorbedIntoHashHex) {
+      absorbedById.set(node.docIdHex, node.absorbedIntoHashHex);
+    }
+  }
+  for (const node of allCategoryNodes) {
+    node.absorbedIntoHashHex = resolveCanonicalCategoryId(node.absorbedIntoHashHex, absorbedById);
+    if (node.absorbedIntoHashHex === node.docIdHex) {
+      node.absorbedIntoHashHex = null;
+    }
+    node.parentCategoryHashHex = resolveCanonicalCategoryId(
+      node.parentCategoryHashHex,
+      absorbedById,
+    );
+  }
+  breakCategoryCycles(rawCategoryNodes);
+  breakCategoryCycles(networkTemplateCategoryNodes);
+
+  const finalSubjects: SubjectSummaryView[] = subjects.map((s) => {
+    const overridden = subjectCategoryOverride.has(s.docIdHex)
+      ? subjectCategoryOverride.get(s.docIdHex)!
+      : s.categoryHashHex;
+    const canonicalCat = resolveCanonicalCategoryId(overridden, absorbedById);
+    return canonicalCat === s.categoryHashHex ? s : { ...s, categoryHashHex: canonicalCat };
+  });
+
+  const finalSubjectCountByCategory = new Map<string, number>();
+  for (const s of finalSubjects) {
+    if (s.categoryHashHex) {
+      finalSubjectCountByCategory.set(
+        s.categoryHashHex,
+        (finalSubjectCountByCategory.get(s.categoryHashHex) ?? 0) + 1,
+      );
+    }
+  }
+
+  const categories: CategorySummaryView[] = rawCategoryNodes.map((node) => ({
+    docIdHex: node.docIdHex,
+    scope: node.scope,
+    title: node.title,
+    body: node.body,
+    parentCategoryHashHex: node.parentCategoryHashHex,
+    absorbedIntoHashHex: node.absorbedIntoHashHex,
+    authorPubHex: node.authorPubHex,
+    timestampMs: node.timestampMs,
+    subjectCount: finalSubjectCountByCategory.get(node.docIdHex) ?? 0,
+  }));
+
+  const remappedRawTemplates = rawTemplates.map((tpl) => {
+    const canonicalCatId =
+      resolveCanonicalCategoryId(tpl.categoryId, absorbedById) ?? tpl.categoryId;
+    return canonicalCatId === tpl.categoryId
+      ? tpl
+      : { ...tpl, categoryId: canonicalCatId, categoryHashHex: canonicalCatId };
+  });
+
   const topDocByCategory = new Map<string, string>();
   const templateCountByCategory = new Map<string, number>();
-  for (const tpl of rawTemplates) {
+  for (const tpl of remappedRawTemplates) {
     templateCountByCategory.set(
       tpl.categoryId,
       (templateCountByCategory.get(tpl.categoryId) ?? 0) + 1,
@@ -797,25 +1160,55 @@ function buildContentViews(
     }
   }
 
-  const templates: ProposalTemplateSummaryView[] = rawTemplates.map((tpl) => ({
+  const templates: ProposalTemplateSummaryView[] = remappedRawTemplates.map((tpl) => ({
     ...tpl,
     isTopInCategory: topDocByCategory.get(tpl.categoryId) === tpl.docIdHex,
   }));
 
   const templateCategories: TemplateCategorySummaryView[] = [
     ...BUILTIN_TEMPLATE_CATEGORIES,
-    ...networkTemplateCategories,
+    ...networkTemplateCategoryNodes.map((node) => ({
+      docIdHex: node.docIdHex,
+      scope: node.scope,
+      title: node.title,
+      body: node.body,
+      parentCategoryHashHex: node.parentCategoryHashHex,
+      absorbedIntoHashHex: node.absorbedIntoHashHex,
+      authorPubHex: node.authorPubHex,
+      timestampMs: node.timestampMs,
+      templateCount: 0,
+      isBuiltIn: false,
+    })),
   ].map((cat) => ({
     ...cat,
     templateCount: templateCountByCategory.get(cat.docIdHex) ?? 0,
   }));
 
+  const orgSuggestions: OrgSuggestionSummaryView[] = orgDrafts
+    .map((d) => ({
+      docIdHex: d.docIdHex,
+      scope: d.scope,
+      action: d.action,
+      targetDocIdHex: d.targetDocIdHex,
+      targetCategoryHashHex: d.targetCategoryHashHex,
+      title: d.title,
+      body: d.body,
+      authorPubHex: d.authorPubHex,
+      timestampMs: d.timestampMs,
+      pickCount: d.supporterPubs.length,
+      supporterPubs: d.supporterPubs,
+      requiredVotes: d.requiredVotes,
+      status: d.status,
+    }))
+    .reverse();
+
   return {
     categories,
-    subjects: subjects.reverse(),
+    subjects: finalSubjects.reverse(),
     proposals: proposalsRaw.reverse(),
     templateCategories,
     templates,
+    orgSuggestions,
     snapshots: snapshots.reverse(),
   };
 }
@@ -831,6 +1224,7 @@ function buildPickHistory(
   configVersions: readonly CommunityConfigVersion[],
   snapshots: readonly SnapshotSummaryView[],
   investmentTitlesById: ReadonlyMap<string, string>,
+  orgSuggestions: readonly OrgSuggestionSummaryView[] = [],
 ): PickHistoryEntry[] {
   const proposalTitles = new Map<string, string>();
   for (const prop of proposals) {
@@ -839,6 +1233,10 @@ function buildPickHistory(
   const templateTitles = new Map<string, string>();
   for (const tpl of templates) {
     templateTitles.set(tpl.docIdHex, tpl.title);
+  }
+  const orgTitles = new Map<string, string>();
+  for (const sug of orgSuggestions) {
+    orgTitles.set(sug.docIdHex, sug.title);
   }
   const configTitles = new Map<string, string>();
   for (const cfg of configVersions) {
@@ -851,17 +1249,20 @@ function buildPickHistory(
 
   const entries: PickHistoryEntry[] = [
     ...subjectPicksRaw.map((p) => {
+      const isOrg = p.scope.includes('/org/') || orgTitles.has(p.targetHex);
       const isTemplate =
-        p.scope.startsWith(`${communityId}/tpl/`) || templateTitles.has(p.targetHex);
+        !isOrg && (p.scope.startsWith(`${communityId}/tpl/`) || templateTitles.has(p.targetHex));
       return {
         docIdHex: p.docIdHex,
-        kind: isTemplate ? ('TEMPLATE' as const) : ('PROPOSAL' as const),
+        kind: isOrg ? ('ORG' as const) : isTemplate ? ('TEMPLATE' as const) : ('PROPOSAL' as const),
         scope: p.scope,
         authorPubHex: p.authorPubHex,
         targetHashHex: p.targetHex,
-        targetTitle: isTemplate
-          ? (templateTitles.get(p.targetHex) ?? null)
-          : (proposalTitles.get(p.targetHex) ?? null),
+        targetTitle: isOrg
+          ? (orgTitles.get(p.targetHex) ?? null)
+          : isTemplate
+            ? (templateTitles.get(p.targetHex) ?? null)
+            : (proposalTitles.get(p.targetHex) ?? null),
         seq: p.seq,
         timestampMs: p.timestampMs,
       };
@@ -1028,6 +1429,7 @@ export async function projectCommunityState(
       proposals: contentWithoutGenesis.proposals,
       templateCategories: contentWithoutGenesis.templateCategories,
       templates: contentWithoutGenesis.templates,
+      orgSuggestions: contentWithoutGenesis.orgSuggestions,
       snapshots: contentWithoutGenesis.snapshots,
       epochCuration: null,
       investmentLedger: {
@@ -1732,6 +2134,8 @@ export async function projectCommunityState(
         epochDays: effectiveAdvancedParams.epochDays,
         subjects: content.subjects,
         proposals: content.proposals,
+        categories: content.categories,
+        orgSuggestions: content.orgSuggestions,
         investments: investmentResult.ledger.investments,
         subjectPicksRaw,
         communityPicksRaw,
@@ -1770,6 +2174,8 @@ export async function projectCommunityState(
     nowMs,
     subjects: content.subjects,
     proposals: content.proposals,
+    categories: content.categories,
+    orgSuggestions: content.orgSuggestions,
     investments: investmentResult.ledger.investments,
     subjectPicksRaw,
     communityPicksRaw,
@@ -1787,6 +2193,7 @@ export async function projectCommunityState(
     configVersions,
     enrichedSnapshots,
     investmentResult.investmentTitlesById,
+    content.orgSuggestions,
   );
 
   return {
@@ -1802,6 +2209,7 @@ export async function projectCommunityState(
     proposals: content.proposals,
     templateCategories: content.templateCategories,
     templates: content.templates,
+    orgSuggestions: content.orgSuggestions,
     snapshots: enrichedSnapshots,
     epochCuration,
     investmentLedger: investmentResult.ledger,

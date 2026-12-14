@@ -11,6 +11,7 @@ import {
   InvitePolicy,
   InvestmentOperation,
   InvestmentPickAction,
+  OrgAction,
   parseInviteEndorsement,
   parseInviteProof,
   readActiveMembersTableBlock,
@@ -33,6 +34,7 @@ import {
   readInactivityDaysBlock,
   readInviteEndorsementsBlock,
   readInvitePolicyBlock,
+  readOrgActionBlock,
   readInvtEnabledBlock,
   readInvtInvestorPubBlock,
   readInvtOperationBlock,
@@ -100,6 +102,7 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.FIELD_METRIC]: 'FIELD_METRIC',
   [Tag.FIELD_CITATION]: 'FIELD_CITATION',
   [Tag.INVITE_ENDORSEMENTS]: 'INVITE_ENDORSEMENTS',
+  [Tag.ORG_ACTION]: 'ORG_ACTION',
 };
 
 function shortHex(hex: string): string {
@@ -167,7 +170,22 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
             ? 'SUBJECT (2)'
             : kind === ConfigKind.TEMPLATE_CATEGORY
               ? 'TEMPLATE_CATEGORY (4)'
-              : 'CATEGORY (3)';
+              : kind === ConfigKind.ORG_SUGGESTION
+                ? 'ORG_SUGGESTION (5)'
+                : 'CATEGORY (3)';
+      break;
+    }
+
+    case Tag.ORG_ACTION: {
+      const action = readOrgActionBlock(block);
+      displayValue =
+        action === OrgAction.MOVE_SUBJECT
+          ? 'MOVE_SUBJECT (1)'
+          : action === OrgAction.REPARENT_CATEGORY
+            ? 'REPARENT_CATEGORY (2)'
+            : action === OrgAction.RENAME_CATEGORY
+              ? 'RENAME_CATEGORY (3)'
+              : 'ABSORB_CATEGORY (4)';
       break;
     }
 
