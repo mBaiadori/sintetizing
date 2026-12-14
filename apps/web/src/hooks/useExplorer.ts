@@ -33,10 +33,13 @@ import {
   createActiveCmntHashBlock,
   createActiveMembersTableBlock,
   createAdvancedParamBlock,
+  createAuthorAvatarBlock,
   createAuthorNameBlock,
   createBodyBlock,
   createCategoryHashBlock,
   createConfigKindBlock,
+  createContactEmailBlock,
+  createContactPhoneBlock,
   createCutoffHashBlock,
   createDeadlineBlock,
   createDeliberationModeBlock,
@@ -99,6 +102,7 @@ import {
   clearStagedMediaFile,
   getStagedMediaFile,
   notifyMediaServerPin,
+  prepareAvatarFileForUpload,
   type PreparedMediaFile,
   prepareMediaFileForUpload,
   resolveMediaServerUrl,
@@ -370,6 +374,32 @@ export function getInitialDefaultRelays(): string[] {
     return [local];
   }
   return [...DEFAULT_PUBLIC_NOSTR_RELAYS];
+}
+
+function buildOptionalProfileBlocks(identity: LocalIdentity): TLVBlock[] {
+  const blocks: TLVBlock[] = [];
+  if (identity.avatarSha256) {
+    try {
+      blocks.push(createAuthorAvatarBlock(identity.avatarSha256));
+    } catch {
+      // Ignora hash local corrompido na borda
+    }
+  }
+  if (identity.contactEmail) {
+    try {
+      blocks.push(createContactEmailBlock(identity.contactEmail));
+    } catch {
+      // Ignora e-mail local inválido na borda
+    }
+  }
+  if (identity.contactPhone) {
+    try {
+      blocks.push(createContactPhoneBlock(identity.contactPhone));
+    } catch {
+      // Ignora telefone local inválido na borda
+    }
+  }
+  return blocks;
 }
 
 function slugifyCommunityId(title: string): string {
@@ -735,7 +765,7 @@ export function useExplorer(options?: UseExplorerOptions) {
         return { ...saved, acceptedCount: 0, totalRelays: 0 };
       }
 
-      if (saved.universe === 'stze' || saved.universe === 'cmnt') {
+      if (saved.universe === 'stze' || saved.universe === 'cmnt' || saved.universe === 'memb') {
         const mediaUrl = resolveMediaServerUrl(nextProj?.activeConfig?.mediaServerUrl);
         if (mediaUrl) {
           void notifyMediaServerPin(mediaUrl, rawBytes);
@@ -939,6 +969,7 @@ export function useExplorer(options?: UseExplorerOptions) {
               ...invtBlocks,
               ...mediaBlocks,
               createAuthorNameBlock(identity.displayName),
+              ...buildOptionalProfileBlocks(identity),
               createTimestampBlock(nowMs),
             ],
           },
@@ -1203,6 +1234,7 @@ export function useExplorer(options?: UseExplorerOptions) {
               createInviteProofBlock(decoded.proofBytes),
               ...endorsementBlocks,
               createAuthorNameBlock(identity.displayName),
+              ...buildOptionalProfileBlocks(identity),
               createTimestampBlock(nowMs),
             ],
           },
@@ -2190,6 +2222,108 @@ export function useExplorer(options?: UseExplorerOptions) {
     [identity, notifyStatus, projection?.activeConfig?.mediaServerUrl, selectedCommunity],
   );
 
+  const updateMyProfile = useCallback(
+    (input: {
+      readonly displayName: string;
+      readonly avatarFile?: File | null;
+      readonly removeAvatar?: boolean;
+      readonly contactEmail?: string | null;
+      readonly contactPhone?: string | null;
+      readonly scopeAllCommunities?: boolean;
+    }) =>
+      runAction(async () => {
+        if (!identity) {
+          throw new Error('Crie sua identidade primeiro.');
+        }
+        const cleanName = input.displayName.trim();
+        if (!cleanName) {
+          throw new Error('Informe um nome de exibição.');
+        }
+        const cleanEmail = input.contactEmail?.trim() || null;
+        const cleanPhone = input.contactPhone?.trim() || null;
+
+        if (cleanEmail) {
+          createContactEmailBlock(cleanEmail);
+        }
+        if (cleanPhone) {
+          createContactPhoneBlock(cleanPhone);
+        }
+
+        let nextAvatarSha = input.removeAvatar ? null : (identity.avatarSha256 ?? null);
+        if (input.avatarFile) {
+          if (!selectedCommunity) {
+            throw new Error(
+              'Entre ou selecione uma comunidade para enviar a foto de perfil ao servidor de mídia.',
+            );
+          }
+          const mediaUrl = resolveMediaServerUrl(projection?.activeConfig?.mediaServerUrl);
+          if (!mediaUrl) {
+            throw new Error(
+              'Servidor de mídia não configurado. Configure a URL na aba Arquivos ou nas regras (.cmnt).',
+            );
+          }
+          const prepared = await prepareAvatarFileForUpload(input.avatarFile);
+          const uploaded = await uploadPreparedMedia({
+            serverUrl: mediaUrl,
+            prepared,
+            ed25519PrivateKey: identity.privateKey,
+            communityId: selectedCommunity.communityId,
+          });
+          nextAvatarSha = uploaded.sha256;
+        }
+
+        const store = storeRef.current!;
+        const updatedIdentity = await store.updateProfile({
+          displayName: cleanName,
+          avatarSha256: nextAvatarSha,
+          contactEmail: cleanEmail,
+          contactPhone: cleanPhone,
+        });
+        setStoredIdentity(updatedIdentity);
+
+        const targetCommunities =
+          input.scopeAllCommunities && communities.length > 0
+            ? communities
+            : selectedCommunity
+              ? [selectedCommunity]
+              : [];
+
+        const nowMs = Date.now();
+        let publishedCount = 0;
+        for (const comm of targetCommunities) {
+          const seq = await store.getNextSeq(comm.communityId, updatedIdentity.publicKeyHex);
+          const rawBytes = await packDocument(
+            {
+              docType: DocType.MEMB_PROFILE,
+              authorPub: updatedIdentity.publicKey,
+              seq,
+              blocks: [
+                createScopeBlock(comm.communityId),
+                createAuthorNameBlock(updatedIdentity.displayName),
+                ...buildOptionalProfileBlocks(updatedIdentity),
+                createTimestampBlock(nowMs),
+              ],
+            },
+            updatedIdentity.privateKey,
+          );
+          await publishAndStore(comm.communityId, comm.relays, rawBytes);
+          publishedCount += 1;
+        }
+
+        return publishedCount > 0
+          ? `Perfil atualizado e publicado em ${publishedCount} comunidade(s).`
+          : 'Perfil local atualizado.';
+      }),
+    [
+      communities,
+      identity,
+      projection?.activeConfig?.mediaServerUrl,
+      publishAndStore,
+      runAction,
+      selectedCommunity,
+    ],
+  );
+
   const resetAllData = useCallback(
     () =>
       runAction(async () => {
@@ -2293,6 +2427,7 @@ export function useExplorer(options?: UseExplorerOptions) {
     listAllChatFiles,
     seedLargeDataset,
     uploadCommunityMedia,
+    updateMyProfile,
     resetAllData,
     notifyStatus,
     getLocalStore,

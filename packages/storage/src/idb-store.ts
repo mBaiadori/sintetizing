@@ -15,6 +15,7 @@ import {
   CommunityRecord,
   HiddenDocRecord,
   LocalIdentity,
+  LocalProfilePatch,
   LocalStoreOptions,
   ProposalDraftRecord,
   SavePacketResult,
@@ -214,13 +215,26 @@ export class SintetizeLocalStore {
   }
 
   public async updateDisplayName(displayName: string): Promise<LocalIdentity> {
+    return this.updateProfile({ displayName });
+  }
+
+  public async updateProfile(patch: LocalProfilePatch): Promise<LocalIdentity> {
     const current = await this.getIdentity();
     if (!current) {
-      return this.createIdentity(displayName);
+      return this.createIdentity(patch.displayName ?? 'Membro');
     }
     const updated: LocalIdentity = {
       ...current,
-      displayName: displayName.trim() || current.displayName,
+      displayName:
+        patch.displayName !== undefined
+          ? patch.displayName.trim() || current.displayName
+          : current.displayName,
+      avatarSha256:
+        patch.avatarSha256 !== undefined ? patch.avatarSha256 : (current.avatarSha256 ?? null),
+      contactEmail:
+        patch.contactEmail !== undefined ? patch.contactEmail : (current.contactEmail ?? null),
+      contactPhone:
+        patch.contactPhone !== undefined ? patch.contactPhone : (current.contactPhone ?? null),
     };
     const db = await this.open();
     const tx = db.transaction(STORE_IDENTITY, 'readwrite');

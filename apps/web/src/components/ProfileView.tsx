@@ -4,18 +4,30 @@ import type {
   ProposalSummaryView,
 } from '@sintetizing/domain';
 import type { LocalIdentity } from '@sintetizing/storage';
-import { useMemo, useState } from 'react';
-import { formatDateMs, getInitials, shortHex } from '../utils/format.js';
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDateMs, shortHex } from '../utils/format.js';
 import { buildMemberCommunityReport } from '../utils/member-metrics.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
-import { Badge, Button, type BadgeProps } from './ui/index.js';
+import { Badge, Button, Field, Input, MemberAvatar, type BadgeProps } from './ui/index.js';
+
+export interface ProfileUpdatePayload {
+  readonly displayName: string;
+  readonly avatarFile?: File | null;
+  readonly removeAvatar?: boolean;
+  readonly contactEmail?: string | null;
+  readonly contactPhone?: string | null;
+  readonly scopeAllCommunities?: boolean;
+}
 
 export interface ProfileViewProps {
   readonly identity: LocalIdentity;
   readonly selectedCommunityTitle: string | null;
+  readonly communitiesCount: number;
   readonly projection: CommunityProjection | null;
+  readonly isBusy: boolean;
   readonly sidebarCollapsed: boolean;
   readonly onToggleSidebar: () => void;
+  readonly onUpdateProfile: (input: ProfileUpdatePayload) => Promise<void>;
   readonly onOpenProposal: (scope: string, targetHashHex: string) => void;
   readonly onOpenTemplate: (categoryId: string | null, templateId: string) => void;
   readonly onOpenInvestments: () => void;
@@ -103,9 +115,12 @@ function getProposalBadge(proposal: ProposalSummaryView): {
 export function ProfileView({
   identity,
   selectedCommunityTitle,
+  communitiesCount,
   projection,
+  isBusy,
   sidebarCollapsed,
   onToggleSidebar,
+  onUpdateProfile,
   onOpenProposal,
   onOpenTemplate,
   onOpenInvestments,
@@ -113,6 +128,78 @@ export function ProfileView({
   onNotifyStatus,
 }: ProfileViewProps) {
   const [activeTab, setActiveTab] = useState<ProfileTab>('picks');
+  const [isEditing, setIsEditing] = useState(false);
+  const [nameInput, setNameInput] = useState(identity.displayName);
+  const [emailInput, setEmailInput] = useState(identity.contactEmail ?? '');
+  const [phoneInput, setPhoneInput] = useState(identity.contactPhone ?? '');
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [scopeAllCommunities, setScopeAllCommunities] = useState(true);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pendingPreviewUrl) {
+        URL.revokeObjectURL(pendingPreviewUrl);
+      }
+    };
+  }, [pendingPreviewUrl]);
+
+  const startEditing = () => {
+    setNameInput(identity.displayName);
+    setEmailInput(identity.contactEmail ?? '');
+    setPhoneInput(identity.contactPhone ?? '');
+    setPendingAvatarFile(null);
+    if (pendingPreviewUrl) {
+      URL.revokeObjectURL(pendingPreviewUrl);
+      setPendingPreviewUrl(null);
+    }
+    setRemoveAvatar(false);
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setPendingAvatarFile(null);
+    if (pendingPreviewUrl) {
+      URL.revokeObjectURL(pendingPreviewUrl);
+      setPendingPreviewUrl(null);
+    }
+    setRemoveAvatar(false);
+    setIsEditing(false);
+  };
+
+  const handleAvatarSelected = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+    if (pendingPreviewUrl) {
+      URL.revokeObjectURL(pendingPreviewUrl);
+    }
+    setPendingAvatarFile(file);
+    setPendingPreviewUrl(URL.createObjectURL(file));
+    setRemoveAvatar(false);
+  };
+
+  const handleSaveProfile = async () => {
+    await onUpdateProfile({
+      displayName: nameInput,
+      avatarFile: pendingAvatarFile,
+      removeAvatar,
+      contactEmail: emailInput.trim() || null,
+      contactPhone: phoneInput.trim() || null,
+      scopeAllCommunities,
+    });
+    setPendingAvatarFile(null);
+    if (pendingPreviewUrl) {
+      URL.revokeObjectURL(pendingPreviewUrl);
+      setPendingPreviewUrl(null);
+    }
+    setRemoveAvatar(false);
+    setIsEditing(false);
+  };
   const [copiedId, setCopiedId] = useState(false);
 
   const myPubHex = identity.publicKeyHex;
@@ -258,16 +345,32 @@ export function ProfileView({
           {/* Cabeçalho plano de identidade */}
           <section className="flex flex-col gap-3 border-b border-border-subtle pb-4">
             <div className="flex min-w-0 items-center gap-3.5">
-              <span className="profile-avatar-lg shrink-0" aria-hidden="true">
-                {getInitials(identity.displayName, 'EU')}
-              </span>
+              <MemberAvatar
+                displayName={identity.displayName}
+                avatarSha256={
+                  removeAvatar ? null : (myMember?.avatarSha256 ?? identity.avatarSha256)
+                }
+                previewUrl={pendingPreviewUrl}
+                fallbackInitials="EU"
+                className="profile-avatar-lg shrink-0"
+              />
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="m-0 truncate text-lg font-semibold text-on-surface">
-                    {identity.displayName}
-                  </h2>
-                  {myMember?.isFounder && <Badge variant="primary">Fundador</Badge>}
-                  {memberBadge && <Badge variant={memberBadge.variant}>{memberBadge.label}</Badge>}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="m-0 truncate text-lg font-semibold text-on-surface">
+                      {identity.displayName}
+                    </h2>
+                    {myMember?.isFounder && <Badge variant="primary">Fundador</Badge>}
+                    {memberBadge && (
+                      <Badge variant={memberBadge.variant}>{memberBadge.label}</Badge>
+                    )}
+                  </div>
+                  {!isEditing && (
+                    <Button variant="ghost" size="sm" onClick={startEditing}>
+                      <MaterialIcon name="edit" className="gov-icon-xs" />
+                      Editar perfil
+                    </Button>
+                  )}
                 </div>
                 <p className="m-0 mt-0.5 text-sm text-on-surface-variant">
                   {selectedCommunityTitle ?? 'Nenhuma comunidade selecionada'}
@@ -277,8 +380,141 @@ export function ProfileView({
                     </span>
                   )}
                 </p>
+                {(identity.contactEmail || identity.contactPhone) && !isEditing && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
+                    {identity.contactEmail && (
+                      <a
+                        href={`mailto:${identity.contactEmail}`}
+                        className="inline-flex items-center gap-1 text-on-surface-variant hover:text-primary"
+                      >
+                        <MaterialIcon name="mail" className="gov-icon-xs" />
+                        <span>{identity.contactEmail}</span>
+                      </a>
+                    )}
+                    {identity.contactPhone && (
+                      <a
+                        href={`tel:${identity.contactPhone}`}
+                        className="inline-flex items-center gap-1 text-on-surface-variant hover:text-primary"
+                      >
+                        <MaterialIcon name="chat" className="gov-icon-xs" />
+                        <span>{identity.contactPhone}</span>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
+
+            {isEditing && (
+              <div className="mt-1 flex flex-col gap-3 rounded-lg border border-border-subtle bg-surface-muted/40 p-3.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={handleAvatarSelected}
+                  />
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <MaterialIcon name="image" className="gov-icon-xs" />
+                    {identity.avatarSha256 || pendingPreviewUrl ? 'Trocar foto' : 'Adicionar foto'}
+                  </Button>
+                  {(identity.avatarSha256 || pendingPreviewUrl) && !removeAvatar && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setPendingAvatarFile(null);
+                        if (pendingPreviewUrl) {
+                          URL.revokeObjectURL(pendingPreviewUrl);
+                          setPendingPreviewUrl(null);
+                        }
+                        setRemoveAvatar(true);
+                      }}
+                    >
+                      Remover foto
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Nome de exibição">
+                    <Input
+                      value={nameInput}
+                      maxLength={64}
+                      placeholder="Seu nome"
+                      onChange={(e) => setNameInput(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="E-mail (opcional)">
+                    <Input
+                      type="email"
+                      value={emailInput}
+                      maxLength={120}
+                      placeholder="voce@exemplo.com"
+                      onChange={(e) => setEmailInput(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Telefone (opcional)">
+                    <Input
+                      type="tel"
+                      value={phoneInput}
+                      maxLength={32}
+                      placeholder="+55 11 99999-9999"
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <p className="m-0 text-xs text-on-surface-variant">
+                  Nome, foto e contatos opcionais são publicados no protocolo (.memb) e ficam
+                  visíveis para os membros da comunidade nos relays.
+                </p>
+
+                {communitiesCount > 1 && (
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-on-surface">
+                    <input
+                      type="checkbox"
+                      checked={scopeAllCommunities}
+                      onChange={(e) => setScopeAllCommunities(e.target.checked)}
+                    />
+                    <span>
+                      Aplicar também nas outras {communitiesCount - 1} comunidade(s) em que
+                      participo
+                    </span>
+                  </label>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={cancelEditing}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={isBusy || !nameInput.trim()}
+                    onClick={() => void handleSaveProfile()}
+                  >
+                    {isBusy ? 'Salvando...' : 'Salvar perfil'}
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {metricChips.length > 0 && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">

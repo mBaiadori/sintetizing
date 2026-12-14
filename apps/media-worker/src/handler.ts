@@ -5,6 +5,7 @@ import {
   extractAdvancedParamsPatch,
   MEDIA_MIME_MAX_BYTES,
   type MediaMimeType,
+  readAuthorAvatarBlock,
   readConfigKindBlock,
   readFieldMediaBlock,
   readMediaOrphanDaysBlock,
@@ -389,39 +390,50 @@ async function handlePinPacket(
     }
   }
 
-  const pinnedHashes: string[] = [];
+  const hashesToPin: string[] = [];
   if (doc.docType === DocType.PROPOSAL || doc.docType === DocType.EXECUTION) {
-    const mediaBlocks = doc.blocks.filter((b) => b.tag === Tag.FIELD_MEDIA);
-    for (const block of mediaBlocks) {
-      const field = readFieldMediaBlock(block);
-      const blocked = await bucket.head(blocklistKey(field.sha256));
-      if (blocked) {
-        continue;
+    for (const block of doc.blocks) {
+      if (block.tag === Tag.FIELD_MEDIA) {
+        hashesToPin.push(readFieldMediaBlock(block).sha256);
       }
-      const existingBlob = await bucket.head(blobKey(field.sha256));
-      if (!existingBlob) {
-        continue;
-      }
-
-      const existingPin = await readJsonFromR2<PinRecord>(bucket, pinKey(field.sha256));
-      const sources = existingPin ? [...existingPin.sources] : [];
-      if (!sources.some((s) => s.docIdHex === docIdHex)) {
-        sources.push({ communityId, docIdHex, pinnedAtMs: nowMs });
-        await writeJsonToR2(bucket, pinKey(field.sha256), {
-          sha256: field.sha256,
-          sources,
-        } satisfies PinRecord);
-        await appendAudit(bucket, {
-          action: 'PIN',
-          sha256: field.sha256,
-          timestampMs: nowMs,
-          communityId,
-          sourceDocId: docIdHex,
-        });
-      }
-      await bucket.delete(pendingKey(field.sha256));
-      pinnedHashes.push(field.sha256);
     }
+  } else if (doc.docType === DocType.MEMB_JOIN || doc.docType === DocType.MEMB_PROFILE) {
+    for (const block of doc.blocks) {
+      if (block.tag === Tag.AUTHOR_AVATAR) {
+        hashesToPin.push(readAuthorAvatarBlock(block));
+      }
+    }
+  }
+
+  const pinnedHashes: string[] = [];
+  for (const sha256 of hashesToPin) {
+    const blocked = await bucket.head(blocklistKey(sha256));
+    if (blocked) {
+      continue;
+    }
+    const existingBlob = await bucket.head(blobKey(sha256));
+    if (!existingBlob) {
+      continue;
+    }
+
+    const existingPin = await readJsonFromR2<PinRecord>(bucket, pinKey(sha256));
+    const sources = existingPin ? [...existingPin.sources] : [];
+    if (!sources.some((s) => s.docIdHex === docIdHex)) {
+      sources.push({ communityId, docIdHex, pinnedAtMs: nowMs });
+      await writeJsonToR2(bucket, pinKey(sha256), {
+        sha256,
+        sources,
+      } satisfies PinRecord);
+      await appendAudit(bucket, {
+        action: 'PIN',
+        sha256,
+        timestampMs: nowMs,
+        communityId,
+        sourceDocId: docIdHex,
+      });
+    }
+    await bucket.delete(pendingKey(sha256));
+    pinnedHashes.push(sha256);
   }
 
   return jsonResponse(env, 200, {

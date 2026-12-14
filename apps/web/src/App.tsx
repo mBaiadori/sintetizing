@@ -1075,9 +1075,12 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
         <ProfileView
           identity={explorer.identity}
           selectedCommunityTitle={communityTitle}
+          communitiesCount={explorer.communities.length}
           projection={projection}
+          isBusy={explorer.busy}
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onUpdateProfile={explorer.updateMyProfile}
           onOpenProposal={handleJumpToProposalFromProfile}
           onOpenTemplate={(categoryId, templateId) => {
             if (!explorer.selectedCommunityId) {
@@ -1508,6 +1511,9 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
                 selectedCommunityId: explorer.selectedCommunityId,
                 selectedCommunityTitle: communityTitle,
                 identityName: explorer.identity.displayName,
+                identityAvatarSha256:
+                  projection?.members.find((m) => m.pubHex === explorer.identity?.publicKeyHex)
+                    ?.avatarSha256 ?? explorer.identity.avatarSha256,
                 syncState: explorer.syncState,
                 categories,
                 subjects: allSubjects,

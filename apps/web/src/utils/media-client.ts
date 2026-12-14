@@ -128,11 +128,16 @@ function stripFileExtension(name: string): string {
   return name.replace(/\.[a-z0-9]{1,6}$/i, '').trim();
 }
 
+const AVATAR_SIZE_PX = 256;
+const AVATAR_MAX_BYTES = 128 * 1024;
+const AVATAR_WEBP_QUALITIES = [0.78, 0.65, 0.5] as const;
+
 async function canvasToWebpBytes(
   bitmap: ImageBitmap,
   targetWidth: number,
   targetHeight: number,
   quality: number,
+  sourceCrop?: { readonly sx: number; readonly sy: number; readonly sSize: number },
 ): Promise<Uint8Array> {
   if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(targetWidth, targetHeight);
@@ -140,7 +145,21 @@ async function canvasToWebpBytes(
     if (!ctx) {
       throw new Error('Contexto 2D indisponível para compressão de imagem.');
     }
-    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    if (sourceCrop) {
+      ctx.drawImage(
+        bitmap,
+        sourceCrop.sx,
+        sourceCrop.sy,
+        sourceCrop.sSize,
+        sourceCrop.sSize,
+        0,
+        0,
+        targetWidth,
+        targetHeight,
+      );
+    } else {
+      ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    }
     const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
     return new Uint8Array(await blob.arrayBuffer());
   }
@@ -152,7 +171,21 @@ async function canvasToWebpBytes(
   if (!ctx) {
     throw new Error('Contexto 2D indisponível para compressão de imagem.');
   }
-  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+  if (sourceCrop) {
+    ctx.drawImage(
+      bitmap,
+      sourceCrop.sx,
+      sourceCrop.sy,
+      sourceCrop.sSize,
+      sourceCrop.sSize,
+      0,
+      0,
+      targetWidth,
+      targetHeight,
+    );
+  } else {
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+  }
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/webp', quality),
   );
@@ -202,6 +235,44 @@ export function clearStagedMediaFile(sha256Hex: string): void {
  * Comprime imagens no navegador (máx. 1280px, WebP 0.70 sem EXIF/GPS, teto 500 KB)
  * ou valida documentos intactos (PDF, MD, TXT, CSV, DOCX, XLSX, ODT, ODS) e calcula o SHA-256 final.
  */
+/**
+ * Recorta ao centro (1:1), redimensiona para 256x256 e converte para WebP sem EXIF.
+ */
+export async function prepareAvatarFileForUpload(file: File): Promise<PreparedMediaFile> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Selecione uma imagem válida (PNG, JPG ou WebP) para o avatar.');
+  }
+  const bitmap = await createImageBitmap(file);
+  try {
+    const sSize = Math.min(bitmap.width, bitmap.height);
+    const sx = Math.floor((bitmap.width - sSize) / 2);
+    const sy = Math.floor((bitmap.height - sSize) / 2);
+    const side = Math.min(AVATAR_SIZE_PX, sSize);
+
+    let chosenBytes: Uint8Array | null = null;
+    for (const quality of AVATAR_WEBP_QUALITIES) {
+      const candidate = await canvasToWebpBytes(bitmap, side, side, quality, { sx, sy, sSize });
+      if (candidate.length <= AVATAR_MAX_BYTES) {
+        chosenBytes = candidate;
+        break;
+      }
+    }
+    if (!chosenBytes) {
+      throw new Error('O avatar excedeu o limite de 128 KB mesmo após compressão WebP.');
+    }
+    return {
+      bytes: chosenBytes,
+      sha256: bytesToHex(sha256(chosenBytes)),
+      mimeType: 'image/webp',
+      sizeBytes: chosenBytes.length,
+      originalSizeBytes: file.size,
+      label: 'avatar.webp',
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+
 export async function prepareMediaFileForUpload(file: File): Promise<PreparedMediaFile> {
   const originalSizeBytes = file.size;
   const docSpec = detectDocumentSpec(file);

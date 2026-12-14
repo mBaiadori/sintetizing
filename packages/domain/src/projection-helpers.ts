@@ -69,6 +69,11 @@ export interface MutableMemberState {
   pubHex: string;
   displayName: string | null;
   displayNameTs: number;
+  avatarSha256: string | null;
+  avatarTs: number;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  contactTs: number;
   isFounder: boolean;
   invitedByPubHex: string | null;
   endorsedByPubHex: string | null;

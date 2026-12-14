@@ -64,6 +64,7 @@ const DOC_TYPE_LABELS: Readonly<Record<string, string>> = {
   EXECUTION: 'Execução',
   MEMB_JOIN: 'Entrada de membro',
   MEMB_LEAVE: 'Saída de membro',
+  MEMB_PROFILE: 'Perfil de membro',
   SNAPSHOT: 'Snapshot de época',
   CHAT_MESSAGE: 'Mensagem de chat',
   CHAT_DRAFT: 'Rascunho compartilhado',

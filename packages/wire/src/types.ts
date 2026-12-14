@@ -32,6 +32,7 @@ export const DocType = {
   PROPOSAL_TEMPLATE: 10,
   INVESTMENT: 11,
   INVESTMENT_PICK: 12,
+  MEMB_PROFILE: 13,
 } as const;
 
 export type DocTypeValue = (typeof DocType)[keyof typeof DocType];
@@ -151,6 +152,9 @@ export const Tag = {
   INVITE_ENDORSEMENTS: 56,
   ORG_ACTION: 57,
   FIELD_SUMMARY: 58,
+  AUTHOR_AVATAR: 59,
+  CONTACT_EMAIL: 60,
+  CONTACT_PHONE: 61,
 } as const;
 
 export const DEFAULT_INVITE_ENDORSEMENTS = 1;

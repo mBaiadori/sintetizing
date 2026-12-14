@@ -133,6 +133,9 @@ export type MemberStatus = 'ACTIVE' | 'INACTIVE' | 'LEFT';
 export interface MemberView {
   readonly pubHex: string;
   readonly displayName: string | null;
+  readonly avatarSha256: string | null;
+  readonly contactEmail: string | null;
+  readonly contactPhone: string | null;
   readonly isFounder: boolean;
   readonly invitedByPubHex: string | null;
   readonly endorsedByPubHex: string | null;

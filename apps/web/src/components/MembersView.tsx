@@ -1,7 +1,7 @@
 import type { CommunityProjection, MemberStatus } from '@sintetizing/domain';
 import { useEffect, useMemo, useState } from 'react';
 import { useDrawerHistory } from '../hooks/useDrawerHistory.js';
-import { getInitials, shortHex } from '../utils/format.js';
+import { shortHex } from '../utils/format.js';
 import {
   buildMemberCommunityReport,
   compareMemberStats,
@@ -11,6 +11,7 @@ import {
 } from '../utils/member-metrics.js';
 import { InvitesDrawer } from './InvitesDrawer.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
+import { MemberAvatar } from './ui/index.js';
 
 export interface MembersViewProps {
   readonly communityId: string;
@@ -159,9 +160,11 @@ export function MembersView({
         key={member.pubHex}
         className="flex items-center gap-3 border-b border-outline-variant/50 px-2 py-2.5"
       >
-        <div className="member-avatar shrink-0" aria-hidden="true">
-          {getInitials(displayName)}
-        </div>
+        <MemberAvatar
+          displayName={displayName}
+          avatarSha256={member.avatarSha256}
+          className="member-avatar shrink-0"
+        />
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -221,6 +224,28 @@ export function MembersView({
                 title: `${stats.investedUnits} unidade(s) investida(s)`,
               })}
           </div>
+          {(member.contactEmail || member.contactPhone) && (
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-on-surface-variant">
+              {member.contactEmail && (
+                <a
+                  href={`mailto:${member.contactEmail}`}
+                  className="inline-flex items-center gap-1 text-on-surface-variant hover:text-primary"
+                >
+                  <MaterialIcon name="mail" className="gov-icon-xs" />
+                  <span>{member.contactEmail}</span>
+                </a>
+              )}
+              {member.contactPhone && (
+                <a
+                  href={`tel:${member.contactPhone}`}
+                  className="inline-flex items-center gap-1 text-on-surface-variant hover:text-primary"
+                >
+                  <MaterialIcon name="chat" className="gov-icon-xs" />
+                  <span>{member.contactPhone}</span>
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );

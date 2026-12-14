@@ -17,7 +17,10 @@ import {
   OrgAction,
   OrgActionValue,
   readActiveMembersTableBlock,
+  readAuthorAvatarBlock,
   readConfigKindBlock,
+  readContactEmailBlock,
+  readContactPhoneBlock,
   readCosignaturesBlock,
   readDeadlineBlock,
   readDeliberationModeBlock,
@@ -1468,6 +1471,11 @@ export async function projectCommunityState(
     pubHex: genesis.authorPubHex,
     displayName: null,
     displayNameTs: -1,
+    avatarSha256: null,
+    avatarTs: -1,
+    contactEmail: null,
+    contactPhone: null,
+    contactTs: -1,
     isFounder: true,
     invitedByPubHex: null,
     endorsedByPubHex: null,
@@ -1808,6 +1816,11 @@ export async function projectCommunityState(
         pubHex: joinEnv.authorPubHex,
         displayName: null,
         displayNameTs: -1,
+        avatarSha256: null,
+        avatarTs: -1,
+        contactEmail: null,
+        contactPhone: null,
+        contactTs: -1,
         isFounder: false,
         invitedByPubHex: inviterHex,
         endorsedByPubHex,
@@ -1859,12 +1872,43 @@ export async function projectCommunityState(
       member.displayNameTs = env.timestampMs;
     }
 
+    const avatarBlock = env.doc.blocks.find((b) => b.tag === Tag.AUTHOR_AVATAR);
+    const emailBlock = env.doc.blocks.find((b) => b.tag === Tag.CONTACT_EMAIL);
+    const phoneBlock = env.doc.blocks.find((b) => b.tag === Tag.CONTACT_PHONE);
+
+    if (env.doc.docType === DocType.MEMB_PROFILE && env.scope === communityId) {
+      if (env.timestampMs >= member.avatarTs) {
+        member.avatarSha256 = avatarBlock ? readAuthorAvatarBlock(avatarBlock) : null;
+        member.avatarTs = env.timestampMs;
+      }
+      if (env.timestampMs >= member.contactTs) {
+        member.contactEmail = emailBlock ? readContactEmailBlock(emailBlock) : null;
+        member.contactPhone = phoneBlock ? readContactPhoneBlock(phoneBlock) : null;
+        member.contactTs = env.timestampMs;
+      }
+    } else {
+      if (avatarBlock && env.timestampMs >= member.avatarTs) {
+        member.avatarSha256 = readAuthorAvatarBlock(avatarBlock);
+        member.avatarTs = env.timestampMs;
+      }
+      if ((emailBlock || phoneBlock) && env.timestampMs >= member.contactTs) {
+        if (emailBlock) {
+          member.contactEmail = readContactEmailBlock(emailBlock);
+        }
+        if (phoneBlock) {
+          member.contactPhone = readContactPhoneBlock(phoneBlock);
+        }
+        member.contactTs = env.timestampMs;
+      }
+    }
+
     if (env.doc.docType === DocType.MEMB_LEAVE && env.scope === communityId) {
       if (env.timestampMs >= member.joinedAtMs) {
         member.leftAtMs = env.timestampMs;
         member.leftSeq = env.doc.seq;
       }
     } else if (
+      env.doc.docType !== DocType.MEMB_PROFILE &&
       (member.leftAtMs === null || env.timestampMs <= member.leftAtMs) &&
       isPlausibleInvtActivity(env, communityId, cmntDrafts, invtTimestampsById, nowMs)
     ) {
@@ -2044,6 +2088,9 @@ export async function projectCommunityState(
       return {
         pubHex: m.pubHex,
         displayName: m.displayName,
+        avatarSha256: m.avatarSha256,
+        contactEmail: m.contactEmail,
+        contactPhone: m.contactPhone,
         isFounder: m.isFounder,
         invitedByPubHex: m.invitedByPubHex,
         endorsedByPubHex: m.endorsedByPubHex,

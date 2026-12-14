@@ -10,4 +10,5 @@ export {
   type InputProps,
   type TextareaProps,
 } from './Field.js';
+export { MemberAvatar, type MemberAvatarProps } from './MemberAvatar.js';
 export { TabList, type TabItem, type TabListProps } from './TabList.js';

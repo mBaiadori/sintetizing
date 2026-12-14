@@ -64,6 +64,8 @@ const MAX_TABLE_ROWS = 200;
 const MAX_TABLE_CELL_BYTES = 500;
 const MAX_TABLE_BLOCK_BYTES = 16384;
 const MAX_CITATION_REF_BYTES = 512;
+const MAX_CONTACT_EMAIL_BYTES = 120;
+const MAX_CONTACT_PHONE_BYTES = 32;
 
 const DOC_TYPE_NAMES: Readonly<Record<number, string>> = {
   [DocType.CONFIG]: 'CONFIG',
@@ -79,6 +81,7 @@ const DOC_TYPE_NAMES: Readonly<Record<number, string>> = {
   [DocType.PROPOSAL_TEMPLATE]: 'PROPOSAL_TEMPLATE',
   [DocType.INVESTMENT]: 'INVESTMENT',
   [DocType.INVESTMENT_PICK]: 'INVESTMENT_PICK',
+  [DocType.MEMB_PROFILE]: 'MEMB_PROFILE',
 };
 
 function validateUtf8Range(value: Uint8Array, label: string, min: number, max: number): void {
@@ -351,6 +354,18 @@ export function validateBlock(block: TLVBlock): void {
       readFieldSummaryBlock(block);
       break;
 
+    case Tag.AUTHOR_AVATAR:
+      assertExactBytes(value, SHA256_BYTES, 'AUTHOR_AVATAR (59)');
+      break;
+
+    case Tag.CONTACT_EMAIL:
+      readContactEmailBlock(block);
+      break;
+
+    case Tag.CONTACT_PHONE:
+      readContactPhoneBlock(block);
+      break;
+
     default:
       break;
   }
@@ -474,6 +489,11 @@ export function validateDocumentStructure(
       assertHasTag(blocks, Tag.SCOPE, 'Documento MEMB_LEAVE (6) requer a tag SCOPE (1).');
       break;
 
+    case DocType.MEMB_PROFILE:
+      assertPositiveSeq(docType, seq);
+      assertHasTag(blocks, Tag.SCOPE, 'Documento MEMB_PROFILE (13) requer a tag SCOPE (1).');
+      break;
+
     case DocType.SNAPSHOT: {
       assertPositiveSeq(docType, seq);
       assertHasTag(blocks, Tag.SCOPE, 'Documento SNAPSHOT (7) requer a tag SCOPE (1).');
@@ -592,6 +612,7 @@ export function getDocumentUniverse(doc: BinaryDocument): DocUniverse {
     }
     case DocType.MEMB_JOIN:
     case DocType.MEMB_LEAVE:
+    case DocType.MEMB_PROFILE:
     case DocType.PICK:
     case DocType.COMMUNITY_PICK:
     case DocType.INVESTMENT_PICK:
@@ -691,6 +712,78 @@ export function createLawArticleBlock(articleNum: number, text: string): TLVBloc
 
 export function createAuthorNameBlock(name: string): TLVBlock {
   return { tag: Tag.AUTHOR_NAME, value: textEncoder.encode(name) };
+}
+
+function validateContactEmailText(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length < 3 || trimmed.length > MAX_CONTACT_EMAIL_BYTES) {
+    throw new Error(
+      `CONTACT_EMAIL (60) inválido: esperado entre 3 e ${MAX_CONTACT_EMAIL_BYTES} caracteres.`,
+    );
+  }
+  if (/[\s<>'"`\\]/.test(trimmed) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    throw new Error('CONTACT_EMAIL (60) inválido: formato de e-mail não permitido.');
+  }
+  return trimmed;
+}
+
+function validateContactPhoneText(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length < 3 || trimmed.length > MAX_CONTACT_PHONE_BYTES) {
+    throw new Error(
+      `CONTACT_PHONE (61) inválido: esperado entre 3 e ${MAX_CONTACT_PHONE_BYTES} caracteres.`,
+    );
+  }
+  if (!/^[+\d()\s.-]+$/.test(trimmed) || !/\d{3,}/.test(trimmed)) {
+    throw new Error('CONTACT_PHONE (61) inválido: use apenas dígitos, espaços ou + - ( ) .');
+  }
+  return trimmed;
+}
+
+export function createAuthorAvatarBlock(sha256Hex: string): TLVBlock {
+  const cleanSha = sha256Hex.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(cleanSha)) {
+    throw new Error('AUTHOR_AVATAR (59) inválido: sha256 deve conter 64 hex chars.');
+  }
+  return { tag: Tag.AUTHOR_AVATAR, value: hexToBytes(cleanSha) };
+}
+
+export function readAuthorAvatarBlock(block: TLVBlock): string {
+  if (block.tag !== Tag.AUTHOR_AVATAR) {
+    throw new Error(`Esperada tag AUTHOR_AVATAR (59), recebida ${block.tag}.`);
+  }
+  assertExactBytes(block.value, SHA256_BYTES, 'AUTHOR_AVATAR (59)');
+  return bytesToHex(block.value);
+}
+
+export function createContactEmailBlock(email: string): TLVBlock {
+  const clean = validateContactEmailText(email);
+  const encoded = textEncoder.encode(clean);
+  validateUtf8Range(encoded, 'CONTACT_EMAIL (60)', 3, MAX_CONTACT_EMAIL_BYTES);
+  return { tag: Tag.CONTACT_EMAIL, value: encoded };
+}
+
+export function readContactEmailBlock(block: TLVBlock): string {
+  if (block.tag !== Tag.CONTACT_EMAIL) {
+    throw new Error(`Esperada tag CONTACT_EMAIL (60), recebida ${block.tag}.`);
+  }
+  validateUtf8Range(block.value, 'CONTACT_EMAIL (60)', 3, MAX_CONTACT_EMAIL_BYTES);
+  return validateContactEmailText(textDecoder.decode(block.value));
+}
+
+export function createContactPhoneBlock(phone: string): TLVBlock {
+  const clean = validateContactPhoneText(phone);
+  const encoded = textEncoder.encode(clean);
+  validateUtf8Range(encoded, 'CONTACT_PHONE (61)', 3, MAX_CONTACT_PHONE_BYTES);
+  return { tag: Tag.CONTACT_PHONE, value: encoded };
+}
+
+export function readContactPhoneBlock(block: TLVBlock): string {
+  if (block.tag !== Tag.CONTACT_PHONE) {
+    throw new Error(`Esperada tag CONTACT_PHONE (61), recebida ${block.tag}.`);
+  }
+  validateUtf8Range(block.value, 'CONTACT_PHONE (61)', 3, MAX_CONTACT_PHONE_BYTES);
+  return validateContactPhoneText(textDecoder.decode(block.value));
 }
 
 export function createQuorumPctBlock(pct: number): TLVBlock {

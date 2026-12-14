@@ -9,10 +9,13 @@ import {
   ConfigKind,
   createActiveCmntHashBlock,
   createActiveMembersTableBlock,
+  createAuthorAvatarBlock,
   createAuthorNameBlock,
   createBodyBlock,
   createCategoryHashBlock,
   createConfigKindBlock,
+  createContactEmailBlock,
+  createContactPhoneBlock,
   createCosignaturesBlock,
   createCutoffHashBlock,
   createDeadlineBlock,
@@ -1363,5 +1366,43 @@ describe('Wire binary TLV smoke suite (.cmnt / .memb / .stze / .snap)', () => {
 
     expect(() => createFieldSummaryBlock({ fieldId: 'sum-empty', text: '' })).toThrow();
     expect(() => createFieldSummaryBlock({ fieldId: 'sum-big', text: 'a'.repeat(513) })).toThrow();
+  });
+
+  it('empacota e valida MEMB_PROFILE com AUTHOR_AVATAR, CONTACT_EMAIL e CONTACT_PHONE', async () => {
+    const alice = await makeKeyPair();
+    const avatarSha = 'a'.repeat(64);
+    const email = 'alice@comunidade.org';
+    const phone = '+55 11 99999-0000';
+
+    const profileBytes = await packDocument(
+      {
+        docType: DocType.MEMB_PROFILE,
+        authorPub: alice.pub,
+        seq: 1,
+        blocks: [
+          createScopeBlock('cmnt-1'),
+          createAuthorNameBlock('Alice'),
+          createAuthorAvatarBlock(avatarSha),
+          createContactEmailBlock(email),
+          createContactPhoneBlock(phone),
+          createTimestampBlock(Date.now()),
+        ],
+      },
+      alice.priv,
+    );
+
+    const doc = await unpackAndVerifyDocument(profileBytes);
+    expect(doc.docType).toBe(DocType.MEMB_PROFILE);
+    const avatarBlock = doc.blocks.find((b) => b.tag === Tag.AUTHOR_AVATAR)!;
+    const emailBlock = doc.blocks.find((b) => b.tag === Tag.CONTACT_EMAIL)!;
+    const phoneBlock = doc.blocks.find((b) => b.tag === Tag.CONTACT_PHONE)!;
+    expect(Buffer.from(avatarBlock.value).toString('hex')).toBe(avatarSha);
+    expect(new TextDecoder().decode(emailBlock.value)).toBe(email);
+    expect(new TextDecoder().decode(phoneBlock.value)).toBe(phone);
+
+    expect(() => createAuthorAvatarBlock('xyz')).toThrow();
+    expect(() => createContactEmailBlock('sem-arroba')).toThrow();
+    expect(() => createContactEmailBlock('a<script>@b.com')).toThrow();
+    expect(() => createContactPhoneBlock('abc')).toThrow();
   });
 });

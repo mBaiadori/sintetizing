@@ -56,6 +56,8 @@ function getDocLabel(env: VerifiedEnvelope): string {
       return 'Entrada de membro';
     case DocType.MEMB_LEAVE:
       return 'Saída de membro';
+    case DocType.MEMB_PROFILE:
+      return 'Perfil de membro';
     case DocType.PICK:
       return 'Apoio (PICK)';
     case DocType.COMMUNITY_PICK:
@@ -85,6 +87,8 @@ function getDocTypeShortName(docType: number): string {
       return 'MEMB_JOIN';
     case DocType.MEMB_LEAVE:
       return 'MEMB_LEAVE';
+    case DocType.MEMB_PROFILE:
+      return 'MEMB_PROFILE';
     case DocType.SNAPSHOT:
       return 'SNAPSHOT';
     case DocType.PROPOSAL_TEMPLATE:
@@ -392,6 +396,7 @@ export function computeDeterministicCuration(params: {
 
       case DocType.MEMB_JOIN:
       case DocType.MEMB_LEAVE:
+      case DocType.MEMB_PROFILE:
         setDisposition(env.docIdHex, 'KEPT', 'MEMBERSHIP_LOG');
         break;
 

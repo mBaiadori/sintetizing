@@ -179,21 +179,22 @@
 
 .home-cat-section[data-depth='0'] > .slack-category-header {
   font-size: 0.875rem;
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .home-cat-section[data-depth='1'] > .slack-category-header {
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .home-cat-section[data-depth='2'] > .slack-category-header {
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: 400;
 }
 
-.home-cat-section--expanded > .slack-category-header {
+.home-cat-section.home-cat-section--expanded > .slack-category-header {
   color: var(--md-sys-color-on-surface);
+  font-weight: 700;
 }
 
 .home-cat-body {
@@ -277,7 +278,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px 12px 6px 2px;
   border: none;
   background: transparent;
@@ -336,7 +337,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 4px;
-  min-height: 40px;
+  min-height: 42px;
   padding: 6px 12px 6px 24px;
   border: none;
   background-color: transparent;

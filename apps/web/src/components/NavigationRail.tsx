@@ -2,7 +2,7 @@ import type { CategorySummaryView, SubjectSummaryView } from '@sintetizing/domai
 import type { CommunityRecord } from '@sintetizing/storage';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { flattenCategoryTree } from '../utils/category-tree.js';
-import { GENERAL_CATEGORY_ID, getInitials } from '../utils/format.js';
+import { GENERAL_CATEGORY_ID } from '../utils/format.js';
 import type { AppRoute } from '../utils/router.js';
 import {
   clampSidebarWidth,
@@ -14,6 +14,7 @@ import {
 import { AppLink } from './AppLink.js';
 import { CommunitySwitcherSheet } from './CommunitySwitcherSheet.js';
 import { MaterialIcon } from './MaterialIcon.js';
+import { MemberAvatar } from './ui/index.js';
 
 export type AppViewMode =
   | 'feed'
@@ -35,6 +36,7 @@ export interface NavigationRailProps {
   readonly selectedCommunityId: string | null;
   readonly selectedCommunityTitle: string | null;
   readonly identityName: string;
+  readonly identityAvatarSha256?: string | null | undefined;
   readonly syncState: 'idle' | 'syncing' | 'live';
   readonly categories: readonly CategorySummaryView[];
   readonly subjects: readonly SubjectSummaryView[];
@@ -99,6 +101,7 @@ export function NavigationRail({
   selectedCommunityId,
   selectedCommunityTitle,
   identityName,
+  identityAvatarSha256,
   syncState,
   categories,
   subjects,
@@ -1069,7 +1072,12 @@ export function NavigationRail({
               title="Meu perfil e histórico de apoios"
               aria-current={activeView === 'profile' ? 'page' : undefined}
             >
-              <span className="sidebar-user__avatar">{getInitials(identityName, 'EU')}</span>
+              <MemberAvatar
+                displayName={identityName}
+                avatarSha256={identityAvatarSha256}
+                fallbackInitials="EU"
+                className="sidebar-user__avatar"
+              />
               <span className="sidebar-user__info">
                 <span className="sidebar-user__name">{identityName}</span>
                 <span className="sidebar-user__status">

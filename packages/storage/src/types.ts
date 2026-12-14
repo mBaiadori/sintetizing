@@ -3,10 +3,20 @@ import type { CitationRelationValue, DocUniverse, MediaMimeType } from '@sinteti
 export interface LocalIdentity {
   readonly id: 'self';
   readonly displayName: string;
+  readonly avatarSha256?: string | null;
+  readonly contactEmail?: string | null;
+  readonly contactPhone?: string | null;
   readonly publicKey: Uint8Array;
   readonly privateKey: Uint8Array;
   readonly publicKeyHex: string;
   readonly createdAtMs: number;
+}
+
+export interface LocalProfilePatch {
+  readonly displayName?: string;
+  readonly avatarSha256?: string | null;
+  readonly contactEmail?: string | null;
+  readonly contactPhone?: string | null;
 }
 
 export interface CommunityRecord {
