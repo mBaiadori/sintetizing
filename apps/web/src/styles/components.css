@@ -201,6 +201,30 @@
   align-items: center;
 }
 
+.action-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.action-footer--between {
+  justify-content: space-between;
+}
+
+.action-footer--divided {
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  padding-top: 12px;
+}
+
+.action-footer__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;

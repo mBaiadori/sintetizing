@@ -10,3 +10,4 @@ export * from './push-policy.js';
 export * from './proposal-content-hash.js';
 export * from './proposal-ai-exchange.js';
 export * from './lexical-similarity.js';
+export * from './proposal-toc.js';

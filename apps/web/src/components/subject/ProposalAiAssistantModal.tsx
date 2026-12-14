@@ -453,10 +453,10 @@ export function ProposalAiAssistantModal({
                 value={manualText}
                 onChange={(e) => setManualText(e.target.value)}
               />
-              <div className="flex justify-end gap-2">
+              <div className="action-footer">
                 <button
                   type="button"
-                  className="btn btn--ghost"
+                  className="btn btn--outlined"
                   onClick={() => {
                     setManualPasteOpen(false);
                     setManualText('');
@@ -475,10 +475,10 @@ export function ProposalAiAssistantModal({
               </div>
             </div>
           )}
-          <div className="border-t border-border-subtle pt-3 text-right">
+          <div className="action-footer action-footer--divided">
             <button
               type="button"
-              className="btn btn--ghost text-xs text-on-surface-variant"
+              className="btn text-on-surface-variant"
               onClick={() => setLocalPromptOpen(true)}
             >
               <MaterialIcon name="tune" />

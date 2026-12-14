@@ -1397,12 +1397,15 @@ function ExplorerApp({ playgroundMode, onEnterPlayground, onExitPlayground }: Ex
             onDeleteDraft={explorer.deleteDraft}
             onSelectProposal={(docIdHex) => {
               if (explorer.selectedCommunityId) {
+                const targetProposal = docIdHex
+                  ? allProposals.find((p) => p.docIdHex.toLowerCase() === docIdHex.toLowerCase())
+                  : undefined;
                 navigate({
                   kind: 'workspace',
                   communityId: explorer.selectedCommunityId,
                   categoryId: selectedCategoryId,
-                  subjectScope: selectedSubjectScope,
-                  proposalId: docIdHex,
+                  subjectScope: targetProposal?.scope ?? selectedSubjectScope,
+                  proposalId: targetProposal?.docIdHex ?? docIdHex,
                   newSubject: false,
                 });
               }

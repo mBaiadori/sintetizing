@@ -1,7 +1,7 @@
 import type { CommunityProjection } from '@sintetizing/domain';
 import type { CommunityRecord, ProposalDraftRecord } from '@sintetizing/storage';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { flattenCategoryTree } from '../utils/category-tree.js';
+import { buildCategoryTree, type CategoryTreeNode } from '../utils/category-tree.js';
 import { GENERAL_CATEGORY_ID } from '../utils/format.js';
 import { formatDraftUpdatedAt } from '../utils/local-drafts.js';
 import type { AppRoute } from '../utils/router.js';
@@ -40,6 +40,8 @@ interface CategoryGroup {
   readonly categoryTitle: string;
   readonly depth: number;
   readonly items: readonly EvaluatedSubjectItem[];
+  readonly totalCount: number;
+  readonly children: readonly CategoryGroup[];
 }
 
 type CategorySortMode = 'alpha' | 'active' | 'recent';
@@ -204,17 +206,29 @@ export function expandHomeCategory(communityId: string, categoryId: string): voi
   saveExpandedCats(communityId, { ...current, [categoryId]: true });
 }
 
+function collectGroupIds(groups: readonly CategoryGroup[]): CategoryGroup[] {
+  const result: CategoryGroup[] = [];
+  for (const group of groups) {
+    result.push(group);
+    if (group.children.length > 0) {
+      result.push(...collectGroupIds(group.children));
+    }
+  }
+  return result;
+}
+
 function resolveDefaultCategoryId(
   communityId: string,
   groups: readonly CategoryGroup[],
   expandedCats: Readonly<Record<string, boolean>>,
 ): string {
-  const validIds = new Set(groups.map((g) => g.categoryId));
+  const flatGroups = collectGroupIds(groups);
+  const validIds = new Set(flatGroups.map((g) => g.categoryId));
   const lastId = loadLastCategoryId(communityId);
   if (lastId && validIds.has(lastId) && expandedCats[lastId]) {
     return lastId;
   }
-  const openGroup = groups.find((g) => expandedCats[g.categoryId]);
+  const openGroup = flatGroups.find((g) => expandedCats[g.categoryId]);
   if (openGroup) {
     return openGroup.categoryId;
   }
@@ -240,6 +254,15 @@ function SubjectRow({
       : item.attention === 'NEW_SUBJECT'
         ? 'Novo assunto'
         : null;
+  const topPicks = item.leadingProposal?.pickCount ?? 0;
+  const missingPicks =
+    item.subject.quorumPct !== null && item.subject.requiredVotes > 0
+      ? Math.max(0, item.subject.requiredVotes - topPicks)
+      : null;
+  const deadlineShortLabel = item.urgency.label.startsWith('Encerra hoje')
+    ? 'hoje'
+    : (/^Encerra em (\d+d)/.exec(item.urgency.label)?.[1] ?? null);
+
   return (
     <button
       type="button"
@@ -255,16 +278,44 @@ function SubjectRow({
             </span>
           )}
           {badgeLabel && <span className="slack-row__attention-badge">{badgeLabel}</span>}
+          {item.urgency.tone === 'consensus' && (
+            <span
+              className="home-row-status home-row-status--consensus"
+              title={item.urgency.label}
+              aria-label={item.urgency.label}
+            >
+              <MaterialIcon name="check_circle" />
+            </span>
+          )}
+          {deadlineShortLabel !== null && item.urgency.tone !== 'consensus' && (
+            <span
+              className={
+                item.urgency.tone === 'warning'
+                  ? 'home-row-status home-row-status--warning'
+                  : 'home-row-status'
+              }
+              title={item.urgency.label}
+              aria-label={item.urgency.label}
+            >
+              <MaterialIcon name="schedule" />
+              <span className="home-row-status__badge">{deadlineShortLabel}</span>
+            </span>
+          )}
+          {item.urgency.tone === 'primary' && missingPicks !== null && missingPicks > 0 && (
+            <span
+              className="home-row-status home-row-status--primary"
+              title={item.urgency.label}
+              aria-label={item.urgency.label}
+            >
+              <MaterialIcon name="how_to_vote" />
+              <span className="home-row-status__badge">{missingPicks}</span>
+            </span>
+          )}
           {hasPicked && (
             <span className="slack-row__picked-icon" title="Você já deu pick neste assunto">
               <MaterialIcon name="pick" filled />
             </span>
           )}
-        </span>
-      </div>
-      <div className="slack-row__meta">
-        <span className={`urgency-cue urgency-cue--${item.urgency.tone}`}>
-          {item.urgency.label}
         </span>
       </div>
     </button>
@@ -474,41 +525,84 @@ export function CommunityHomeView({
       else itemsByCat.set(item.categoryId, [item]);
     }
     const groups: CategoryGroup[] = [];
-    const seenCatIds = new Set<string>();
     const hideEmpty =
       (activeTab !== 'open' && activeTab !== 'all') || searchQuery.trim().length > 0;
     const generalItems = itemsByCat.get(GENERAL_CATEGORY_ID) ?? [];
     if (!hideEmpty || generalItems.length > 0) {
-      seenCatIds.add(GENERAL_CATEGORY_ID);
       groups.push({
         categoryId: GENERAL_CATEGORY_ID,
         categoryTitle: 'Geral',
         depth: 0,
         items: generalItems,
+        totalCount: generalItems.length,
+        children: [],
       });
     }
-    for (const node of flattenCategoryTree(projection.categories, (a, b) => {
+
+    const toGroup = <
+      T extends {
+        readonly docIdHex: string;
+        readonly title: string;
+        readonly timestampMs: number;
+        readonly parentCategoryHashHex: string | null;
+        readonly absorbedIntoHashHex: string | null;
+      },
+    >(
+      node: CategoryTreeNode<T>,
+    ): CategoryGroup | null => {
+      const items = itemsByCat.get(node.category.docIdHex) ?? [];
+      const builtChildren: CategoryGroup[] = [];
+      let childrenTotal = 0;
+      for (const child of node.children) {
+        const childGroup = toGroup(child);
+        if (childGroup) {
+          builtChildren.push(childGroup);
+          childrenTotal += childGroup.totalCount;
+        }
+      }
       if (catSortMode === 'active') {
-        const diff =
-          (itemsByCat.get(b.docIdHex)?.length ?? 0) - (itemsByCat.get(a.docIdHex)?.length ?? 0);
-        if (diff !== 0) return diff;
-      } else if (catSortMode === 'recent') {
+        builtChildren.sort((a, b) => {
+          const diff = b.totalCount - a.totalCount;
+          if (diff !== 0) return diff;
+          return a.categoryTitle.localeCompare(b.categoryTitle, 'pt-BR', { sensitivity: 'base' });
+        });
+      }
+      const totalCount = items.length + childrenTotal;
+      if (hideEmpty && totalCount === 0) {
+        return null;
+      }
+      return {
+        categoryId: node.category.docIdHex,
+        categoryTitle: node.category.title,
+        depth: node.depth,
+        items,
+        totalCount,
+        children: builtChildren,
+      };
+    };
+
+    const tree = buildCategoryTree(projection.categories, (a, b) => {
+      if (catSortMode === 'recent') {
         const diff = b.timestampMs - a.timestampMs;
         if (diff !== 0) return diff;
       }
       return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
-    })) {
-      const cat = node.category;
-      const items = itemsByCat.get(cat.docIdHex) ?? [];
-      if (hideEmpty && items.length === 0) continue;
-      seenCatIds.add(cat.docIdHex);
-      groups.push({
-        categoryId: cat.docIdHex,
-        categoryTitle: cat.title,
-        depth: node.depth,
-        items,
+    });
+
+    const rootGroups: CategoryGroup[] = [];
+    for (const root of tree) {
+      const built = toGroup(root);
+      if (built) rootGroups.push(built);
+    }
+    if (catSortMode === 'active') {
+      rootGroups.sort((a, b) => {
+        const diff = b.totalCount - a.totalCount;
+        if (diff !== 0) return diff;
+        return a.categoryTitle.localeCompare(b.categoryTitle, 'pt-BR', { sensitivity: 'base' });
       });
     }
+
+    groups.push(...rootGroups);
     return groups;
   }, [activeTab, catSortMode, projection, searchQuery, visibleItems]);
 
@@ -695,7 +789,14 @@ export function CommunityHomeView({
                   aria-expanded={draftsExpanded}
                   onClick={() => setDraftsExpanded((prev) => !prev)}
                 >
-                  <MaterialIcon name={draftsExpanded ? 'expand_more' : 'chevron_right'} />
+                  <MaterialIcon
+                    name="chevron_right"
+                    className={
+                      draftsExpanded
+                        ? 'home-cat-chevron home-cat-chevron--expanded'
+                        : 'home-cat-chevron'
+                    }
+                  />
                   <span className="slack-category-header__title">Meus Rascunhos</span>
                   <span className="slack-category-header__count">{visibleDrafts.length}</span>
                 </button>
@@ -740,76 +841,106 @@ export function CommunityHomeView({
               </section>
             )}
 
-            {categoryGroups.map((group) => {
-              const isExpanded = hasSearch ? true : (expandedCats[group.categoryId] ?? false);
-              const isCollapsed = !isExpanded;
-              const rows = isCollapsed ? [] : group.items;
-              return (
-                <section
-                  key={group.categoryId}
-                  className="slack-category-section home-cat-section"
-                  style={
-                    group.depth > 0
-                      ? { paddingLeft: `${Math.min(group.depth, 5) * 16}px` }
-                      : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    className="slack-category-header"
-                    aria-expanded={!isCollapsed}
-                    onClick={() => {
-                      saveLastCategoryId(communityId, group.categoryId);
-                      setExpandedCats((prev) => {
-                        const next = {
-                          ...prev,
-                          [group.categoryId]: !(prev[group.categoryId] ?? false),
-                        };
-                        saveExpandedCats(communityId, next);
-                        return next;
-                      });
-                    }}
+            {(() => {
+              const hasSavedExpandState = Object.keys(expandedCats).length > 0;
+              const autoOpenRootId = !hasSavedExpandState
+                ? (categoryGroups.find((g) => g.totalCount > 0)?.categoryId ??
+                  categoryGroups[0]?.categoryId)
+                : undefined;
+
+              const renderCategoryNode = (group: CategoryGroup) => {
+                const isExpanded = hasSearch
+                  ? true
+                  : hasSavedExpandState
+                    ? (expandedCats[group.categoryId] ?? false)
+                    : group.categoryId === autoOpenRootId;
+                const isCollapsed = !isExpanded;
+                const rows = isCollapsed ? [] : group.items;
+                return (
+                  <section
+                    key={group.categoryId}
+                    data-depth={Math.min(group.depth, 2)}
+                    className={
+                      isExpanded
+                        ? 'slack-category-section home-cat-section home-cat-section--expanded'
+                        : 'slack-category-section home-cat-section'
+                    }
                   >
-                    <MaterialIcon name={isCollapsed ? 'chevron_right' : 'expand_more'} />
-                    <span className="slack-category-header__title">{group.categoryTitle}</span>
-                    <span className="slack-category-header__count">{group.items.length}</span>
-                  </button>
-                  {rows.map((item) => (
-                    <SubjectRow
-                      key={item.subject.docIdHex}
-                      item={item}
-                      hasLocalDraft={draftScopes.has(item.subject.scope)}
-                      onOpenSubject={(catId, scope) => {
-                        saveLastCategoryId(communityId, catId);
-                        onOpenSubject(catId, scope);
-                      }}
-                    />
-                  ))}
-                  {!isCollapsed && (activeTab === 'open' || activeTab === 'all') && (
                     <button
                       type="button"
-                      className="slack-category-add-btn"
-                      disabled={busy}
+                      className="slack-category-header"
+                      aria-expanded={!isCollapsed}
                       onClick={() => {
                         saveLastCategoryId(communityId, group.categoryId);
-                        onRequestNewSubject(group.categoryId);
+                        setExpandedCats((prev) => {
+                          const base = hasSavedExpandState
+                            ? prev
+                            : autoOpenRootId
+                              ? { [autoOpenRootId]: true }
+                              : {};
+                          const currentlyExpanded = base[group.categoryId] ?? false;
+                          const next = {
+                            ...base,
+                            [group.categoryId]: !currentlyExpanded,
+                          };
+                          saveExpandedCats(communityId, next);
+                          return next;
+                        });
                       }}
                     >
-                      <MaterialIcon name="add" />
-                      <span>Novo assunto</span>
+                      <MaterialIcon
+                        name="chevron_right"
+                        className={
+                          isCollapsed
+                            ? 'home-cat-chevron'
+                            : 'home-cat-chevron home-cat-chevron--expanded'
+                        }
+                      />
+                      <span className="slack-category-header__title">{group.categoryTitle}</span>
+                      <span className="slack-category-header__count">{group.totalCount}</span>
                     </button>
-                  )}
-                </section>
-              );
-            })}
+                    {!isCollapsed && (group.children.length > 0 || rows.length > 0) && (
+                      <div className="home-cat-body">
+                        {group.children.length > 0 && (
+                          <div
+                            className={
+                              group.depth < 4
+                                ? 'home-cat-children home-cat-children--indented'
+                                : 'home-cat-children'
+                            }
+                          >
+                            {group.children.map(renderCategoryNode)}
+                          </div>
+                        )}
+                        {rows.map((item) => (
+                          <SubjectRow
+                            key={item.subject.docIdHex}
+                            item={item}
+                            hasLocalDraft={draftScopes.has(item.subject.scope)}
+                            onOpenSubject={(catId, scope) => {
+                              saveLastCategoryId(communityId, catId);
+                              onOpenSubject(catId, scope);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              };
+
+              return categoryGroups.map(renderCategoryNode);
+            })()}
           </div>
         )}
       </div>
 
-      <div className="home-fab-bar">
+      <div className="workshop-corner-docks" aria-label="Ações da comunidade">
         <button
           type="button"
-          className="home-fab-secondary"
+          className={
+            searchOpen ? 'workshop-corner-btn workshop-corner-btn--active' : 'workshop-corner-btn'
+          }
           onClick={() =>
             setSearchOpen((prev) => {
               if (prev) setSearchQuery('');
@@ -825,7 +956,7 @@ export function CommunityHomeView({
 
         <button
           type="button"
-          className="home-fab-secondary"
+          className="workshop-corner-btn"
           disabled={busy || !projection}
           onClick={onRequestNewCategory}
           aria-label="Nova categoria"
@@ -873,7 +1004,11 @@ export function CommunityHomeView({
           )}
           <button
             type="button"
-            className="home-fab-secondary"
+            className={
+              sortMenuOpen
+                ? 'workshop-corner-btn workshop-corner-btn--active'
+                : 'workshop-corner-btn'
+            }
             onClick={() => setSortMenuOpen((prev) => !prev)}
             title={`Ordenar pastas: ${CAT_SORT_LABELS[catSortMode]}`}
             aria-label={`Ordenar pastas: ${CAT_SORT_LABELS[catSortMode]}`}
@@ -885,7 +1020,7 @@ export function CommunityHomeView({
 
         <button
           type="button"
-          className="slack-fab !static"
+          className="workshop-corner-btn workshop-corner-btn--primary"
           disabled={busy || !projection}
           onClick={() =>
             onRequestNewSubject(resolveDefaultCategoryId(communityId, categoryGroups, expandedCats))

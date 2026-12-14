@@ -1,4 +1,8 @@
-import type { MemberView, ProposalSummaryView } from '@sintetizing/domain';
+import {
+  findProposalBacklinks,
+  type MemberView,
+  type ProposalSummaryView,
+} from '@sintetizing/domain';
 import {
   computeHeatInfo,
   formatDateMs,
@@ -9,6 +13,7 @@ import { MaterialIcon } from '../MaterialIcon.js';
 import { ProposalDiffPanel } from '../ProposalDiffPanel.js';
 import { ProposalFieldsRenderer } from '../ProposalDocumentFields.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
+import { ProposalBacklinksSection } from './ProposalBacklinksSection.js';
 import { Button, Drawer } from '../ui/index.js';
 
 export interface ProposalDetailDrawerProps {
@@ -83,6 +88,7 @@ export function ProposalDetailDrawer({
     ? (allProposals.find((item) => item.docIdHex === proposal.parentHashHex) ?? null)
     : null;
   const derivedProposals = allProposals.filter((item) => item.parentHashHex === proposal.docIdHex);
+  const backlinks = findProposalBacklinks(proposal.docIdHex, allProposals);
 
   const supportSummary =
     proposal.quorumPct === null
@@ -213,13 +219,22 @@ export function ProposalDetailDrawer({
               </div>
             )}
 
-            <ProposalFieldsRenderer fields={proposal.fields} />
+            <ProposalFieldsRenderer
+              fields={proposal.fields}
+              resolveProposalById={(id) =>
+                allProposals.find((item) => item.docIdHex.toLowerCase() === id.toLowerCase()) ??
+                null
+              }
+              onNavigateProposal={onSelectProposal}
+            />
 
             <SupportersCollapsible
               supporterPubs={proposal.supporterPubs}
               members={members}
               myPubHex={myPubHex}
             />
+
+            <ProposalBacklinksSection backlinks={backlinks} onNavigateProposal={onSelectProposal} />
 
             {derivedProposals.length > 0 && (
               <section className="stack-xs" aria-label="Melhorias relacionadas">

@@ -4,7 +4,7 @@
   background-color: var(--md-sys-color-surface-container-lowest);
   min-height: 100%;
   padding-top: 4px;
-  padding-bottom: calc(var(--gov-bottom-nav-height) + 88px);
+  padding-bottom: calc(var(--gov-bottom-nav-height) + 118px);
   touch-action: pan-y pinch-zoom;
 }
 
@@ -177,13 +177,108 @@
   border-bottom: 1px solid var(--gov-border-subtle);
 }
 
+.home-cat-section[data-depth='0'] > .slack-category-header {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.home-cat-section[data-depth='1'] > .slack-category-header {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.home-cat-section[data-depth='2'] > .slack-category-header {
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.home-cat-section--expanded > .slack-category-header {
+  color: var(--md-sys-color-on-surface);
+}
+
+.home-cat-body {
+  margin-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 18%, transparent);
+}
+
+.home-cat-children--indented {
+  padding-left: 12px;
+}
+
+.home-cat-children > .slack-category-section:last-child {
+  border-bottom: none;
+}
+
+.home-cat-chevron {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--md-sys-color-outline);
+  opacity: 0.75;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+  flex-shrink: 0;
+}
+
+.home-cat-chevron--expanded {
+  transform: rotate(90deg);
+}
+
+.slack-category-header:hover .home-cat-chevron {
+  opacity: 1;
+}
+
+.home-row-status {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  color: var(--md-sys-color-outline);
+}
+
+.home-row-status .material-symbols-rounded {
+  font-size: 18px;
+}
+
+.home-row-status__badge {
+  position: absolute;
+  top: -1px;
+  right: -4px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+  border-radius: 4px;
+  background-color: var(--md-sys-color-surface-container-lowest);
+}
+
+.home-row-status--consensus {
+  color: var(--gov-success, #2e7d32);
+  opacity: 0.85;
+}
+
+.home-row-status--warning {
+  color: var(--gov-warning, #ed6c02);
+  opacity: 0.9;
+}
+
+.home-row-status--primary {
+  color: var(--gov-primary);
+  opacity: 0.85;
+}
+
+
 .slack-category-header {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 8px 12px 8px 2px;
+  gap: 4px;
+  min-height: 42px;
+  padding: 6px 12px 6px 2px;
   border: none;
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
@@ -239,12 +334,12 @@
   width: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
-  min-height: 56px;
-  padding: 12px 2px 12px 24px;
+  min-height: 40px;
+  padding: 6px 12px 6px 24px;
   border: none;
-  border-bottom: 1px solid var(--gov-border-subtle);
-  background-color: var(--md-sys-color-surface-container-lowest);
+  background-color: transparent;
   color: var(--md-sys-color-on-surface-variant);
   font-family: inherit;
   text-align: left;
@@ -260,7 +355,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .slack-row__title {
@@ -272,7 +367,6 @@
 }
 
 .slack-row--unread .slack-row__title {
-  font-weight: 600;
   color: var(--md-sys-color-on-surface);
 }
 
@@ -371,7 +465,7 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   padding-top: 8px;
   padding-bottom: 8px;
 }

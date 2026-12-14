@@ -58,6 +58,8 @@ export function InvitesDrawer({
   const [showGeneratedInvite, setShowGeneratedInvite] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [showEndorseForm, setShowEndorseForm] = useState(false);
+  const [showAllEndorsers, setShowAllEndorsers] = useState(false);
+  const [endorserSearchQuery, setEndorserSearchQuery] = useState('');
 
   useEffect(() => {
     setInviteSearchQuery('');
@@ -425,27 +427,91 @@ export function InvitesDrawer({
               {projection && isMyMemberActive && !isFounderOnly && requiredEndorsements > 0 && (
                 <div className="rounded-[var(--radius-sm)] border border-outline-variant/60 bg-surface-container/50 px-3 py-2.5 text-xs">
                   {availableEndorsers.length > 0 ? (
-                    <div className="flex flex-col gap-1.5">
-                      <span className="font-medium text-on-surface-variant">
-                        Disponíveis para endossar agora ({availableEndorsers.length}):
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {availableEndorsers.map((m) => {
-                          const label = m.displayName ?? shortHex(m.pubHex);
-                          return (
-                            <span
-                              key={m.pubHex}
-                              className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface px-2 py-0.5 text-[11px] font-medium text-on-surface"
-                            >
-                              <span className="member-avatar h-4 w-4 text-[9px]" aria-hidden="true">
-                                {getInitials(label)}
-                              </span>
-                              <span>{label}</span>
+                    (() => {
+                      const normalizedQuery = endorserSearchQuery.trim().toLowerCase();
+                      const filteredEndorsers = normalizedQuery
+                        ? availableEndorsers.filter((m) => {
+                            const label = (m.displayName ?? shortHex(m.pubHex)).toLowerCase();
+                            return label.includes(normalizedQuery);
+                          })
+                        : availableEndorsers;
+                      const visibleEndorsers =
+                        showAllEndorsers || normalizedQuery
+                          ? filteredEndorsers
+                          : filteredEndorsers.slice(0, 3);
+                      const hasMore = availableEndorsers.length > 3;
+
+                      return (
+                        <div className="flex flex-col gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-on-surface-variant">
+                              Disponíveis para endossar agora ({availableEndorsers.length})
                             </span>
-                          );
-                        })}
-                      </div>
-                    </div>
+                            {hasMore && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowAllEndorsers((prev) => {
+                                    if (prev) setEndorserSearchQuery('');
+                                    return !prev;
+                                  });
+                                }}
+                                className="text-[11px] font-medium text-primary hover:underline"
+                              >
+                                {showAllEndorsers
+                                  ? 'Mostrar menos'
+                                  : `Ver todos (${availableEndorsers.length})`}
+                              </button>
+                            )}
+                          </div>
+
+                          {showAllEndorsers && hasMore && (
+                            <div className="relative">
+                              <MaterialIcon
+                                name="search"
+                                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[14px] text-on-surface-variant"
+                              />
+                              <input
+                                type="text"
+                                value={endorserSearchQuery}
+                                onChange={(e) => setEndorserSearchQuery(e.target.value)}
+                                placeholder="Buscar por nome..."
+                                aria-label="Buscar participante disponível para endossar"
+                                className="w-full rounded-[var(--radius-sm)] border border-outline-variant/70 bg-surface py-1 pl-7 pr-2.5 text-xs text-on-surface placeholder:text-on-surface-variant/70 focus:border-primary focus:outline-none"
+                              />
+                            </div>
+                          )}
+
+                          {visibleEndorsers.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 leading-relaxed text-on-surface">
+                              {visibleEndorsers.map((m, idx) => {
+                                const label = m.displayName ?? shortHex(m.pubHex);
+                                return (
+                                  <span
+                                    key={m.pubHex}
+                                    className="inline-flex items-center gap-2 text-xs font-medium"
+                                  >
+                                    {idx > 0 && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="text-on-surface-variant/45 select-none"
+                                      >
+                                        ·
+                                      </span>
+                                    )}
+                                    <span>{label}</span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <span className="text-on-surface-variant">
+                              Nenhum participante encontrado.
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()
                   ) : (
                     <span className="text-on-surface-variant">
                       Nenhum outro membro ativo disponível para endossar no momento.

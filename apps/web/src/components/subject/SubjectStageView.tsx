@@ -3,10 +3,12 @@ import {
   buildChatSynthesisExportMarkdown,
   buildLexicalCorpus,
   buildProposalDraftExportMarkdown,
+  buildProposalToc,
   buildProposalsLexicalCorpus,
   buildSubjectSynthesisExportMarkdown,
   computeProposalContentHash,
   convertProposalFieldsToTemplateExamples,
+  findProposalBacklinks,
   type ImportedProposalData,
   instantiateTemplateFields,
   type MemberView,
@@ -72,11 +74,13 @@ import {
 } from '../SimilaritySuggestionsBanner.js';
 import { SubjectWorkshopPanel } from '../SubjectWorkshopPanel.js';
 import { SupportersCollapsible } from '../SupportersCollapsible.js';
-import { Button, Dialog, Field, Input } from '../ui/index.js';
+import { Button, Dialog, Drawer, Field, Input } from '../ui/index.js';
 import { type AiAssistantModalMode, ProposalAiAssistantModal } from './ProposalAiAssistantModal.js';
 import { loadLocalAiPromptMd } from '../../services/local-ai-prompt.js';
+import { ProposalBacklinksSection } from './ProposalBacklinksSection.js';
 import { ProposalDocumentEditor } from './ProposalDocumentEditor.js';
 import { ProposalRankedList } from './ProposalRankedList.js';
+import { ProposalTocSidebar } from './ProposalTocSidebar.js';
 import { SubjectStageHeader } from './SubjectStageHeader.js';
 import { TemplatePickerSheet } from './TemplatePickerSheet.js';
 
@@ -254,6 +258,11 @@ export function SubjectStageView(props: SubjectStageViewProps) {
     () => new Map(subjectProposals.map((p) => [p.docIdHex, p])),
     [subjectProposals],
   );
+  const communityProposalsById = useMemo(
+    () => new Map(proposals.map((p) => [p.docIdHex.toLowerCase(), p])),
+    [proposals],
+  );
+  const [tocDrawerOpen, setTocDrawerOpen] = useState(false);
   const leading = subjectProposals[0] ?? null;
   const mySupported = useMemo(
     () =>
@@ -1027,6 +1036,26 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         : (subjectProposals.find((p) => p.docIdHex !== selectedProposal.docIdHex)?.docIdHex ?? null)
     : null;
 
+  const selectedProposalBacklinks = useMemo(
+    () => (selectedProposal ? findProposalBacklinks(selectedProposal.docIdHex, proposals) : []),
+    [proposals, selectedProposal],
+  );
+  const selectedProposalToc = useMemo(
+    () =>
+      selectedProposal
+        ? buildProposalToc(selectedProposal.fields, {
+            hasBacklinks: selectedProposalBacklinks.length > 0,
+          })
+        : [],
+    [selectedProposal, selectedProposalBacklinks.length],
+  );
+  const showProposalToc =
+    Boolean(selectedProposal) && !showDiff && !composer.open && selectedProposalToc.length >= 2;
+
+  useEffect(() => {
+    setTocDrawerOpen(false);
+  }, [selectedProposal?.docIdHex, showDiff]);
+
   const renderProposalDocumentPage = (proposal: ProposalSummaryView) => {
     const authorLabel = proposal.authorName?.trim() || shortHex(proposal.authorPubHex);
     const heat = computeHeatInfo(proposal.pickCount, proposal.requiredVotes);
@@ -1070,89 +1099,106 @@ export function SubjectStageView(props: SubjectStageViewProps) {
           </section>
         )}
 
-        <article
-          hidden={Boolean(showDiff && selectedCompareBaseId)}
-          className="official-proposal-doc official-proposal-doc--seamless"
-          aria-label={proposal.title}
-        >
-          <header className="proposal-detail-header">
-            {hasOriginLabels && (
-              <div className="proposal-origin-labels">
-                {proposal.parentHashHex !== null &&
-                  (parentProposal ? (
-                    <button
-                      type="button"
-                      className="proposal-origin-label proposal-origin-label--clickable"
-                      onClick={() => openProposalPage(parentProposal.docIdHex)}
-                      title={`Abrir proposta original: ${parentProposal.title}`}
-                    >
-                      <MaterialIcon name="fork_right" className="gov-icon-xs" />
-                      <span>Ramificação de “{parentProposal.title}”</span>
-                    </button>
-                  ) : (
-                    <span className="proposal-origin-label">
-                      <MaterialIcon name="fork_right" className="gov-icon-xs" />
-                      <span>Ramificação</span>
+        <div className={showProposalToc ? 'proposal-reading-layout' : undefined}>
+          <article
+            hidden={Boolean(showDiff && selectedCompareBaseId)}
+            className="official-proposal-doc official-proposal-doc--seamless"
+            aria-label={proposal.title}
+          >
+            <header className="proposal-detail-header">
+              {hasOriginLabels && (
+                <div className="proposal-origin-labels">
+                  {proposal.parentHashHex !== null &&
+                    (parentProposal ? (
+                      <button
+                        type="button"
+                        className="proposal-origin-label proposal-origin-label--clickable"
+                        onClick={() => openProposalPage(parentProposal.docIdHex)}
+                        title={`Abrir proposta original: ${parentProposal.title}`}
+                      >
+                        <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                        <span>Ramificação de “{parentProposal.title}”</span>
+                      </button>
+                    ) : (
+                      <span className="proposal-origin-label">
+                        <MaterialIcon name="fork_right" className="gov-icon-xs" />
+                        <span>Ramificação</span>
+                      </span>
+                    ))}
+                  {matchedTemplate && (
+                    <span className="proposal-origin-label proposal-origin-label--template">
+                      <MaterialIcon name="edit_note" className="gov-icon-xs" />
+                      <span>Modelo: {matchedTemplate.title}</span>
                     </span>
-                  ))}
-                {matchedTemplate && (
-                  <span className="proposal-origin-label proposal-origin-label--template">
-                    <MaterialIcon name="edit_note" className="gov-icon-xs" />
-                    <span>Modelo: {matchedTemplate.title}</span>
+                  )}
+                </div>
+              )}
+              <h1 className="proposal-detail-header__title">{proposal.title}</h1>
+              <div className="proposal-detail-header__meta">
+                <span>
+                  {authorLabel} · {formatDateOnly(proposal.timestampMs)}
+                </span>
+                {proposal.deadlineUnixSeconds !== null && (
+                  <span>
+                    {' · '}
+                    {proposal.isVotingOpen ? 'Prazo ' : 'Encerrado '}
+                    {new Date(proposal.deadlineUnixSeconds * 1000).toLocaleDateString('pt-BR', {
+                      day: '2-digit',
+                      month: '2-digit',
+                    })}
                   </span>
                 )}
               </div>
+            </header>
+
+            {proposal.fields.length > 0 ? (
+              <ProposalFieldsRenderer
+                fields={proposal.fields}
+                resolveProposalById={(id) => communityProposalsById.get(id.toLowerCase()) ?? null}
+                onNavigateProposal={(docIdHex) => openProposalPage(docIdHex)}
+              />
+            ) : (
+              bodyText.length > 0 && (
+                <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
+              )
             )}
-            <h1 className="proposal-detail-header__title">{proposal.title}</h1>
-            <div className="proposal-detail-header__meta">
-              <span>
-                {authorLabel} · {formatDateOnly(proposal.timestampMs)}
-              </span>
-              {proposal.deadlineUnixSeconds !== null && (
-                <span>
-                  {' · '}
-                  {proposal.isVotingOpen ? 'Prazo ' : 'Encerrado '}
-                  {new Date(proposal.deadlineUnixSeconds * 1000).toLocaleDateString('pt-BR', {
-                    day: '2-digit',
-                    month: '2-digit',
-                  })}
-                </span>
+
+            <div className="official-proposal-doc__progress">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <strong className="gov-tabular">{supportSummary}</strong>
+              </div>
+              {proposal.quorumPct !== null && (
+                <div className="progress-track" aria-hidden="true">
+                  <div
+                    className={
+                      heat.quorumReached || proposal.status === 'APPROVED'
+                        ? 'progress-fill progress-fill--consensus'
+                        : 'progress-fill'
+                    }
+                    style={{ width: `${heat.quorumProgressPct}%` }}
+                  />
+                </div>
               )}
             </div>
-          </header>
 
-          {proposal.fields.length > 0 ? (
-            <ProposalFieldsRenderer fields={proposal.fields} />
-          ) : (
-            bodyText.length > 0 && (
-              <div className="official-proposal-doc__fields whitespace-pre-wrap">{bodyText}</div>
-            )
+            <SupportersCollapsible
+              supporterPubs={proposal.supporterPubs}
+              members={members}
+              myPubHex={myPubHex}
+            />
+
+            <ProposalBacklinksSection
+              backlinks={selectedProposalBacklinks}
+              onNavigateProposal={(docIdHex) => openProposalPage(docIdHex)}
+            />
+          </article>
+
+          {showProposalToc && (
+            <aside className="proposal-toc-desktop" aria-label="Sumário da proposta">
+              <ProposalTocSidebar entries={selectedProposalToc} />
+            </aside>
           )}
-
-          <div className="official-proposal-doc__progress">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <strong className="gov-tabular">{supportSummary}</strong>
-            </div>
-            {proposal.quorumPct !== null && (
-              <div className="progress-track" aria-hidden="true">
-                <div
-                  className={
-                    heat.quorumReached || proposal.status === 'APPROVED'
-                      ? 'progress-fill progress-fill--consensus'
-                      : 'progress-fill'
-                  }
-                  style={{ width: `${heat.quorumProgressPct}%` }}
-                />
-              </div>
-            )}
-          </div>
-
-          <SupportersCollapsible
-            supporterPubs={proposal.supporterPubs}
-            members={members}
-            myPubHex={myPubHex}
-          />
-        </article>
+        </div>
       </div>
     );
   };
@@ -1173,7 +1219,11 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         />
       )}
 
-      <div className="subject-stage-body">
+      <div
+        className={
+          showProposalToc ? 'subject-stage-body subject-stage-body--with-toc' : 'subject-stage-body'
+        }
+      >
         {composer.open ? (
           <div className="stack gap-2.5">
             <ProposalDocumentEditor
@@ -1443,6 +1493,47 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         </>
       ) : selectedProposal && showDiff ? null : selectedProposal ? (
         <div className="workshop-corner-docks" aria-label="Ações da proposta">
+          {props.onCreateProposalTemplate && selectedProposal.fields.length > 0 && (
+            <button
+              type="button"
+              className="workshop-corner-btn"
+              aria-label="Criar modelo a partir desta proposta"
+              title="Criar modelo desta proposta"
+              disabled={busy}
+              onClick={() => openCreateTemplateModal(selectedProposal)}
+            >
+              <MaterialIcon name="edit_note" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="workshop-corner-btn"
+            aria-label="Compartilhar"
+            title="Compartilhar"
+            disabled={busy}
+            onClick={() => void props.onShareProposal(selectedProposal)}
+          >
+            <MaterialIcon name="share" />
+          </button>
+
+          {showProposalToc && (
+            <button
+              type="button"
+              className={
+                tocDrawerOpen
+                  ? 'workshop-corner-btn proposal-toc-mobile-btn workshop-corner-btn--active'
+                  : 'workshop-corner-btn proposal-toc-mobile-btn'
+              }
+              aria-label="Índice da proposta"
+              aria-expanded={tocDrawerOpen}
+              title="Índice da proposta"
+              onClick={() => setTocDrawerOpen((prev) => !prev)}
+            >
+              <MaterialIcon name="list" />
+            </button>
+          )}
+
           {selectedCompareBaseId && (
             <button
               type="button"
@@ -1473,30 +1564,6 @@ export function SubjectStageView(props: SubjectStageViewProps) {
             onClick={() => openComposer(selectedProposal)}
           >
             <MaterialIcon name="fork_right" />
-          </button>
-
-          {props.onCreateProposalTemplate && selectedProposal.fields.length > 0 && (
-            <button
-              type="button"
-              className="workshop-corner-btn"
-              aria-label="Criar modelo a partir desta proposta"
-              title="Criar modelo desta proposta"
-              disabled={busy}
-              onClick={() => openCreateTemplateModal(selectedProposal)}
-            >
-              <MaterialIcon name="edit_note" />
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="workshop-corner-btn"
-            aria-label="Compartilhar"
-            title="Compartilhar"
-            disabled={busy}
-            onClick={() => void props.onShareProposal(selectedProposal)}
-          >
-            <MaterialIcon name="share" />
           </button>
 
           <PickButton
@@ -1829,6 +1896,25 @@ export function SubjectStageView(props: SubjectStageViewProps) {
         subtitle="Você pode conferir os modelos existentes ou continuar criando este modelo."
         items={templateSimilarityItems}
       />
+
+      <Drawer
+        open={tocDrawerOpen && showProposalToc}
+        onOpenChange={setTocDrawerOpen}
+        size="md"
+        closeLabel="Fechar índice"
+        title={
+          <span className="inline-flex items-center gap-2">
+            <MaterialIcon name="list" />
+            <span>Índice da proposta</span>
+          </span>
+        }
+      >
+        <ProposalTocSidebar
+          entries={selectedProposalToc}
+          bare={true}
+          onSelectEntry={() => setTocDrawerOpen(false)}
+        />
+      </Drawer>
     </div>
   );
 }

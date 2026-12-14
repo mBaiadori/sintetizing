@@ -3,6 +3,7 @@ import {
   type DeliberationModeKind,
   detectExternalVideoProvider,
   type ProposalFieldView,
+  type ProposalSummaryView,
 } from '@sintetizing/domain';
 import type { ProposalDraftRecord } from '@sintetizing/storage';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -757,6 +758,8 @@ export function ProposalSingleFieldRenderer({
   renderedTable,
   highlightClassName,
   forceShowLabel = false,
+  resolveProposalById,
+  onNavigateProposal,
 }: {
   readonly field: ProposalFieldView;
   readonly renderedLabel?: ReactNode;
@@ -766,6 +769,8 @@ export function ProposalSingleFieldRenderer({
   readonly renderedTable?: ReactNode;
   readonly highlightClassName?: string | undefined;
   readonly forceShowLabel?: boolean | undefined;
+  readonly resolveProposalById?: ((docIdHex: string) => ProposalSummaryView | null) | undefined;
+  readonly onNavigateProposal?: ((docIdHex: string) => void) | undefined;
 }) {
   const markText = (content: string): ReactNode =>
     highlightClassName && content.length > 0 ? (
@@ -889,7 +894,9 @@ export function ProposalSingleFieldRenderer({
           </strong>
         </div>
       );
-    case 'CITATION':
+    case 'CITATION': {
+      const targetDocId = field.targetDocIdHex?.trim().toLowerCase();
+      const targetProposal = targetDocId ? (resolveProposalById?.(targetDocId) ?? null) : null;
       return (
         <div className="proposal-field-link">
           <MaterialIcon name="science" />
@@ -903,11 +910,28 @@ export function ProposalSingleFieldRenderer({
             {field.reference && (
               <span className="proposal-field-card__text text-xs">{markText(field.reference)}</span>
             )}
-            {field.targetDocIdHex && (
-              <span className="proposal-field-link__url gov-tabular text-xs">
-                Documento #{field.targetDocIdHex.slice(0, 12)}
-              </span>
-            )}
+            {targetDocId &&
+              (targetProposal && onNavigateProposal ? (
+                <button
+                  type="button"
+                  className="proposal-citation-target-btn"
+                  onClick={() => onNavigateProposal(targetProposal.docIdHex)}
+                >
+                  <MaterialIcon name="description" className="gov-icon-xs" />
+                  <span className="proposal-citation-target-btn__title">
+                    {targetProposal.title}
+                  </span>
+                  <span className="proposal-citation-target-btn__id gov-tabular">
+                    #{targetDocId.slice(0, 8)}
+                  </span>
+                  <MaterialIcon name="chevron_right" className="gov-icon-xs" />
+                </button>
+              ) : (
+                <span className="proposal-field-link__url gov-tabular text-xs">
+                  Documento #{targetDocId.slice(0, 12)}
+                  {resolveProposalById ? ' (não sincronizado localmente)' : ''}
+                </span>
+              ))}
             {field.url && (
               <a
                 href={field.url}
@@ -921,13 +945,18 @@ export function ProposalSingleFieldRenderer({
           </div>
         </div>
       );
+    }
   }
 }
 
 export function ProposalFieldsRenderer({
   fields,
+  resolveProposalById,
+  onNavigateProposal,
 }: {
   readonly fields: readonly ProposalFieldView[];
+  readonly resolveProposalById?: ((docIdHex: string) => ProposalSummaryView | null) | undefined;
+  readonly onNavigateProposal?: ((docIdHex: string) => void) | undefined;
 }) {
   if (fields.length === 0) {
     return null;
@@ -936,7 +965,17 @@ export function ProposalFieldsRenderer({
   return (
     <div className="proposal-fields-view">
       {fields.map((field) => (
-        <ProposalSingleFieldRenderer key={field.fieldId} field={field} />
+        <div
+          key={field.fieldId}
+          id={`proposal-field-${field.fieldId}`}
+          className="proposal-field-anchor"
+        >
+          <ProposalSingleFieldRenderer
+            field={field}
+            resolveProposalById={resolveProposalById}
+            onNavigateProposal={onNavigateProposal}
+          />
+        </div>
       ))}
     </div>
   );

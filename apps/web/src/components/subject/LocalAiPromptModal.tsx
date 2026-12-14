@@ -84,27 +84,15 @@ export const LocalAiPromptModal: React.FC<LocalAiPromptModalProps> = ({ open, on
         />
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 dark:border-slate-700">
-        <button
-          type="button"
-          onClick={handleResetDefault}
-          className="rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-        >
+      <div className="action-footer action-footer--between action-footer--divided px-5 py-3">
+        <button type="button" onClick={handleResetDefault} className="btn text-on-surface-variant">
           Restaurar padrão
         </button>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
+        <div className="action-footer__group">
+          <button type="button" onClick={onClose} className="btn btn--outlined">
             Cancelar
           </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
-          >
+          <button type="button" onClick={handleSave} className="btn btn--primary">
             Salvar localmente
           </button>
         </div>
