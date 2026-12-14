@@ -914,11 +914,12 @@ export function CommunityHomeView({
                           }
                         />
                         {folderIcon && (
-                          <MaterialIcon
-                            name={folderIcon}
+                          <span
                             className="home-cat-custom-icon"
                             style={appearance?.color ? { color: appearance.color } : undefined}
-                          />
+                          >
+                            <MaterialIcon name={folderIcon} />
+                          </span>
                         )}
                         <span className="slack-category-header__title">{group.categoryTitle}</span>
                         <span className="slack-category-header__count">{group.totalCount}</span>
@@ -935,7 +936,7 @@ export function CommunityHomeView({
                           })
                         }
                       >
-                        <MaterialIcon name="palette" className="gov-icon-xs" />
+                        <MaterialIcon name="edit" className="gov-icon-xs" />
                       </button>
                     </div>
                     {!isCollapsed && (group.children.length > 0 || rows.length > 0) && (

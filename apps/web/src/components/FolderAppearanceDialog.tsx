@@ -39,11 +39,12 @@ export function FolderAppearanceDialog({
     >
       <div className="folder-appearance-body">
         <div className="folder-appearance-preview">
-          <MaterialIcon
-            name={selectedIcon ?? 'folder_open'}
+          <span
             className="folder-appearance-preview__icon"
             style={selectedColor ? { color: selectedColor } : undefined}
-          />
+          >
+            <MaterialIcon name={selectedIcon ?? 'folder_open'} />
+          </span>
           <span className="folder-appearance-preview__title">{categoryTitle}</span>
         </div>
 
@@ -76,10 +77,9 @@ export function FolderAppearanceDialog({
                   aria-pressed={active}
                   onClick={() => setSelectedIcon(active ? undefined : iconName)}
                 >
-                  <MaterialIcon
-                    name={iconName}
-                    style={active && selectedColor ? { color: selectedColor } : undefined}
-                  />
+                  <span style={active && selectedColor ? { color: selectedColor } : undefined}>
+                    <MaterialIcon name={iconName} />
+                  </span>
                 </button>
               );
             })}
