@@ -4,6 +4,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import {
+  buildAnchoredCommunityId,
   calculateDocId,
   ConfigKind,
   createBodyBlock,
@@ -35,11 +36,11 @@ function makeKeyPair() {
 }
 
 async function createJoinedCommunity() {
-  const communityId = 'univ-demo';
   const baseTs = 1_760_000_000_000;
   const founder = await makeKeyPair();
   const alice = await makeKeyPair();
   const bob = await makeKeyPair();
+  const communityId = buildAnchoredCommunityId('univ-demo', founder.pubHex);
 
   const cmnt = await packDocument(
     {

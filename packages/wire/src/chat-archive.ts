@@ -11,6 +11,8 @@ import {
 const CHAT_ARCHIVE_MAGIC = new Uint8Array([0x53, 0x54, 0x5a, 0x45, 0x43, 0x48, 0x41, 0x54]); // "STZECHAT"
 const CHAT_ARCHIVE_VERSION = 1;
 const CHAT_ARCHIVE_HEADER_SIZE = 8 + 1 + 4; // magic (8B) + version (1B) + count (4B)
+export const MAX_CHAT_ARCHIVE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_CHAT_ARCHIVE_PACKETS = 50_000;
 
 export interface CompactChatResult {
   readonly packets: readonly Uint8Array[];
@@ -43,10 +45,7 @@ function isNewerDraftEntry(candidate: IndexedChatEntry, current: IndexedChatEntr
   if (candidate.seq !== current.seq) {
     return candidate.seq > current.seq;
   }
-  if (candidate.timestampMs !== current.timestampMs) {
-    return candidate.timestampMs > current.timestampMs;
-  }
-  return candidate.docIdHex > current.docIdHex;
+  return candidate.docIdHex.localeCompare(current.docIdHex) < 0;
 }
 
 /**
@@ -86,6 +85,9 @@ export function decodeChatFile(fileBytes: Uint8Array): Uint8Array[] {
   if (fileBytes.length === 0) {
     return [];
   }
+  if (fileBytes.length > MAX_CHAT_ARCHIVE_BYTES) {
+    throw new Error(`Arquivo .chat excede o limite máximo de ${MAX_CHAT_ARCHIVE_BYTES} bytes.`);
+  }
   if (fileBytes.length < CHAT_ARCHIVE_HEADER_SIZE) {
     throw new Error('Arquivo .chat truncado: cabeçalho incompleto.');
   }
@@ -101,6 +103,9 @@ export function decodeChatFile(fileBytes: Uint8Array): Uint8Array[] {
 
   const view = new DataView(fileBytes.buffer, fileBytes.byteOffset, fileBytes.byteLength);
   const count = view.getUint32(9, false);
+  if (count > MAX_CHAT_ARCHIVE_PACKETS) {
+    throw new Error(`Arquivo .chat excede o limite máximo de ${MAX_CHAT_ARCHIVE_PACKETS} pacotes.`);
+  }
   const packets: Uint8Array[] = [];
   let offset = CHAT_ARCHIVE_HEADER_SIZE;
 
@@ -110,7 +115,11 @@ export function decodeChatFile(fileBytes: Uint8Array): Uint8Array[] {
     }
     const pktLen = view.getUint32(offset, false);
     offset += 4;
-    if (pktLen > WIRE_CONSTANTS.MAX_PACKET_SIZE || offset + pktLen > fileBytes.length) {
+    if (
+      pktLen < WIRE_CONSTANTS.HEADER_SIZE ||
+      pktLen > WIRE_CONSTANTS.MAX_PACKET_SIZE ||
+      offset + pktLen > fileBytes.length
+    ) {
       throw new Error('Arquivo .chat corrompido: pacote fora dos limites.');
     }
     packets.push(fileBytes.slice(offset, offset + pktLen));

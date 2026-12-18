@@ -14,6 +14,7 @@ import {
 } from '@sintetizing/wire';
 import {
   compareChronological,
+  computeEpochIndex,
   computeQuorumRequired,
   ConfigTimelineEntry,
   extractProposalFields,
@@ -136,9 +137,10 @@ export function collectInvestmentPickRecords(
   verified: readonly VerifiedEnvelope[],
   membersMap: ReadonlyMap<string, MutableMemberState>,
   nowMs: number,
+  maxClockSkewMs: number = MAX_CLOCK_SKEW_MS,
 ): InvestmentPickRecord[] {
   const records: InvestmentPickRecord[] = [];
-  const maxAllowedTs = nowMs + MAX_CLOCK_SKEW_MS;
+  const maxAllowedTs = nowMs + maxClockSkewMs;
 
   for (const env of verified) {
     if (env.doc.docType !== DocType.INVESTMENT_PICK || env.scope !== communityId) {
@@ -197,6 +199,10 @@ export function projectInvestmentLedger(params: {
   readonly configVersions: readonly CommunityConfigVersion[];
   readonly investmentPicks: readonly InvestmentPickRecord[];
   readonly nowMs: number;
+  readonly maxClockSkewMs?: number | undefined;
+  readonly genesisTimestampMs?: number | undefined;
+  readonly epochDays?: number | undefined;
+  readonly maxInvtPerEpoch?: number | undefined;
 }): {
   readonly ledger: InvestmentLedgerView;
   readonly validInvestmentPickIds: ReadonlySet<string>;
@@ -210,6 +216,10 @@ export function projectInvestmentLedger(params: {
     configVersions,
     investmentPicks,
     nowMs,
+    maxClockSkewMs = MAX_CLOCK_SKEW_MS,
+    genesisTimestampMs,
+    epochDays = 30,
+    maxInvtPerEpoch,
   } = params;
 
   const configVersionById = new Map<string, CommunityConfigVersion>();
@@ -244,9 +254,11 @@ export function projectInvestmentLedger(params: {
   }
 
   const genesisActivatedAtMs = timeline[0]!.activatedAtMs;
-  const maxAllowedTs = nowMs + MAX_CLOCK_SKEW_MS;
+  const effectiveGenesisMs = genesisTimestampMs ?? genesisActivatedAtMs;
+  const maxAllowedTs = nowMs + maxClockSkewMs;
   const parsedList: ParsedInvestment[] = [];
   const parsedById = new Map<string, ParsedInvestment>();
+  const invtCountByAuthorEpoch = new Map<string, number>();
 
   for (const env of sortedVerified) {
     if (env.doc.docType !== DocType.INVESTMENT || env.scope !== communityId) {
@@ -268,6 +280,16 @@ export function projectInvestmentLedger(params: {
     );
     if (!activeAtSub.has(env.authorPubHex)) {
       continue;
+    }
+
+    if (maxInvtPerEpoch !== undefined && maxInvtPerEpoch > 0) {
+      const epochIdx = computeEpochIndex(env.timestampMs, effectiveGenesisMs, epochDays);
+      const authorEpochKey = `${env.authorPubHex}#${epochIdx}`;
+      const used = invtCountByAuthorEpoch.get(authorEpochKey) ?? 0;
+      if (used >= maxInvtPerEpoch) {
+        continue;
+      }
+      invtCountByAuthorEpoch.set(authorEpochKey, used + 1);
     }
 
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
@@ -562,15 +584,21 @@ export function projectInvestmentLedger(params: {
         : new Set<string>();
       const requiredVotes = computeQuorumRequired(activeAtEval.size, quorumPct);
 
+      const picksAtEval = new Map<string, InvestmentPickRecord>();
+      for (const pick of chainPicks) {
+        if (pick.timestampMs > evalMs) {
+          continue;
+        }
+        const prev = picksAtEval.get(pick.authorPubHex);
+        if (!prev || isNewerSeqOrTime(pick, prev)) {
+          picksAtEval.set(pick.authorPubHex, pick);
+        }
+      }
+
       const supporterPubs: string[] = [];
       for (const pubHex of activeAtEval) {
-        const latest = runningPicks.get(pubHex);
-        if (
-          latest &&
-          latest.timestampMs <= evalMs &&
-          latest.action === 'SUPPORT' &&
-          latest.targetHex === version.docIdHex
-        ) {
+        const latest = picksAtEval.get(pubHex);
+        if (latest && latest.action === 'SUPPORT' && latest.targetHex === version.docIdHex) {
           supporterPubs.push(pubHex);
         }
       }

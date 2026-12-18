@@ -194,6 +194,22 @@ function getTagValue(event: Event, key: string): string | null {
 }
 
 /**
+ * Verifica se o `kind` do evento Nostr corresponde ao `docType` do pacote TLV.
+ */
+export function isNostrKindConsistentWithDocType(kind: number, docType: number): boolean {
+  if (kind === SINTETIZE_CHAT_NOSTR_KIND) {
+    return docType === DocType.CHAT_MESSAGE;
+  }
+  if (kind === SINTETIZE_DRAFT_NOSTR_KIND) {
+    return docType === DocType.CHAT_DRAFT;
+  }
+  if (kind === SINTETIZE_NOSTR_KIND) {
+    return docType !== DocType.CHAT_MESSAGE && docType !== DocType.CHAT_DRAFT;
+  }
+  return false;
+}
+
+/**
  * Decodifica e valida um evento Nostr (NIP-01 + teto 100 KB + SHA-256 + Ed25519 + TLV).
  */
 export async function decodeAndVerifyNostrEvent(event: Event): Promise<DecodedNostrPacket | null> {
@@ -204,15 +220,18 @@ export async function decodeAndVerifyNostrEvent(event: Event): Promise<DecodedNo
   ) {
     return null;
   }
-  if (!verifyEvent(event)) {
-    return null;
-  }
   if (event.content.length > WIRE_CONSTANTS.MAX_PACKET_SIZE * 1.5) {
     return null;
   }
-
   const communityId = getTagValue(event, 't');
-  if (!communityId) {
+  if (!communityId || communityId.length < 3 || communityId.length > 128) {
+    return null;
+  }
+  const declaredHash = getTagValue(event, 'h');
+  if (!declaredHash || !/^[0-9a-f]{64}$/i.test(declaredHash)) {
+    return null;
+  }
+  if (!verifyEvent(event)) {
     return null;
   }
 
@@ -223,18 +242,31 @@ export async function decodeAndVerifyNostrEvent(event: Event): Promise<DecodedNo
     return null;
   }
 
-  if (rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
+  if (
+    rawBytes.length < WIRE_CONSTANTS.HEADER_SIZE ||
+    rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE
+  ) {
     return null;
   }
 
   const docIdHex = bytesToHex(calculateDocId(rawBytes));
-  const declaredHash = getTagValue(event, 'h');
-  if (declaredHash && declaredHash !== docIdHex) {
+  if (declaredHash.toLowerCase() !== docIdHex) {
     return null;
   }
 
   try {
     const doc = await unpackAndVerifyDocument(rawBytes);
+    if (!isNostrKindConsistentWithDocType(event.kind, doc.docType)) {
+      return null;
+    }
+    const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
+    if (!scopeBlock) {
+      return null;
+    }
+    const scope = readUtf8Block(scopeBlock);
+    if (scope !== communityId && !scope.startsWith(`${communityId}/`)) {
+      return null;
+    }
     const universe = getDocumentUniverse(doc);
     return {
       eventId: event.id,
@@ -300,6 +332,9 @@ export function encodeInviteCode(input: InvitePayload): string {
  */
 export function decodeInviteCode(rawCode: string): InvitePayload {
   const trimmed = rawCode.trim();
+  if (trimmed.length > 16_384) {
+    throw new Error('Código de convite excede o limite máximo permitido.');
+  }
   if (!trimmed.startsWith(INVITE_PREFIX)) {
     throw new Error("Código de convite inválido: esperado prefixo 'stze-inv:'.");
   }
@@ -450,6 +485,43 @@ export function createBlossomUploadAuthHeader(
         ['expiration', String(nowSec + 180)],
       ],
       content: 'Sintetize media upload',
+    },
+    nostrSecret,
+  );
+  const b64 = bytesToBase64(textEncoder.encode(JSON.stringify(authEvent)));
+  return `Nostr ${b64}`;
+}
+
+/**
+ * Gera o cabeçalho `Authorization: Nostr <base64>` (Blossom kind 24242, ação `pin`)
+ * assinado com a chave derivada da comunidade para autenticar `POST /pin`.
+ */
+export function createBlossomPinAuthHeader(
+  ed25519PrivateKey: Uint8Array,
+  communityId: string,
+  docIdHex: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): string {
+  const cleanCommunityId = communityId.trim();
+  if (!cleanCommunityId || cleanCommunityId.length > 128) {
+    throw new Error('communityId inválido para autorização Blossom pin.');
+  }
+  const cleanDocId = docIdHex.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(cleanDocId)) {
+    throw new Error('docIdHex inválido para autorização Blossom pin.');
+  }
+  const nostrSecret = deriveNostrSecretKey(ed25519PrivateKey, cleanCommunityId);
+  const authEvent = finalizeEvent(
+    {
+      kind: BLOSSOM_UPLOAD_AUTH_KIND,
+      created_at: nowSec,
+      tags: [
+        ['t', 'pin'],
+        ['x', cleanDocId],
+        ['c', cleanCommunityId],
+        ['expiration', String(nowSec + 180)],
+      ],
+      content: 'Sintetize media pin',
     },
     nostrSecret,
   );

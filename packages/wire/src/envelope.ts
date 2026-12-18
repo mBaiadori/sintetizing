@@ -53,6 +53,13 @@ export async function packDocument(
     throw new Error(`privateKey deve ter 32 bytes. Recebido: ${privateKey.length}.`);
   }
 
+  const expectedPub = await ed25519.getPublicKeyAsync(privateKey);
+  for (let i = 0; i < expectedPub.length; i += 1) {
+    if (expectedPub[i] !== doc.authorPub[i]) {
+      throw new Error('authorPub não corresponde à privateKey informada.');
+    }
+  }
+
   // Validação estrita de limites de negócio dos blocos e docType antes de assinar
   validateDocumentStructure(doc.docType, doc.seq, doc.blocks);
 
@@ -110,10 +117,16 @@ export async function unpackAndVerifyDocument(bytes: Uint8Array): Promise<Binary
   }
 
   const docType = bytes[1]!;
+  if (docType > 13) {
+    throw new Error(`Tipo de documento desconhecido: ${docType}. Esperado 0..13.`);
+  }
   const authorPub = bytes.slice(2, 34);
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const seq = view.getUint32(34, false);
+  if (seq < 1) {
+    throw new Error(`Documento de tipo ${docType} deve ter seq >= 1. Recebido: ${seq}.`);
+  }
   const signature = bytes.slice(38, 102);
   const tlvBytes = bytes.slice(WIRE_CONSTANTS.HEADER_SIZE);
 

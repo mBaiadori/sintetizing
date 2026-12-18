@@ -66,6 +66,7 @@ export const ConfigKind = {
   CATEGORY: 3,
   TEMPLATE_CATEGORY: 4,
   ORG_SUGGESTION: 5,
+  KEY_REVOCATION: 6,
 } as const;
 
 export type ConfigKindValue = (typeof ConfigKind)[keyof typeof ConfigKind];
@@ -145,6 +146,8 @@ export const Tag = {
   ADVANCED_PARAM: 46,
   KEPT_MERKLE_ROOT: 48,
   PRUNED_MERKLE_ROOT: 49,
+  REVOKED_KEY_PUB: 50,
+  RECOMMENDED_RELAY: 51,
   TEMPLATE_HASH: 52,
   SUBJECT_HASH: 53,
   FIELD_METRIC: 54,

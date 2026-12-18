@@ -93,7 +93,7 @@ export function verifyMerkleProof(
   index: number,
   expectedRoot: Uint8Array,
 ): boolean {
-  if (expectedRoot.length !== 32) {
+  if (expectedRoot.length !== 32 || !Number.isInteger(index) || index < 0) {
     return false;
   }
 
@@ -111,6 +111,10 @@ export function verifyMerkleProof(
       currentHash = hashNode(currentHash, sibling);
     }
     currentIndex = Math.floor(currentIndex / 2);
+  }
+
+  if (currentIndex !== 0) {
+    return false;
   }
 
   for (let i = 0; i < 32; i++) {

@@ -268,6 +268,7 @@ export function ProfileView({
         onOpenInvestments();
         return;
       case 'COMMUNITY':
+      case 'ORG':
         onOpenGovernance();
         return;
     }

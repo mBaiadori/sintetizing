@@ -292,6 +292,14 @@ export class SintetizeLocalStore {
     nowMs = Date.now(),
   ): Promise<SavePacketResult> {
     const doc = await unpackAndVerifyDocument(rawBytes);
+    const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
+    if (!scopeBlock) {
+      throw new Error('Pacote inválido: tag SCOPE (1) ausente.');
+    }
+    const scope = readUtf8Block(scopeBlock);
+    if (scope !== communityId && !scope.startsWith(`${communityId}/`)) {
+      throw new Error('Pacote rejeitado: SCOPE não pertence à comunidade alvo.');
+    }
     const docIdHex = bytesToHex(calculateDocId(rawBytes));
     const universe = getDocumentUniverse(doc);
 
@@ -333,7 +341,20 @@ export class SintetizeLocalStore {
 
     for (let i = 0; i < rawPackets.length; i += 1) {
       const rawBytes = rawPackets[i]!;
-      const doc = await unpackAndVerifyDocument(rawBytes);
+      let doc;
+      try {
+        doc = await unpackAndVerifyDocument(rawBytes);
+      } catch {
+        continue;
+      }
+      const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
+      if (!scopeBlock) {
+        continue;
+      }
+      const scope = readUtf8Block(scopeBlock);
+      if (scope !== communityId && !scope.startsWith(`${communityId}/`)) {
+        continue;
+      }
       const docIdHex = bytesToHex(calculateDocId(rawBytes));
       if (seenInBatch.has(docIdHex)) {
         continue;
@@ -540,6 +561,9 @@ export class SintetizeLocalStore {
       throw new Error('Pacote .chat inválido: tag SCOPE (1) ausente.');
     }
     const subjectScope = readUtf8Block(scopeBlock);
+    if (subjectScope !== communityId && !subjectScope.startsWith(`${communityId}/`)) {
+      throw new Error('Pacote .chat rejeitado: SCOPE não pertence à comunidade alvo.');
+    }
     const docIdHex = bytesToHex(calculateDocId(rawPacket));
     const saved = await this.upsertCompactedChatFile(communityId, subjectScope, [rawPacket], nowMs);
 
@@ -570,6 +594,9 @@ export class SintetizeLocalStore {
         continue;
       }
       const scope = readUtf8Block(scopeBlock);
+      if (scope !== communityId && !scope.startsWith(`${communityId}/`)) {
+        continue;
+      }
       const list = byScope.get(scope);
       if (list) {
         list.push(rawPacket);

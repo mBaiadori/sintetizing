@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './community-id.js';
 export * from './security-defaults.js';
 export * from './tlv.js';
 export * from './invite.js';

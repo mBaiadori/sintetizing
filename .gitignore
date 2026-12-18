@@ -17,5 +17,4 @@ teste-carga-resultado.json
 rede-local/
 .local-r2/
 /demos/
-packages/network/nostr-relay-data/vapid.json
-packages/network/nostr-relay-data/push-subscriptions.json
+packages/network/nostr-relay-data/

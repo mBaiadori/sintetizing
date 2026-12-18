@@ -161,11 +161,16 @@ export class NostrTransport {
     }
 
     const deliveredDocIds = new Set<string>(options.knownDocIds);
+    const seenEventIds = new Set<string>();
     let closed = false;
 
     const params: Parameters<SimplePool['subscribeMany']>[2] = {
-      alreadyHaveEvent: (eventId: string) => deliveredDocIds.has(eventId),
+      alreadyHaveEvent: (eventId: string) => seenEventIds.has(eventId),
       onevent: (event) => {
+        if (seenEventIds.has(event.id)) {
+          return;
+        }
+        seenEventIds.add(event.id);
         void (async () => {
           if (closed) {
             return;

@@ -8,6 +8,7 @@ import type {
 import { encodeInviteCode } from '@sintetizing/network';
 import type { LocalIdentity, SintetizeLocalStore } from '@sintetizing/storage';
 import {
+  buildAnchoredCommunityId,
   calculateDocId,
   COMMUNITY_ADVANCED_DEFAULTS,
   ConfigKind,
@@ -247,7 +248,11 @@ export async function bootstrapPlaygroundCommunity(params: {
 }> {
   const nowMs = Date.now();
   const baseSlug = slugify(params.input.title) || 'comunidade-treino';
-  const communityId = `pg-${baseSlug}-${randomHex(2)}`;
+  const communityId = buildAnchoredCommunityId(
+    `pg-${baseSlug}`,
+    params.humanIdentity.publicKeyHex,
+    randomHex(2),
+  );
   const packets: Uint8Array[] = [];
 
   // 1. Estatuto inicial (.cmnt) criado pela identidade humana do sandbox

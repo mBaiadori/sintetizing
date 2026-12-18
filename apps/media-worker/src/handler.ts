@@ -1,8 +1,10 @@
+import { bytesToHex } from '@noble/hashes/utils';
 import {
   COMMUNITY_ADVANCED_DEFAULTS,
   ConfigKind,
   DocType,
   extractAdvancedParamsPatch,
+  matchesCommunityGenesisAuthor,
   MEDIA_MIME_MAX_BYTES,
   type MediaMimeType,
   readAuthorAvatarBlock,
@@ -21,13 +23,50 @@ import {
   getMaxAllowedUploadBytes,
   inspectMagicBytes,
   parseSha256PathParam,
-  verifyBlossomUploadAuth,
+  resolveCorsOrigin,
+  verifyBlossomActionAuth,
 } from './security.js';
 
 const DAY_MS = 86_400_000;
 const FALLBACK_DEFAULT_ORPHAN_DAYS = COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.defaultValue;
 const FALLBACK_SERVER_MAX_ORPHAN_DAYS = COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.max;
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const RATE_WINDOW_MS = 60_000;
+const MAX_UPLOADS_PER_MIN_PER_PUB = 30;
+const MAX_PINS_PER_MIN_PER_PUB = 60;
+
+const uploadRateByPub = new Map<string, { windowStartMs: number; count: number }>();
+const pinRateByPub = new Map<string, { windowStartMs: number; count: number }>();
+
+function checkPubRate(
+  bucket: Map<string, { windowStartMs: number; count: number }>,
+  pubkey: string,
+  limit: number,
+  nowMs: number,
+): boolean {
+  if (bucket.size > 2_000) {
+    for (const [k, win] of bucket.entries()) {
+      if (nowMs - win.windowStartMs >= RATE_WINDOW_MS) {
+        bucket.delete(k);
+      }
+    }
+  }
+  const existing = bucket.get(pubkey);
+  if (!existing || nowMs - existing.windowStartMs >= RATE_WINDOW_MS) {
+    bucket.set(pubkey, { windowStartMs: nowMs, count: 1 });
+    return true;
+  }
+  if (existing.count >= limit) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
+export function resetMediaRateLimitsForTest(): void {
+  uploadRateByPub.clear();
+  pinRateByPub.clear();
+}
 
 interface PendingRecord {
   readonly sha256: string;
@@ -114,16 +153,19 @@ function parsePositiveIntEnv(raw: string | undefined, fallback: number): number 
   return Number.isInteger(parsed) && parsed >= 1 ? parsed : fallback;
 }
 
-function getCorsHeaders(env: MediaWorkerEnv): Record<string, string> {
+function getCorsHeaders(request: Request, env: MediaWorkerEnv): Record<string, string> {
+  const allowOrigin = resolveCorsOrigin(request.headers.get('Origin'), env.ALLOWED_ORIGINS);
   return {
-    'Access-Control-Allow-Origin': env.ALLOWED_ORIGINS?.trim() || '*',
-    'Access-Control-Allow-Methods': 'GET, HEAD, PUT, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Origin': allowOrigin,
+    ...(allowOrigin !== '*' ? { Vary: 'Origin' } : {}),
+    'Access-Control-Allow-Methods': 'GET, HEAD, PUT, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
     'Access-Control-Max-Age': '86400',
   };
 }
 
 function jsonResponse(
+  request: Request,
   env: MediaWorkerEnv,
   status: number,
   body: Record<string, unknown>,
@@ -134,7 +176,7 @@ function jsonResponse(
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'X-Content-Type-Options': 'nosniff',
-      ...getCorsHeaders(env),
+      ...getCorsHeaders(request, env),
       ...extraHeaders,
     },
   });
@@ -170,7 +212,7 @@ async function handleReadBlob(
   const bucket = env.MEDIA_BUCKET;
   const blocked = await bucket.head(blocklistKey(sha256));
   if (blocked) {
-    return jsonResponse(env, 410, {
+    return jsonResponse(request, env, 410, {
       error: 'Mídia removida por moderação.',
       sha256,
     });
@@ -179,7 +221,7 @@ async function handleReadBlob(
   if (request.method === 'HEAD') {
     const head = await bucket.head(blobKey(sha256));
     if (!head) {
-      return jsonResponse(env, 404, { error: 'Arquivo não encontrado.', sha256 });
+      return jsonResponse(request, env, 404, { error: 'Arquivo não encontrado.', sha256 });
     }
     return new Response(null, {
       status: 200,
@@ -189,19 +231,19 @@ async function handleReadBlob(
         'Cache-Control': IMMUTABLE_CACHE_CONTROL,
         ETag: `"${sha256}"`,
         'X-Content-Type-Options': 'nosniff',
-        ...getCorsHeaders(env),
+        ...getCorsHeaders(request, env),
       },
     });
   }
 
   const obj = await bucket.get(blobKey(sha256));
   if (!obj) {
-    return jsonResponse(env, 404, { error: 'Arquivo não encontrado.', sha256 });
+    return jsonResponse(request, env, 404, { error: 'Arquivo não encontrado.', sha256 });
   }
 
   const bytes = await obj.arrayBuffer();
   const contentType = obj.httpMetadata?.contentType || 'application/octet-stream';
-  const isInlineSafe = contentType === 'image/webp' || contentType === 'application/pdf';
+  const isInlineSafe = contentType === 'image/webp' || contentType === 'image/png';
   return new Response(bytes, {
     status: 200,
     headers: {
@@ -212,7 +254,7 @@ async function handleReadBlob(
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
       ...(isInlineSafe ? {} : { 'Content-Disposition': 'attachment' }),
-      ...getCorsHeaders(env),
+      ...getCorsHeaders(request, env),
     },
   });
 }
@@ -229,23 +271,39 @@ async function handleUpload(
   if (contentLengthHeader !== null) {
     const declared = Number(contentLengthHeader);
     if (!Number.isFinite(declared) || declared < 1 || declared > maxAnyBytes) {
-      return jsonResponse(env, 413, {
+      return jsonResponse(request, env, 413, {
         error: `Tamanho declarado (${contentLengthHeader}) excede o limite máximo de ${maxAnyBytes} bytes.`,
       });
     }
   }
 
+  // Autentica e aplica rate-limit ANTES de ler/hashear/inspecionar o corpo da requisição
+  let auth;
+  try {
+    auth = verifyBlossomActionAuth(request.headers.get('Authorization'), 'upload', nowMs);
+  } catch (err) {
+    return jsonResponse(request, env, 401, {
+      error: err instanceof Error ? err.message : 'Falha na autorização.',
+    });
+  }
+
+  if (!checkPubRate(uploadRateByPub, auth.pubkey, MAX_UPLOADS_PER_MIN_PER_PUB, nowMs)) {
+    return jsonResponse(request, env, 429, {
+      error: 'Limite de uploads por minuto excedido. Aguarde antes de enviar novos arquivos.',
+    });
+  }
+
   const rawBuffer = await request.arrayBuffer();
   const bytes = new Uint8Array(rawBuffer);
   if (bytes.length < 1 || bytes.length > maxAnyBytes) {
-    return jsonResponse(env, 413, {
+    return jsonResponse(request, env, 413, {
       error: `Arquivo com ${bytes.length} bytes fora do intervalo [1..${maxAnyBytes}].`,
     });
   }
 
   const detectedMime = inspectMagicBytes(bytes, request.headers.get('Content-Type'));
   if (!detectedMime) {
-    return jsonResponse(env, 415, {
+    return jsonResponse(request, env, 415, {
       error:
         'Formato não suportado pelos magic bytes. Permitido: WebP, PNG, PDF, MD, TXT, CSV, JSON, BIB, RIS, DOCX, XLSX, ODT e ODS.',
     });
@@ -253,26 +311,22 @@ async function handleUpload(
 
   const mimeLimit = Math.min(MEDIA_MIME_MAX_BYTES[detectedMime], maxAnyBytes);
   if (bytes.length > mimeLimit) {
-    return jsonResponse(env, 413, {
+    return jsonResponse(request, env, 413, {
       error: `Arquivo ${detectedMime} com ${bytes.length} bytes excede o teto de ${mimeLimit} bytes.`,
     });
   }
 
   const sha256 = computeSha256Hex(bytes);
-
-  let auth;
-  try {
-    auth = verifyBlossomUploadAuth(request.headers.get('Authorization'), sha256, nowMs);
-  } catch (err) {
-    return jsonResponse(env, 401, {
-      error: err instanceof Error ? err.message : 'Falha na autorização.',
+  if (sha256 !== auth.expectedHash) {
+    return jsonResponse(request, env, 401, {
+      error: "Hash ['x'] da autorização não confere com o SHA-256 real do arquivo.",
     });
   }
 
   const bucket = env.MEDIA_BUCKET;
   const blocked = await bucket.head(blocklistKey(sha256));
   if (blocked) {
-    return jsonResponse(env, 403, {
+    return jsonResponse(request, env, 403, {
       error: 'Upload recusado: hash bloqueado por moderação.',
       sha256,
     });
@@ -281,7 +335,7 @@ async function handleUpload(
   // Anti-sobrescrita: se o blob já existe, retorna sucesso idempotente sem reescrever
   const existingBlob = await bucket.head(blobKey(sha256));
   if (existingBlob) {
-    return jsonResponse(env, 200, {
+    return jsonResponse(request, env, 200, {
       sha256,
       mimeType: existingBlob.httpMetadata?.contentType ?? detectedMime,
       sizeBytes: existingBlob.size,
@@ -327,7 +381,7 @@ async function handleUpload(
     mimeType: detectedMime,
   });
 
-  return jsonResponse(env, 201, {
+  return jsonResponse(request, env, 201, {
     sha256,
     mimeType: detectedMime,
     sizeBytes: bytes.length,
@@ -340,13 +394,43 @@ async function handlePinPacket(
   env: MediaWorkerEnv,
   nowMs: number,
 ): Promise<Response> {
+  const authHeader = request.headers.get('Authorization') ?? '';
+  const configuredToken = env.ADMIN_TOKEN?.trim();
+  const isAdmin =
+    Boolean(configuredToken) &&
+    authHeader.startsWith('Bearer ') &&
+    constantTimeEqual(authHeader.slice(7).trim(), configuredToken!);
+
+  let pinAuth = null;
+  if (!isAdmin) {
+    try {
+      pinAuth = verifyBlossomActionAuth(authHeader, 'pin', nowMs);
+    } catch (err) {
+      return jsonResponse(request, env, 401, {
+        error: err instanceof Error ? err.message : 'Autorização obrigatória para POST /pin.',
+      });
+    }
+    if (!checkPubRate(pinRateByPub, pinAuth.pubkey, MAX_PINS_PER_MIN_PER_PUB, nowMs)) {
+      return jsonResponse(request, env, 429, {
+        error: 'Limite de requisições de fixação por minuto excedido.',
+      });
+    }
+  }
+
   const rawBytes = new Uint8Array(await request.arrayBuffer());
   if (
     rawBytes.length < WIRE_CONSTANTS.HEADER_SIZE ||
     rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE
   ) {
-    return jsonResponse(env, 400, {
+    return jsonResponse(request, env, 400, {
       error: `Pacote TLV fora dos limites [102..${WIRE_CONSTANTS.MAX_PACKET_SIZE}] bytes.`,
+    });
+  }
+
+  const docIdHex = computeSha256Hex(rawBytes);
+  if (pinAuth && pinAuth.expectedHash !== docIdHex) {
+    return jsonResponse(request, env, 401, {
+      error: "Hash ['x'] da autorização não confere com o docId do pacote TLV.",
     });
   }
 
@@ -354,18 +438,22 @@ async function handlePinPacket(
   try {
     doc = await unpackAndVerifyDocument(rawBytes);
   } catch (err) {
-    return jsonResponse(env, 400, {
+    return jsonResponse(request, env, 400, {
       error: err instanceof Error ? err.message : 'Pacote TLV inválido.',
     });
   }
 
   const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
   if (!scopeBlock) {
-    return jsonResponse(env, 400, { error: 'Pacote sem tag SCOPE.' });
+    return jsonResponse(request, env, 400, { error: 'Pacote sem tag SCOPE.' });
   }
   const scope = readUtf8Block(scopeBlock);
   const communityId = scope.split('/')[0] ?? scope;
-  const docIdHex = computeSha256Hex(rawBytes);
+  if (pinAuth && pinAuth.communityId !== communityId) {
+    return jsonResponse(request, env, 403, {
+      error: 'Comunidade da autorização não confere com o SCOPE do pacote TLV.',
+    });
+  }
   const bucket = env.MEDIA_BUCKET;
 
   let updatedPolicyDays: number | null = null;
@@ -373,19 +461,25 @@ async function handlePinPacket(
     const kindBlock = doc.blocks.find((b) => b.tag === Tag.CONFIG_KIND);
     const kind = kindBlock ? readConfigKindBlock(kindBlock) : ConfigKind.COMMUNITY;
     if (kind === ConfigKind.COMMUNITY) {
-      const advPatch = extractAdvancedParamsPatch(doc.blocks);
-      const orphanBlock = doc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS);
-      const orphanDays =
-        advPatch.mediaOrphanDays ?? (orphanBlock ? readMediaOrphanDaysBlock(orphanBlock) : null);
-      if (orphanDays !== null) {
-        const policy: PolicyRecord = {
-          communityId,
-          orphanDays,
-          docIdHex,
-          updatedAtMs: nowMs,
-        };
-        await writeJsonToR2(bucket, policyKey(communityId), policy);
-        updatedPolicyDays = orphanDays;
+      const hasParent = doc.blocks.some((b) => b.tag === Tag.PARENT_HASH);
+      const authorPubHex = bytesToHex(doc.authorPub);
+      const isAnchoredGenesis =
+        !hasParent && matchesCommunityGenesisAuthor(communityId, authorPubHex);
+      if (isAdmin || isAnchoredGenesis) {
+        const advPatch = extractAdvancedParamsPatch(doc.blocks);
+        const orphanBlock = doc.blocks.find((b) => b.tag === Tag.MEDIA_ORPHAN_DAYS);
+        const orphanDays =
+          advPatch.mediaOrphanDays ?? (orphanBlock ? readMediaOrphanDaysBlock(orphanBlock) : null);
+        if (orphanDays !== null) {
+          const policy: PolicyRecord = {
+            communityId,
+            orphanDays,
+            docIdHex,
+            updatedAtMs: nowMs,
+          };
+          await writeJsonToR2(bucket, policyKey(communityId), policy);
+          updatedPolicyDays = orphanDays;
+        }
       }
     }
   }
@@ -415,6 +509,16 @@ async function handlePinPacket(
     if (!existingBlob) {
       continue;
     }
+    const blobCommunity = existingBlob.customMetadata?.['communityId'];
+    const blobUploader = existingBlob.customMetadata?.['uploaderPub'];
+    if (!isAdmin) {
+      if (blobCommunity && blobCommunity !== communityId) {
+        continue;
+      }
+      if (pinAuth && blobUploader && blobUploader !== pinAuth.pubkey) {
+        continue;
+      }
+    }
 
     const existingPin = await readJsonFromR2<PinRecord>(bucket, pinKey(sha256));
     const sources = existingPin ? [...existingPin.sources] : [];
@@ -436,7 +540,7 @@ async function handlePinPacket(
     pinnedHashes.push(sha256);
   }
 
-  return jsonResponse(env, 200, {
+  return jsonResponse(request, env, 200, {
     docIdHex,
     communityId,
     pinnedHashes,
@@ -452,13 +556,13 @@ async function handleAdminTakedown(
 ): Promise<Response> {
   const configuredToken = env.ADMIN_TOKEN?.trim();
   if (!configuredToken) {
-    return jsonResponse(env, 503, { error: 'ADMIN_TOKEN não configurado neste nó.' });
+    return jsonResponse(request, env, 503, { error: 'ADMIN_TOKEN não configurado neste nó.' });
   }
 
   const authHeader = request.headers.get('Authorization') ?? '';
   const supplied = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!supplied || !constantTimeEqual(supplied, configuredToken)) {
-    return jsonResponse(env, 403, { error: 'Credencial administrativa inválida.' });
+    return jsonResponse(request, env, 403, { error: 'Credencial administrativa inválida.' });
   }
 
   let reason = 'MODERATION_TAKEDOWN';
@@ -489,7 +593,7 @@ async function handleAdminTakedown(
     reason,
   });
 
-  return jsonResponse(env, 200, { removed: true, sha256, reason });
+  return jsonResponse(request, env, 200, { removed: true, sha256, reason });
 }
 
 /**
@@ -567,14 +671,14 @@ export async function handleMediaRequest(
   nowMs = Date.now(),
 ): Promise<Response> {
   if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: getCorsHeaders(env) });
+    return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
   }
 
   const url = new URL(request.url);
   const path = url.pathname;
 
   if (request.method === 'GET' && path === '/health') {
-    return jsonResponse(env, 200, {
+    return jsonResponse(request, env, 200, {
       ok: true,
       maxBytesByMime: MEDIA_MIME_MAX_BYTES,
       defaultOrphanDays: parsePositiveIntEnv(env.DEFAULT_ORPHAN_DAYS, FALLBACK_DEFAULT_ORPHAN_DAYS),
@@ -596,7 +700,7 @@ export async function handleMediaRequest(
   if (request.method === 'DELETE' && path.startsWith('/admin/takedown/')) {
     const sha256 = parseSha256PathParam(path.slice('/admin/takedown/'.length));
     if (!sha256) {
-      return jsonResponse(env, 400, { error: 'SHA-256 inválido.' });
+      return jsonResponse(request, env, 400, { error: 'SHA-256 inválido.' });
     }
     return handleAdminTakedown(request, env, sha256, nowMs);
   }
@@ -608,12 +712,12 @@ export async function handleMediaRequest(
         return handleReadBlob(request, env, sha256);
       }
       if (request.method === 'DELETE') {
-        return jsonResponse(env, 405, {
+        return jsonResponse(request, env, 405, {
           error: 'Exclusão direta pelo cliente não é permitida neste servidor CAS.',
         });
       }
     }
   }
 
-  return jsonResponse(env, 404, { error: 'Rota não encontrada.' });
+  return jsonResponse(request, env, 404, { error: 'Rota não encontrada.' });
 }

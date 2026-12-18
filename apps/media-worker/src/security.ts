@@ -1,10 +1,11 @@
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from '@sintetizing/wire';
-import { type Event, verifyEvent } from 'nostr-tools';
+import { type Event, validateEvent, verifyEvent } from 'nostr-tools';
 
 export const BLOSSOM_AUTH_KIND = 24242;
 const MAX_AUTH_WINDOW_SECONDS = 600;
+const MAX_AUTH_HEADER_B64_LENGTH = 8_192;
 const HEX_64_REGEX = /^[0-9a-f]{64}$/;
 
 export interface VerifiedUploadAuth {
@@ -80,6 +81,51 @@ function isValidJsonText(bytes: Uint8Array): boolean {
   }
 }
 
+function extractZipEntryNames(bytes: Uint8Array): Set<string> | null {
+  const names = new Set<string>();
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // Percorre assinaturas de Local File Header (0x04034b50) ou Central Directory (0x02014b50)
+  for (let i = 0; i + 30 <= bytes.length; i += 1) {
+    if (
+      bytes[i] === 0x50 &&
+      bytes[i + 1] === 0x4b &&
+      bytes[i + 2] === 0x03 &&
+      bytes[i + 3] === 0x04
+    ) {
+      const nameLen = view.getUint16(i + 26, true);
+      if (nameLen > 0 && nameLen <= 512 && i + 30 + nameLen <= bytes.length) {
+        const name = decoder.decode(bytes.subarray(i + 30, i + 30 + nameLen));
+        names.add(name);
+        if (names.size >= 256) {
+          break;
+        }
+      }
+    }
+  }
+  return names.size > 0 ? names : null;
+}
+
+function isValidOfficeZip(bytes: Uint8Array, declared: MediaMimeType): boolean {
+  const entries = extractZipEntryNames(bytes);
+  if (!entries) {
+    return false;
+  }
+  if (declared === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    return entries.has('[Content_Types].xml') && entries.has('word/document.xml');
+  }
+  if (declared === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+    return entries.has('[Content_Types].xml') && entries.has('xl/workbook.xml');
+  }
+  if (
+    declared === 'application/vnd.oasis.opendocument.text' ||
+    declared === 'application/vnd.oasis.opendocument.spreadsheet'
+  ) {
+    return entries.has('mimetype') || entries.has('content.xml');
+  }
+  return false;
+}
+
 /**
  * Detecta e valida o MIME real pelos magic bytes / conteúdo do arquivo
  * (exige correspondência com o Content-Type declarado para Office/ODF, JSON e textos estruturados).
@@ -132,14 +178,15 @@ export function inspectMagicBytes(
 
   const declared = normalizeContentType(declaredContentType);
 
-  // Office Open XML (.docx, .xlsx) e OpenDocument (.odt, .ods): assinatura ZIP PK\x03\x04
+  // Office Open XML (.docx, .xlsx) e OpenDocument (.odt, .ods): ZIP + estrutura interna esperada
   if (
-    bytes.length >= 4 &&
+    bytes.length >= 30 &&
     bytes[0] === 0x50 &&
     bytes[1] === 0x4b &&
     bytes[2] === 0x03 &&
     bytes[3] === 0x04 &&
-    ZIP_OFFICE_MIMES.has(declared as MediaMimeType)
+    ZIP_OFFICE_MIMES.has(declared as MediaMimeType) &&
+    isValidOfficeZip(bytes, declared as MediaMimeType)
   ) {
     return declared as MediaMimeType;
   }
@@ -185,23 +232,28 @@ function findTagValue(tags: readonly string[][], name: string): string | null {
   return null;
 }
 
+export interface ParsedBlossomAuth extends VerifiedUploadAuth {
+  readonly action: string;
+  readonly expectedHash: string;
+}
+
 /**
- * Valida cabeçalho `Authorization: Nostr <base64>` (Blossom kind 24242)
- * exigindo assinatura válida, ação "upload", hash x === expectedSha256,
- * comunidade "c" não vazia e expiração curta.
+ * Valida cabeçalho `Authorization: Nostr <base64>` (Blossom kind 24242) antes de ler/processar o corpo.
+ * Quando `expectedHash` é informado, também exige `['x', expectedHash]`.
  */
-export function verifyBlossomUploadAuth(
+export function verifyBlossomActionAuth(
   authHeader: string | null,
-  expectedSha256: string,
+  expectedAction: 'upload' | 'pin',
   nowMs: number,
-): VerifiedUploadAuth {
+  expectedHash?: string,
+): ParsedBlossomAuth {
   if (!authHeader || !authHeader.startsWith('Nostr ')) {
-    throw new Error('Cabeçalho Authorization: Nostr <base64> obrigatório para upload.');
+    throw new Error(`Cabeçalho Authorization: Nostr <base64> obrigatório para ${expectedAction}.`);
   }
 
   const rawB64 = authHeader.slice('Nostr '.length).trim();
-  if (!rawB64) {
-    throw new Error('Token Nostr vazio.');
+  if (!rawB64 || rawB64.length > MAX_AUTH_HEADER_B64_LENGTH) {
+    throw new Error('Token Nostr vazio ou acima do limite permitido.');
   }
 
   let parsed: unknown;
@@ -211,7 +263,13 @@ export function verifyBlossomUploadAuth(
     throw new Error('Autorização Nostr malformada (Base64/JSON inválido).');
   }
 
-  if (typeof parsed !== 'object' || parsed === null) {
+  if (
+    !validateEvent(parsed) ||
+    !('id' in parsed) ||
+    typeof parsed.id !== 'string' ||
+    !('sig' in parsed) ||
+    typeof parsed.sig !== 'string'
+  ) {
     throw new Error('Evento de autorização Nostr inválido.');
   }
 
@@ -224,13 +282,16 @@ export function verifyBlossomUploadAuth(
   }
 
   const action = findTagValue(event.tags, 't');
-  if (action !== 'upload') {
-    throw new Error("Tag ['t', 'upload'] obrigatória na autorização Blossom.");
+  if (action !== expectedAction) {
+    throw new Error(`Tag ['t', '${expectedAction}'] obrigatória na autorização Blossom.`);
   }
 
-  const tagHash = findTagValue(event.tags, 'x')?.toLowerCase();
-  if (tagHash !== expectedSha256) {
-    throw new Error("Hash ['x'] da autorização não confere com o SHA-256 real do arquivo.");
+  const tagHash = findTagValue(event.tags, 'x')?.toLowerCase() ?? '';
+  if (!HEX_64_REGEX.test(tagHash)) {
+    throw new Error("Tag ['x'] obrigatória com SHA-256 hexadecimal válido.");
+  }
+  if (expectedHash !== undefined && tagHash !== expectedHash.toLowerCase()) {
+    throw new Error("Hash ['x'] da autorização não confere com o SHA-256 real do payload.");
   }
 
   const communityId = findTagValue(event.tags, 'c')?.trim() ?? '';
@@ -253,19 +314,59 @@ export function verifyBlossomUploadAuth(
     eventId: event.id,
     communityId,
     expirationSec,
+    action,
+    expectedHash: tagHash,
   };
+}
+
+/**
+ * Valida cabeçalho `Authorization: Nostr <base64>` (Blossom kind 24242)
+ * exigindo assinatura válida, ação "upload", hash x === expectedSha256,
+ * comunidade "c" não vazia e expiração curta.
+ */
+export function verifyBlossomUploadAuth(
+  authHeader: string | null,
+  expectedSha256: string,
+  nowMs: number,
+): VerifiedUploadAuth {
+  return verifyBlossomActionAuth(authHeader, 'upload', nowMs, expectedSha256);
+}
+
+/**
+ * Resolve o cabeçalho `Access-Control-Allow-Origin` suportando lista separada por vírgula.
+ */
+export function resolveCorsOrigin(
+  requestOrigin: string | null,
+  allowedOriginsEnv: string | undefined,
+): string {
+  const raw = allowedOriginsEnv?.trim();
+  if (!raw || raw === '*') {
+    return '*';
+  }
+  const allowlist = raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (allowlist.length === 0 || allowlist.includes('*')) {
+    return '*';
+  }
+  const reqOrigin = requestOrigin?.trim() ?? '';
+  if (reqOrigin && allowlist.includes(reqOrigin)) {
+    return reqOrigin;
+  }
+  return allowlist[0]!;
 }
 
 /**
  * Comparação em tempo constante para tokens administrativos.
  */
 export function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) {
-    return false;
-  }
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
   }
   return diff === 0;
 }

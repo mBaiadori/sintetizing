@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
-import { createBlossomUploadAuthHeader } from '@sintetizing/network';
+import { createBlossomPinAuthHeader, createBlossomUploadAuthHeader } from '@sintetizing/network';
 import { MEDIA_MIME_MAX_BYTES, type MediaMimeType } from '@sintetizing/wire';
 
 export const IMAGE_MAX_SIDE_PX = 1280;
@@ -92,6 +92,11 @@ export function setMediaServerOverride(url: string): void {
 }
 
 export function resolveMediaServerUrl(communityMediaServerUrl: string | null | undefined): string {
+  // Preferência explícita do usuário neste dispositivo tem prioridade máxima
+  const override = getMediaServerOverride();
+  if (override) {
+    return override;
+  }
   const fromCmnt = communityMediaServerUrl?.trim().replace(/\/+$/g, '');
   if (fromCmnt) {
     return fromCmnt;
@@ -103,19 +108,17 @@ export function resolveMediaServerUrl(communityMediaServerUrl: string | null | u
   if (envUrl) {
     return envUrl;
   }
-  const override = getMediaServerOverride();
-  if (override) {
-    return override;
-  }
   if (typeof window !== 'undefined') {
     if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
       return 'http://127.0.0.1:8787';
     }
     const host = window.location.hostname.toLowerCase();
+    if (host === 'sintetize.app') {
+      return 'https://media.sintetize.app';
+    }
     if (
       (typeof import.meta !== 'undefined' && import.meta.env?.DEV) ||
       host.endsWith('.trycloudflare.com') ||
-      host === 'sintetize.app' ||
       host.endsWith('.sintetize.app')
     ) {
       return `${window.location.origin}/media`;
@@ -516,6 +519,7 @@ export async function uploadPreparedMedia(params: {
 export async function notifyMediaServerPin(
   serverUrl: string,
   signedPacketBytes: Uint8Array,
+  auth?: { readonly communityId: string; readonly ed25519PrivateKey: Uint8Array },
 ): Promise<void> {
   const baseUrl = serverUrl.trim().replace(/\/+$/g, '');
   if (!baseUrl) {
@@ -523,9 +527,18 @@ export async function notifyMediaServerPin(
   }
   try {
     const body = new Uint8Array(signedPacketBytes).buffer;
+    const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+    if (auth) {
+      const docIdHex = bytesToHex(sha256(signedPacketBytes));
+      headers['Authorization'] = createBlossomPinAuthHeader(
+        auth.ed25519PrivateKey,
+        auth.communityId,
+        docIdHex,
+      );
+    }
     await fetch(`${baseUrl}/pin`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers,
       body,
     });
   } catch {

@@ -135,6 +135,7 @@ export function InlineMediaDocumentPreview({
       {payload?.kind === 'pdf' && (
         <iframe
           src={payload.url}
+          sandbox=""
           title={label || 'Visualização de PDF'}
           className="h-[360px] w-full rounded-[var(--radius-xs)] border border-outline-variant bg-white"
         />

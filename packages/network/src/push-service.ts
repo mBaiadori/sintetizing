@@ -21,7 +21,7 @@ import {
   unpackAndVerifyDocument,
   WIRE_CONSTANTS,
 } from '@sintetizing/wire';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { type Event, validateEvent, verifyEvent } from 'nostr-tools';
@@ -32,6 +32,10 @@ import { type PushAuthAction, SINTETIZE_PUSH_AUTH_KIND } from './notification-pr
 export interface RelayPushServiceOptions {
   readonly dataDir?: string | undefined;
   readonly onLog?: ((message: string) => void) | undefined;
+  readonly allowedOrigins?: readonly string[] | undefined;
+  readonly resolveClientIp?: ((req: IncomingMessage) => string) | undefined;
+  readonly isKnownCommunityParticipant?:
+    ((communityId: string, nostrPubkey: string) => boolean) | undefined;
 }
 
 interface StoredVapidKeys {
@@ -75,11 +79,14 @@ const ALLOWED_PUSH_EXACT_HOSTS = new Set([
 const ALLOWED_PUSH_HOST_SUFFIXES = [
   '.push.apple.com',
   '.notify.windows.com',
-  '.googleapis.com',
+  '.fcm.googleapis.com',
 ] as const;
 
 const MAX_HTTP_BODY_BYTES = 16_384;
 const DIGEST_FLUSH_INTERVAL_MS = 60 * 60 * 1000;
+const PUSH_HTTP_RATE_WINDOW_MS = 60_000;
+const PUSH_HTTP_MAX_REQ_PER_MIN = 30;
+const PUSH_TEST_MAX_REQ_PER_MIN = 5;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -183,12 +190,36 @@ function sanitizeWebPushSubscription(raw: unknown): WebPushSubscription | null {
   };
 }
 
-function sendJsonResponse(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'access-control-allow-origin': '*',
+function resolveCorsHeaders(
+  req: IncomingMessage,
+  allowedOrigins: readonly string[] | null,
+): Record<string, string> {
+  const originHeader =
+    typeof req.headers['origin'] === 'string' ? req.headers['origin'].trim() : '';
+  let allowOrigin = '*';
+  if (allowedOrigins && allowedOrigins.length > 0 && !allowedOrigins.includes('*')) {
+    allowOrigin =
+      originHeader && allowedOrigins.includes(originHeader) ? originHeader : allowedOrigins[0]!;
+  }
+  return {
+    'access-control-allow-origin': allowOrigin,
     'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
     'access-control-allow-headers': 'Content-Type, Authorization',
+    ...(allowOrigin !== '*' ? { vary: 'Origin' } : {}),
+  };
+}
+
+function sendJsonResponse(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  allowedOrigins: readonly string[] | null,
+): void {
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    ...resolveCorsHeaders(req, allowedOrigins),
   });
   res.end(JSON.stringify(body));
 }
@@ -263,6 +294,10 @@ function verifyPushAuthHeader(
  */
 export class RelayPushService {
   private readonly onLog: ((message: string) => void) | undefined;
+  private readonly allowedOrigins: readonly string[] | null;
+  private readonly resolveClientIp: (req: IncomingMessage) => string;
+  private readonly isKnownCommunityParticipant:
+    ((communityId: string, nostrPubkey: string) => boolean) | undefined;
   private readonly subsFile: string | null;
   private readonly vapidKeys: StoredVapidKeys;
   private readonly subscriptions = new Map<string, StoredPushSubscriptionRecord>();
@@ -272,11 +307,19 @@ export class RelayPushService {
   private readonly trackedDeadlines = new Map<string, TrackedSubjectDeadline>();
   private readonly lastSentTagMs = new Map<string, number>();
   private readonly digestQueue = new Map<string, QueuedDigestEntry>();
+  private readonly httpRateWindows = new Map<string, { windowStartMs: number; count: number }>();
+  private readonly testRateWindows = new Map<string, { windowStartMs: number; count: number }>();
+  private readonly seenAuthEventIds = new Map<string, number>();
   private deadlineTimer: ReturnType<typeof setInterval> | null = null;
   private lastDigestFlushHour = -1;
 
   constructor(options?: RelayPushServiceOptions) {
     this.onLog = options?.onLog;
+    this.allowedOrigins =
+      options?.allowedOrigins && options.allowedOrigins.length > 0 ? options.allowedOrigins : null;
+    this.resolveClientIp =
+      options?.resolveClientIp ?? ((req) => req.socket.remoteAddress ?? 'unknown');
+    this.isKnownCommunityParticipant = options?.isKnownCommunityParticipant;
     if (options?.dataDir) {
       if (!existsSync(options.dataDir)) {
         mkdirSync(options.dataDir, { recursive: true });
@@ -413,7 +456,37 @@ export class RelayPushService {
       return;
     }
     const list = Array.from(this.subscriptions.values());
-    writeFileSync(this.subsFile, `${JSON.stringify(list, null, 2)}\n`, 'utf8');
+    const tmpFile = `${this.subsFile}.tmp`;
+    writeFileSync(tmpFile, `${JSON.stringify(list, null, 2)}\n`, 'utf8');
+    renameSync(tmpFile, this.subsFile);
+  }
+
+  private checkHttpRate(
+    bucket: Map<string, { windowStartMs: number; count: number }>,
+    key: string,
+    maxPerMin: number,
+    nowMs: number,
+  ): boolean {
+    const existing = bucket.get(key);
+    if (!existing || nowMs - existing.windowStartMs >= PUSH_HTTP_RATE_WINDOW_MS) {
+      bucket.set(key, { windowStartMs: nowMs, count: 1 });
+      return true;
+    }
+    if (existing.count >= maxPerMin) {
+      return false;
+    }
+    existing.count += 1;
+    return true;
+  }
+
+  private registerAuthEventOnce(eventId: string, nowMs: number): boolean {
+    const maxAgeMs = PUSH_POLICY_DEFAULTS.authEventMaxSkewSec * 2 * 1000;
+    const prev = this.seenAuthEventIds.get(eventId);
+    if (prev !== undefined && nowMs - prev < maxAgeMs) {
+      return false;
+    }
+    this.seenAuthEventIds.set(eventId, nowMs);
+    return true;
   }
 
   public async handleHttpRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
@@ -424,32 +497,40 @@ export class RelayPushService {
     }
 
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'access-control-allow-origin': '*',
-        'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
-        'access-control-allow-headers': 'Content-Type, Authorization',
-      });
+      res.writeHead(204, resolveCorsHeaders(req, this.allowedOrigins));
       res.end();
       return true;
     }
 
-    if (req.method === 'GET' && pathname === '/push/vapid-public-key') {
-      sendJsonResponse(res, 200, { publicKey: this.vapidKeys.publicKey });
+    const nowMs = Date.now();
+    const clientIp = this.resolveClientIp(req);
+    if (!this.checkHttpRate(this.httpRateWindows, clientIp, PUSH_HTTP_MAX_REQ_PER_MIN, nowMs)) {
+      sendJsonResponse(
+        req,
+        res,
+        429,
+        { error: 'Muitas requisições de push. Aguarde um minuto.' },
+        this.allowedOrigins,
+      );
       return true;
     }
 
-    const nowMs = Date.now();
+    if (req.method === 'GET' && pathname === '/push/vapid-public-key') {
+      sendJsonResponse(req, res, 200, { publicKey: this.vapidKeys.publicKey }, this.allowedOrigins);
+      return true;
+    }
+
     let body: unknown;
     try {
       body = await readJsonBody(req);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'JSON inválido.';
-      sendJsonResponse(res, 400, { error: msg });
+      sendJsonResponse(req, res, 400, { error: msg }, this.allowedOrigins);
       return true;
     }
 
     if (!isPlainObject(body)) {
-      sendJsonResponse(res, 400, { error: 'Corpo JSON inválido.' });
+      sendJsonResponse(req, res, 400, { error: 'Corpo JSON inválido.' }, this.allowedOrigins);
       return true;
     }
 
@@ -457,19 +538,50 @@ export class RelayPushService {
     const deviceIdHash =
       typeof body['deviceIdHash'] === 'string' ? body['deviceIdHash'].trim() : '';
     if (!communityId || communityId.length > 128 || !deviceIdHash || deviceIdHash.length > 128) {
-      sendJsonResponse(res, 400, { error: 'communityId e deviceIdHash são obrigatórios.' });
+      sendJsonResponse(
+        req,
+        res,
+        400,
+        { error: 'communityId e deviceIdHash são obrigatórios.' },
+        this.allowedOrigins,
+      );
       return true;
     }
 
     if (req.method === 'POST' && pathname === '/push/subscriptions') {
       const authEvent = verifyPushAuthHeader(req, 'subscribe', communityId, nowMs);
-      if (!authEvent) {
-        sendJsonResponse(res, 401, { error: 'Assinatura Nostr inválida ou expirada.' });
+      if (!authEvent || !this.registerAuthEventOnce(authEvent.id, nowMs)) {
+        sendJsonResponse(
+          req,
+          res,
+          401,
+          { error: 'Assinatura Nostr inválida, expirada ou reutilizada.' },
+          this.allowedOrigins,
+        );
+        return true;
+      }
+      if (
+        this.isKnownCommunityParticipant &&
+        !this.isKnownCommunityParticipant(communityId, authEvent.pubkey)
+      ) {
+        sendJsonResponse(
+          req,
+          res,
+          403,
+          { error: 'Apenas membros participantes desta comunidade podem ativar alertas.' },
+          this.allowedOrigins,
+        );
         return true;
       }
       const subscription = sanitizeWebPushSubscription(body['subscription']);
       if (!subscription) {
-        sendJsonResponse(res, 400, { error: 'PushSubscription inválida ou não permitida.' });
+        sendJsonResponse(
+          req,
+          res,
+          400,
+          { error: 'PushSubscription inválida ou não permitida.' },
+          this.allowedOrigins,
+        );
         return true;
       }
       const fullPrefs = sanitizeNotificationPreferences(body['preferences'], nowMs);
@@ -486,14 +598,20 @@ export class RelayPushService {
       });
       this.persistSubscriptions();
       this.log(`subscribe comm=${communityId.slice(0, 12)} pub=${authEvent.pubkey.slice(0, 8)}`);
-      sendJsonResponse(res, 200, { ok: true });
+      sendJsonResponse(req, res, 200, { ok: true }, this.allowedOrigins);
       return true;
     }
 
     if (req.method === 'DELETE' && pathname === '/push/subscriptions') {
       const authEvent = verifyPushAuthHeader(req, 'unsubscribe', communityId, nowMs);
-      if (!authEvent) {
-        sendJsonResponse(res, 401, { error: 'Assinatura Nostr inválida ou expirada.' });
+      if (!authEvent || !this.registerAuthEventOnce(authEvent.id, nowMs)) {
+        sendJsonResponse(
+          req,
+          res,
+          401,
+          { error: 'Assinatura Nostr inválida, expirada ou reutilizada.' },
+          this.allowedOrigins,
+        );
         return true;
       }
       const key = `${communityId}:${authEvent.pubkey}:${deviceIdHash}`;
@@ -502,20 +620,42 @@ export class RelayPushService {
         this.persistSubscriptions();
       }
       this.log(`unsubscribe comm=${communityId.slice(0, 12)} pub=${authEvent.pubkey.slice(0, 8)}`);
-      sendJsonResponse(res, 200, { ok: true, removed: existed });
+      sendJsonResponse(req, res, 200, { ok: true, removed: existed }, this.allowedOrigins);
       return true;
     }
 
     if (req.method === 'POST' && pathname === '/push/test') {
+      if (!this.checkHttpRate(this.testRateWindows, clientIp, PUSH_TEST_MAX_REQ_PER_MIN, nowMs)) {
+        sendJsonResponse(
+          req,
+          res,
+          429,
+          { error: 'Limite de testes de push excedido. Aguarde um minuto.' },
+          this.allowedOrigins,
+        );
+        return true;
+      }
       const authEvent = verifyPushAuthHeader(req, 'test', communityId, nowMs);
-      if (!authEvent) {
-        sendJsonResponse(res, 401, { error: 'Assinatura Nostr inválida ou expirada.' });
+      if (!authEvent || !this.registerAuthEventOnce(authEvent.id, nowMs)) {
+        sendJsonResponse(
+          req,
+          res,
+          401,
+          { error: 'Assinatura Nostr inválida, expirada ou reutilizada.' },
+          this.allowedOrigins,
+        );
         return true;
       }
       const key = `${communityId}:${authEvent.pubkey}:${deviceIdHash}`;
       const record = this.subscriptions.get(key);
       if (!record) {
-        sendJsonResponse(res, 404, { error: 'Dispositivo ainda não inscrito nesta comunidade.' });
+        sendJsonResponse(
+          req,
+          res,
+          404,
+          { error: 'Dispositivo ainda não inscrito nesta comunidade.' },
+          this.allowedOrigins,
+        );
         return true;
       }
       const payload = buildTestPushPayload({
@@ -525,15 +665,89 @@ export class RelayPushService {
       });
       const sent = await this.sendWebPush(record, payload, true);
       if (!sent) {
-        sendJsonResponse(res, 502, { error: 'Falha ao entregar notificação no provedor Push.' });
+        sendJsonResponse(
+          req,
+          res,
+          502,
+          { error: 'Falha ao entregar notificação no provedor Push.' },
+          this.allowedOrigins,
+        );
         return true;
       }
-      sendJsonResponse(res, 200, { ok: true });
+      sendJsonResponse(req, res, 200, { ok: true }, this.allowedOrigins);
       return true;
     }
 
-    sendJsonResponse(res, 404, { error: 'Rota Push não encontrada.' });
+    sendJsonResponse(req, res, 404, { error: 'Rota Push não encontrada.' }, this.allowedOrigins);
     return true;
+  }
+
+  /**
+   * Reidrata títulos de comunidades, assuntos, prazos e tópicos seguidos
+   * a partir dos eventos carregados do disco no boot (sem disparar Web Push).
+   */
+  public async hydrateMetadataFromEvent(event: Event): Promise<void> {
+    if (event.kind !== SINTETIZE_NOSTR_KIND) {
+      return;
+    }
+    const communityId = event.tags.find((t) => t[0] === 't')?.[1];
+    if (!communityId) {
+      return;
+    }
+    let rawBytes: Uint8Array;
+    try {
+      rawBytes = base64ToBytes(event.content);
+    } catch {
+      return;
+    }
+    if (rawBytes.length === 0 || rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
+      return;
+    }
+    let doc;
+    try {
+      doc = await unpackAndVerifyDocument(rawBytes);
+    } catch {
+      return;
+    }
+    const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
+    const titleBlock = doc.blocks.find((b) => b.tag === Tag.TITLE);
+    const configKindBlock = doc.blocks.find((b) => b.tag === Tag.CONFIG_KIND);
+    const deadlineBlock = doc.blocks.find((b) => b.tag === Tag.DEADLINE);
+
+    const scope = scopeBlock ? readUtf8Block(scopeBlock) : undefined;
+    const rawTitle = titleBlock ? readUtf8Block(titleBlock) : undefined;
+    const configKind = configKindBlock ? readConfigKindBlock(configKindBlock) : undefined;
+    const deadlineUnix = deadlineBlock ? readDeadlineBlock(deadlineBlock) : undefined;
+    const nowMs = Date.now();
+
+    if (doc.docType === DocType.CONFIG && configKind === ConfigKind.COMMUNITY && rawTitle) {
+      this.communityTitles.set(communityId, rawTitle);
+    }
+    if (doc.docType === DocType.CONFIG && configKind === ConfigKind.SUBJECT && scope) {
+      if (rawTitle) {
+        this.subjectTitles.set(`${communityId}:${scope}`, rawTitle);
+      }
+      if (deadlineUnix && deadlineUnix * 1000 > nowMs) {
+        const trackKey = `${communityId}:${scope}`;
+        const prev = this.trackedDeadlines.get(trackKey);
+        this.trackedDeadlines.set(trackKey, {
+          communityId,
+          scope,
+          title: rawTitle ?? prev?.title ?? 'Assunto em votação',
+          deadlineMs: deadlineUnix * 1000,
+          sentLeadHours: prev?.sentLeadHours ?? new Set<number>(),
+        });
+      }
+    }
+    if ((doc.docType === DocType.PICK || doc.docType === DocType.PROPOSAL) && scope) {
+      const followKey = `${communityId}:${event.pubkey}`;
+      let scopes = this.followedScopesByMember.get(followKey);
+      if (!scopes) {
+        scopes = new Set<string>();
+        this.followedScopesByMember.set(followKey, scopes);
+      }
+      scopes.add(scope);
+    }
   }
 
   public async handleAcceptedRelayEvent(event: Event): Promise<void> {
@@ -697,6 +911,29 @@ export class RelayPushService {
     ) {
       this.lastDigestFlushHour = currentUtcHour;
       await this.flushPendingDigests(nowMs);
+    }
+
+    // Evicta mapas voláteis para impedir vazamento de memória em operação 24/7
+    const maxAuthAgeMs = PUSH_POLICY_DEFAULTS.authEventMaxSkewSec * 2 * 1000;
+    for (const [id, seenAt] of this.seenAuthEventIds.entries()) {
+      if (nowMs - seenAt > maxAuthAgeMs) {
+        this.seenAuthEventIds.delete(id);
+      }
+    }
+    for (const [key, lastAt] of this.lastSentTagMs.entries()) {
+      if (nowMs - lastAt > PUSH_POLICY_DEFAULTS.cooldownPerTagMs * 2) {
+        this.lastSentTagMs.delete(key);
+      }
+    }
+    for (const [ip, win] of this.httpRateWindows.entries()) {
+      if (nowMs - win.windowStartMs >= PUSH_HTTP_RATE_WINDOW_MS) {
+        this.httpRateWindows.delete(ip);
+      }
+    }
+    for (const [ip, win] of this.testRateWindows.entries()) {
+      if (nowMs - win.windowStartMs >= PUSH_HTTP_RATE_WINDOW_MS) {
+        this.testRateWindows.delete(ip);
+      }
     }
   }
 

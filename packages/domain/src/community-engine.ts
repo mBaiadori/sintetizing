@@ -14,6 +14,7 @@ import {
   getDocumentUniverse,
   InvitePolicy,
   InvitePolicyValue,
+  matchesCommunityGenesisAuthor,
   OrgAction,
   OrgActionValue,
   readActiveMembersTableBlock,
@@ -42,6 +43,7 @@ import {
   unpackAndVerifyDocument,
   verifyInviteEndorsement,
   verifyInviteProof,
+  WIRE_CONSTANTS,
 } from '@sintetizing/wire';
 import { buildInspectedDocument } from './inspector.js';
 import { buildEpochCurationView, computeDeterministicCuration } from './epoch-curation.js';
@@ -239,7 +241,9 @@ function parseCmntDraft(env: VerifiedEnvelope): ParsedCmntDraft | null {
   const rawAdvancedPatch = extractAdvancedParamsPatch(env.doc.blocks);
   const parsedMediaOrphanDays =
     rawAdvancedPatch.mediaOrphanDays ??
-    (mediaOrphanBlock ? readMediaOrphanDaysBlock(mediaOrphanBlock) : 15);
+    (mediaOrphanBlock
+      ? readMediaOrphanDaysBlock(mediaOrphanBlock)
+      : COMMUNITY_ADVANCED_DEFAULTS.mediaOrphanDays.defaultValue);
   const advancedParamsPatch =
     mediaOrphanBlock && rawAdvancedPatch.mediaOrphanDays === undefined
       ? { ...rawAdvancedPatch, mediaOrphanDays: parsedMediaOrphanDays }
@@ -435,6 +439,20 @@ function buildContentViews(
     return true;
   };
 
+  const isAuthorMemberAt = (authorPubHex: string, timestampMs: number): boolean => {
+    const member = membersMap.get(authorPubHex);
+    if (!member) {
+      return false;
+    }
+    if (timestampMs > 0 && timestampMs < member.joinedAtMs) {
+      return false;
+    }
+    if (member.leftAtMs !== null && timestampMs > member.leftAtMs) {
+      return false;
+    }
+    return true;
+  };
+
   const picksByScope = new Map<string, PickEventRecord[]>();
   for (const pick of subjectPicksRaw) {
     const arr = picksByScope.get(pick.scope) ?? [];
@@ -470,7 +488,13 @@ function buildContentViews(
     if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.SUBJECT) {
       continue;
     }
-    if (!isWithinTemporalBounds(env.timestampMs)) {
+    if (
+      !isWithinTemporalBounds(env.timestampMs) ||
+      !isAuthorMemberAt(env.authorPubHex, env.timestampMs)
+    ) {
+      continue;
+    }
+    if (subjectByScope.has(env.scope)) {
       continue;
     }
     const authorEpochKey = `${env.authorPubHex}#${computeEpochIndex(
@@ -553,7 +577,10 @@ function buildContentViews(
     if (env.doc.docType !== DocType.PROPOSAL) {
       continue;
     }
-    if (!isWithinTemporalBounds(env.timestampMs)) {
+    if (
+      !isWithinTemporalBounds(env.timestampMs) ||
+      !isAuthorMemberAt(env.authorPubHex, env.timestampMs)
+    ) {
       continue;
     }
     const propEpochKey = `${env.authorPubHex}#${computeEpochIndex(
@@ -743,7 +770,11 @@ function buildContentViews(
     if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.CATEGORY) {
       continue;
     }
-    if (!isWithinTemporalBounds(env.timestampMs) || !consumeOrgQuota(env)) {
+    if (
+      !isWithinTemporalBounds(env.timestampMs) ||
+      !isAuthorMemberAt(env.authorPubHex, env.timestampMs) ||
+      !consumeOrgQuota(env)
+    ) {
       continue;
     }
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
@@ -764,6 +795,12 @@ function buildContentViews(
   const snapshots: SnapshotSummaryView[] = [];
   for (const env of sortedVerified) {
     if (env.doc.docType !== DocType.SNAPSHOT) {
+      continue;
+    }
+    if (
+      !isWithinTemporalBounds(env.timestampMs) ||
+      !isAuthorMemberAt(env.authorPubHex, env.timestampMs)
+    ) {
       continue;
     }
     const cutoffBlock = env.doc.blocks.find((b) => b.tag === Tag.CUTOFF_HASH);
@@ -801,7 +838,11 @@ function buildContentViews(
     if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.TEMPLATE_CATEGORY) {
       continue;
     }
-    if (!isWithinTemporalBounds(env.timestampMs) || !consumeOrgQuota(env)) {
+    if (
+      !isWithinTemporalBounds(env.timestampMs) ||
+      !isAuthorMemberAt(env.authorPubHex, env.timestampMs) ||
+      !consumeOrgQuota(env)
+    ) {
       continue;
     }
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
@@ -852,6 +893,12 @@ function buildContentViews(
   const defaultCatId = BUILTIN_TEMPLATE_CATEGORIES[0]!.docIdHex;
   for (const env of sortedVerified) {
     if (env.doc.docType !== DocType.PROPOSAL_TEMPLATE) {
+      continue;
+    }
+    if (
+      !isWithinTemporalBounds(env.timestampMs) ||
+      !isAuthorMemberAt(env.authorPubHex, env.timestampMs)
+    ) {
       continue;
     }
     const titleBlock = env.doc.blocks.find((b) => b.tag === Tag.TITLE);
@@ -955,7 +1002,11 @@ function buildContentViews(
     if (!kindBlock || readConfigKindBlock(kindBlock) !== ConfigKind.ORG_SUGGESTION) {
       continue;
     }
-    if (!isWithinTemporalBounds(env.timestampMs) || !consumeOrgQuota(env)) {
+    if (
+      !isWithinTemporalBounds(env.timestampMs) ||
+      !isAuthorMemberAt(env.authorPubHex, env.timestampMs) ||
+      !consumeOrgQuota(env)
+    ) {
       continue;
     }
     const actionBlock = env.doc.blocks.find((b) => b.tag === Tag.ORG_ACTION);
@@ -1358,6 +1409,10 @@ export async function projectCommunityState(
   let rejectedPacketCount = 0;
 
   for (const rawBytes of packets) {
+    if (rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
+      rejectedPacketCount++;
+      continue;
+    }
     const docIdHex = bytesToHex(calculateDocId(rawBytes));
     if (seenIds.has(docIdHex)) {
       continue;
@@ -1400,22 +1455,24 @@ export async function projectCommunityState(
       return b.docIdHex.localeCompare(a.docIdHex);
     });
 
+  const maxGlobalSkewMs = COMMUNITY_ADVANCED_DEFAULTS.maxClockSkewSec.max * 1000;
   const cmntDrafts = verified
     .map(parseCmntDraft)
-    .filter((d): d is ParsedCmntDraft => d !== null)
+    .filter((d): d is ParsedCmntDraft => d !== null && d.timestampMs <= nowMs + maxGlobalSkewMs)
     .sort(compareChronological);
 
   const sortedVerified = [...verified].sort(compareChronological);
-  const genesis = cmntDrafts.find((d) => d.parentHashHex === null);
+  const genesis = cmntDrafts.find(
+    (d) =>
+      d.parentHashHex === null &&
+      matchesCommunityGenesisAuthor(communityId, d.authorPubHex) &&
+      d.timestampMs <=
+        nowMs +
+          resolveCommunityAdvancedParams(getDefaultCommunityAdvancedParams(), d.advancedParamsPatch)
+            .maxClockSkewSec *
+            1000,
+  );
   if (!genesis) {
-    const contentWithoutGenesis = buildContentViews(
-      communityId,
-      sortedVerified,
-      [],
-      new Map(),
-      [],
-      nowMs,
-    );
     return {
       communityId,
       activeConfig: null,
@@ -1431,13 +1488,13 @@ export async function projectCommunityState(
         rotationWindowSize: 0,
         cooldownInviterPubs: [],
       },
-      categories: contentWithoutGenesis.categories,
-      subjects: contentWithoutGenesis.subjects,
-      proposals: contentWithoutGenesis.proposals,
-      templateCategories: contentWithoutGenesis.templateCategories,
-      templates: contentWithoutGenesis.templates,
-      orgSuggestions: contentWithoutGenesis.orgSuggestions,
-      snapshots: contentWithoutGenesis.snapshots,
+      categories: [],
+      subjects: [],
+      proposals: [],
+      templateCategories: [],
+      templates: [],
+      orgSuggestions: [],
+      snapshots: [],
       epochCuration: null,
       investmentLedger: {
         enabled: false,
@@ -1457,6 +1514,13 @@ export async function projectCommunityState(
       rejectedPacketCount,
     };
   }
+
+  const genesisAdvancedParams = resolveCommunityAdvancedParams(
+    getDefaultCommunityAdvancedParams(),
+    genesis.advancedParamsPatch,
+  );
+  const initialMaxClockSkewMs = genesisAdvancedParams.maxClockSkewSec * 1000;
+  const initialMaxAllowedTs = nowMs + initialMaxClockSkewMs;
 
   const invtTimestampsById = new Map<string, number>();
   for (const env of sortedVerified) {
@@ -1494,12 +1558,16 @@ export async function projectCommunityState(
   const activityByPub = new Map<string, number[]>();
   const leavesByPub = new Map<string, number[]>();
   for (const env of sortedVerified) {
+    if (env.timestampMs > initialMaxAllowedTs) {
+      continue;
+    }
     if (env.doc.docType === DocType.MEMB_LEAVE && env.scope === communityId) {
       const leaves = leavesByPub.get(env.authorPubHex) ?? [];
       leaves.push(env.timestampMs);
       leavesByPub.set(env.authorPubHex, leaves);
     } else if (
       env.doc.docType !== DocType.MEMB_JOIN &&
+      env.doc.docType !== DocType.MEMB_PROFILE &&
       env.timestampMs > 0 &&
       isPlausibleInvtActivity(env, communityId, cmntDrafts, invtTimestampsById, nowMs)
     ) {
@@ -1512,7 +1580,11 @@ export async function projectCommunityState(
   // Pré-coleta todos os COMMUNITY_PICK para avançar a linha do tempo .cmnt causalmente antes de cada MEMB_JOIN
   const allCommunityPicks: PickEventRecord[] = [];
   for (const env of verified) {
-    if (env.doc.docType !== DocType.COMMUNITY_PICK || env.scope !== communityId) {
+    if (
+      env.doc.docType !== DocType.COMMUNITY_PICK ||
+      env.scope !== communityId ||
+      env.timestampMs > initialMaxAllowedTs
+    ) {
       continue;
     }
     const targetBlock = env.doc.blocks.find((b) => b.tag === Tag.PICK_TARGET);
@@ -1711,7 +1783,7 @@ export async function projectCommunityState(
       continue;
     }
     const joinTs = joinEnv.timestampMs > 0 ? joinEnv.timestampMs : proof.issuedAtMs;
-    if (proof.expiresAtMs < joinTs) {
+    if (joinTs > initialMaxAllowedTs || proof.expiresAtMs < joinTs) {
       continue;
     }
     const inviterHex = bytesToHex(proof.inviterPub);
@@ -1856,11 +1928,20 @@ export async function projectCommunityState(
     }
   }
 
-  // Consolida ativações .cmnt restantes até nowMs (incluindo fallback por inatividade atual)
-  advanceConfigTimeline(Number.POSITIVE_INFINITY, true);
+  // Consolida ativações .cmnt restantes até nowMs + clock skew (incluindo fallback por inatividade atual)
+  advanceConfigTimeline(initialMaxAllowedTs, true);
+
+  const currentMaxAllowedTs =
+    nowMs +
+    (resolvedAdvancedParamsById.get(currentActive.docIdHex) ?? genesisAdvancedParams)
+      .maxClockSkewSec *
+      1000;
 
   // Consolida nomes, atividade recente, picks e saídas voluntárias
   for (const env of sortedVerified) {
+    if (env.timestampMs > currentMaxAllowedTs) {
+      continue;
+    }
     const member = membersMap.get(env.authorPubHex);
     if (!member) {
       continue;
@@ -1903,7 +1984,11 @@ export async function projectCommunityState(
     }
 
     if (env.doc.docType === DocType.MEMB_LEAVE && env.scope === communityId) {
-      if (env.timestampMs >= member.joinedAtMs) {
+      if (
+        env.timestampMs >= member.joinedAtMs &&
+        env.doc.seq > member.joinSeq &&
+        env.doc.seq > (member.leftSeq ?? 0)
+      ) {
         member.leftAtMs = env.timestampMs;
         member.leftSeq = env.doc.seq;
       }
@@ -1932,7 +2017,7 @@ export async function projectCommunityState(
   const communityPicksRaw: PickEventRecord[] = [];
   const subjectPicksRaw: PickEventRecord[] = [];
   for (const env of verified) {
-    if (!membersMap.has(env.authorPubHex)) {
+    if (!membersMap.has(env.authorPubHex) || env.timestampMs > currentMaxAllowedTs) {
       continue;
     }
     const targetBlock = env.doc.blocks.find((b) => b.tag === Tag.PICK_TARGET);
@@ -2050,11 +2135,13 @@ export async function projectCommunityState(
   const effectiveAdvancedParams =
     activeConfig?.advancedParams ?? getDefaultCommunityAdvancedParams();
 
+  const effectiveMaxClockSkewMs = effectiveAdvancedParams.maxClockSkewSec * 1000;
   const investmentPicksRaw = collectInvestmentPickRecords(
     communityId,
     sortedVerified,
     membersMap,
     nowMs,
+    effectiveMaxClockSkewMs,
   );
   const investmentResult = projectInvestmentLedger({
     communityId,
@@ -2064,6 +2151,10 @@ export async function projectCommunityState(
     configVersions,
     investmentPicks: investmentPicksRaw,
     nowMs,
+    maxClockSkewMs: effectiveMaxClockSkewMs,
+    genesisTimestampMs: genesis.timestampMs,
+    epochDays: effectiveAdvancedParams.epochDays,
+    maxInvtPerEpoch: effectiveAdvancedParams.maxInvtPerEpoch,
   });
 
   for (const pick of investmentPicksRaw) {
@@ -2116,8 +2207,16 @@ export async function projectCommunityState(
     if (env.doc.docType !== DocType.SNAPSHOT) {
       continue;
     }
+    const snapAuthor = membersMap.get(env.authorPubHex);
+    if (
+      !snapAuthor ||
+      env.timestampMs > currentMaxAllowedTs ||
+      (env.timestampMs > 0 && env.timestampMs < snapAuthor.joinedAtMs) ||
+      (snapAuthor.leftAtMs !== null && env.timestampMs > snapAuthor.leftAtMs)
+    ) {
+      continue;
+    }
     const cutoffBlock = env.doc.blocks.find((b) => b.tag === Tag.CUTOFF_HASH);
-    const cosigBlock = env.doc.blocks.find((b) => b.tag === Tag.COSIGNATURES);
     const cutoffHex = cutoffBlock ? bytesToHex(cutoffBlock.value) : '';
     const cutoffTs = cutoffHex ? docTimestampById.get(cutoffHex) : undefined;
     if (cutoffTs === undefined) {
@@ -2129,14 +2228,12 @@ export async function projectCommunityState(
         pickSupports += 1;
       }
     }
-    const cosigs = cosigBlock ? readCosignaturesBlock(cosigBlock).length : 0;
-    const isApproved =
-      requiredForNext > 0 && (pickSupports >= requiredForNext || cosigs >= requiredForNext);
+    const isApproved = requiredForNext > 0 && pickSupports >= requiredForNext;
     if (!isApproved) {
       continue;
     }
     const snapEpoch = computeEpochIndex(
-      env.timestampMs,
+      cutoffTs,
       genesis.timestampMs,
       effectiveAdvancedParams.epochDays,
     );
@@ -2173,25 +2270,57 @@ export async function projectCommunityState(
       }
     }
     const supportCount = supporterPubs.length;
-    const isApproved =
-      requiredForNext > 0 &&
-      (supportCount >= requiredForNext || snap.cosignatureCount >= requiredForNext);
+    const isApproved = requiredForNext > 0 && supportCount >= requiredForNext;
     const cutoffTs = snap.cutoffHashHex ? docTimestampById.get(snap.cutoffHashHex) : undefined;
+    const snapEpochIdx = computeEpochIndex(
+      cutoffTs ?? snap.timestampMs,
+      genesis.timestampMs,
+      effectiveAdvancedParams.epochDays,
+    );
     let matchesLocalRoots: boolean | null = null;
     if (snap.keptMerkleRootHex && snap.prunedMerkleRootHex && cutoffTs !== undefined) {
-      const localAtCutoff = computeDeterministicCuration({
-        envelopes: sortedVerified,
+      const envelopesAtCutoff = sortedVerified.filter((e) => e.timestampMs <= cutoffTs);
+      const contentAtCutoff = buildContentViews(
+        communityId,
+        envelopesAtCutoff,
+        subjectPicksRaw.filter((p) => p.timestampMs <= cutoffTs),
+        membersMap,
+        timeline,
+        cutoffTs,
+        {
+          advancedParams: effectiveAdvancedParams,
+          genesisTimestampMs: genesis.timestampMs,
+          sealedEpochBoundary: null,
+        },
+      );
+      const invtPicksAtCutoff = investmentPicksRaw.filter((p) => p.timestampMs <= cutoffTs);
+      const invtAtCutoff = projectInvestmentLedger({
+        communityId,
+        sortedVerified: envelopesAtCutoff,
+        membersMap,
+        timeline,
+        configVersions,
+        investmentPicks: invtPicksAtCutoff,
+        nowMs: cutoffTs,
+        maxClockSkewMs: effectiveMaxClockSkewMs,
         genesisTimestampMs: genesis.timestampMs,
         epochDays: effectiveAdvancedParams.epochDays,
-        subjects: content.subjects,
-        proposals: content.proposals,
-        categories: content.categories,
-        orgSuggestions: content.orgSuggestions,
-        investments: investmentResult.ledger.investments,
-        subjectPicksRaw,
-        communityPicksRaw,
-        validInvestmentPickIds: investmentResult.validInvestmentPickIds,
+        maxInvtPerEpoch: effectiveAdvancedParams.maxInvtPerEpoch,
+      });
+      const localAtCutoff = computeDeterministicCuration({
+        envelopes: envelopesAtCutoff,
+        genesisTimestampMs: genesis.timestampMs,
+        epochDays: effectiveAdvancedParams.epochDays,
+        subjects: contentAtCutoff.subjects,
+        proposals: contentAtCutoff.proposals,
+        categories: contentAtCutoff.categories,
+        orgSuggestions: contentAtCutoff.orgSuggestions,
+        investments: invtAtCutoff.ledger.investments,
+        subjectPicksRaw: subjectPicksRaw.filter((p) => p.timestampMs <= cutoffTs),
+        communityPicksRaw: communityPicksRaw.filter((p) => p.timestampMs <= cutoffTs),
+        validInvestmentPickIds: invtAtCutoff.validInvestmentPickIds,
         cutoffTimestampMs: cutoffTs,
+        currentEpochIndex: snapEpochIdx,
       });
       matchesLocalRoots =
         localAtCutoff.keptMerkleRootHex === snap.keptMerkleRootHex &&
@@ -2199,11 +2328,7 @@ export async function projectCommunityState(
     }
     return {
       ...snap,
-      epochIndex: computeEpochIndex(
-        snap.timestampMs,
-        genesis.timestampMs,
-        effectiveAdvancedParams.epochDays,
-      ),
+      epochIndex: snapEpochIdx,
       supportCount,
       supporterPubs,
       requiredSupports: requiredForNext,

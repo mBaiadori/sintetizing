@@ -1,7 +1,8 @@
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, join, resolve, sep } from 'node:path';
 import { handleMediaRequest, runOrphanGc } from './handler.js';
+import { getMaxAllowedUploadBytes } from './security.js';
 import type {
   MediaWorkerEnv,
   R2Bucket,
@@ -98,12 +99,17 @@ class LocalDiskR2Bucket implements R2Bucket {
         : value instanceof Uint8Array
           ? value
           : new Uint8Array(value);
-    await writeFile(filePath, bytes);
+    const tmpPath = `${filePath}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+    await writeFile(tmpPath, bytes);
+    await rename(tmpPath, filePath);
     const meta: DiskMeta = {
       ...(options?.httpMetadata ? { httpMetadata: options.httpMetadata } : {}),
       ...(options?.customMetadata ? { customMetadata: options.customMetadata } : {}),
     };
-    await writeFile(this.metaPath(key), JSON.stringify(meta), 'utf8');
+    const metaTarget = this.metaPath(key);
+    const metaTmp = `${metaTarget}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+    await writeFile(metaTmp, JSON.stringify(meta), 'utf8');
+    await rename(metaTmp, metaTarget);
     return {
       key,
       size: bytes.length,
@@ -136,7 +142,11 @@ class LocalDiskR2Bucket implements R2Bucket {
         const full = join(dir, entry.name);
         if (entry.isDirectory()) {
           await walk(full, rel);
-        } else if (!entry.name.endsWith(META_SUFFIX) && rel.startsWith(prefix)) {
+        } else if (
+          !entry.name.endsWith(META_SUFFIX) &&
+          !entry.name.endsWith('.tmp') &&
+          rel.startsWith(prefix)
+        ) {
           const obj = await this.head(rel);
           if (obj) {
             objects.push(obj);
@@ -144,20 +154,42 @@ class LocalDiskR2Bucket implements R2Bucket {
         }
       }
     };
-    await walk(this.rootDir, '');
+    // Restringe a varredura ao subdiretório do prefixo (ex.: pending/) em vez de percorrer todo /data
+    const slashIdx = prefix.lastIndexOf('/');
+    const startRel = slashIdx > 0 ? prefix.slice(0, slashIdx) : '';
+    const startDir = startRel ? this.dataPath(startRel) : this.rootDir;
+    await walk(startDir, startRel);
     return { objects, truncated: false };
   }
 }
 
-async function readIncomingBody(req: IncomingMessage): Promise<Uint8Array> {
+class PayloadTooLargeError extends Error {
+  constructor(maxBytes: number) {
+    super(`Payload HTTP excede o teto máximo de ${maxBytes} bytes.`);
+    this.name = 'PayloadTooLargeError';
+  }
+}
+
+async function readIncomingBody(req: IncomingMessage, maxBytes: number): Promise<Uint8Array> {
   const chunks: Buffer[] = [];
+  let total = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer));
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Buffer);
+    total += buf.length;
+    if (total > maxBytes) {
+      req.destroy();
+      throw new PayloadTooLargeError(maxBytes);
+    }
+    chunks.push(buf);
   }
   return new Uint8Array(Buffer.concat(chunks));
 }
 
-async function toWebRequest(req: IncomingMessage, origin: string): Promise<Request> {
+async function toWebRequest(
+  req: IncomingMessage,
+  origin: string,
+  maxBodyBytes: number,
+): Promise<Request> {
   const method = req.method ?? 'GET';
   const url = `${origin}${req.url ?? '/'}`;
   const headers = new Headers();
@@ -171,7 +203,7 @@ async function toWebRequest(req: IncomingMessage, origin: string): Promise<Reque
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
     return new Request(url, { method, headers });
   }
-  const body = await readIncomingBody(req);
+  const body = await readIncomingBody(req, maxBodyBytes);
   return new Request(url, {
     method,
     headers,
@@ -199,12 +231,18 @@ const bucket = new LocalDiskR2Bucket(dataDir);
 const origin = `http://${host}:${port}`;
 const workerEnv: MediaWorkerEnv = {
   MEDIA_BUCKET: bucket,
-  DEFAULT_ORPHAN_DAYS: process.env['DEFAULT_ORPHAN_DAYS'] ?? '15',
+  DEFAULT_ORPHAN_DAYS: process.env['DEFAULT_ORPHAN_DAYS'] ?? '30',
   SERVER_MAX_ORPHAN_DAYS: process.env['SERVER_MAX_ORPHAN_DAYS'] ?? '30',
   ALLOWED_ORIGINS: process.env['ALLOWED_ORIGINS'] ?? '*',
   ...(process.env['MAX_UPLOAD_BYTES'] ? { MAX_UPLOAD_BYTES: process.env['MAX_UPLOAD_BYTES'] } : {}),
   ...(process.env['ADMIN_TOKEN'] ? { ADMIN_TOKEN: process.env['ADMIN_TOKEN'] } : {}),
 };
+
+const envMaxBytes = Number(process.env['MAX_UPLOAD_BYTES'] ?? 0);
+const maxHttpBodyBytes =
+  Number.isInteger(envMaxBytes) && envMaxBytes > 0
+    ? Math.min(envMaxBytes, getMaxAllowedUploadBytes()) + 16_384
+    : getMaxAllowedUploadBytes() + 16_384;
 
 const gcIntervalHours = Number(process.env['GC_INTERVAL_HOURS'] ?? 0);
 if (Number.isFinite(gcIntervalHours) && gcIntervalHours > 0) {
@@ -226,16 +264,32 @@ if (Number.isFinite(gcIntervalHours) && gcIntervalHours > 0) {
 const server = createServer((req, res) => {
   void (async () => {
     try {
-      const webReq = await toWebRequest(req, origin);
+      const webReq = await toWebRequest(req, origin, maxHttpBodyBytes);
       const webRes = await handleMediaRequest(webReq, workerEnv);
       await writeWebResponse(res, webRes);
     } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        res.statusCode = 413;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: err.message }));
+        return;
+      }
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
     }
   })();
 });
+
+function handleShutdown(signal: string): void {
+  console.log(`[media-worker] sinal ${signal} recebido; encerrando servidor...`);
+  server.close(() => {
+    process.exit(0);
+  });
+}
+
+process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+process.on('SIGINT', () => handleShutdown('SIGINT'));
 
 server.listen(port, host, () => {
   console.log(`[media-worker] Local R2/Blossom server ouvindo em ${origin} (dados em ${dataDir})`);

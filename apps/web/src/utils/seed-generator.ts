@@ -2,6 +2,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { BUILTIN_TEMPLATE_CATEGORY_IDS, getTemplatePickScope } from '@sintetizing/domain';
 import type { CommunityRecord, LocalIdentity } from '@sintetizing/storage';
 import {
+  buildAnchoredCommunityId,
   calculateDocId,
   COMMUNITY_ADVANCED_DEFAULTS,
   ConfigKind,
@@ -378,7 +379,11 @@ export async function generateSeedDataset(params: {
   for (let cIdx = 0; cIdx < VALIDATION_COMMUNITIES.length; cIdx += 1) {
     const commSpec = VALIDATION_COMMUNITIES[cIdx]!;
     const commTitle = commSpec.title;
-    const communityId = `${slugify(commTitle)}-${randomSuffix(3)}`;
+    const communityId = buildAnchoredCommunityId(
+      commTitle,
+      params.identity.publicKeyHex,
+      randomSuffix(2),
+    );
     const commCreatedAt = baseNow - (VALIDATION_COMMUNITIES.length - cIdx) * 86_400_000 * 7;
     const enableInvt = cIdx === 0 || cIdx === 1;
 

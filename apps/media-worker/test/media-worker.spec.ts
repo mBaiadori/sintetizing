@@ -1,8 +1,10 @@
 import * as ed25519 from '@noble/ed25519';
+import { bytesToHex } from '@noble/hashes/utils';
 import { webcrypto } from 'node:crypto';
 import { finalizeEvent, generateSecretKey } from 'nostr-tools';
 import { describe, expect, it } from 'vitest';
 import {
+  buildAnchoredCommunityId,
   ConfigKind,
   createConfigKindBlock,
   createFieldMediaBlock,
@@ -141,6 +143,57 @@ function makeFakeWebp(payloadBytes = 64): Uint8Array {
 
 function makeFakePdf(text = '%PDF-1.7\n1 0 obj\n<<>>\nendobj\n'): Uint8Array {
   return new TextEncoder().encode(text);
+}
+
+function makeFakeZipWithEntries(names: readonly string[]): Uint8Array {
+  const enc = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (const name of names) {
+    const nameBytes = enc.encode(name);
+    const header = new Uint8Array(30 + nameBytes.length);
+    const view = new DataView(header.buffer);
+    header[0] = 0x50;
+    header[1] = 0x4b;
+    header[2] = 0x03;
+    header[3] = 0x04;
+    view.setUint16(26, nameBytes.length, true);
+    header.set(nameBytes, 30);
+    chunks.push(header);
+    total += header.length;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
+function makePinAuthHeader(
+  sk: Uint8Array,
+  docIdHex: string,
+  communityId: string,
+  nowMs: number,
+  expiresInSec = 120,
+): string {
+  const nowSec = Math.floor(nowMs / 1000);
+  const event = finalizeEvent(
+    {
+      kind: BLOSSOM_AUTH_KIND,
+      created_at: nowSec,
+      tags: [
+        ['t', 'pin'],
+        ['x', docIdHex],
+        ['c', communityId],
+        ['expiration', String(nowSec + expiresInSec)],
+      ],
+      content: 'pin',
+    },
+    sk,
+  );
+  return `Nostr ${Buffer.from(JSON.stringify(event), 'utf8').toString('base64')}`;
 }
 
 function makeUploadAuthHeader(
@@ -315,7 +368,7 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
     );
     expect(mdRes.status).toBe(201);
 
-    const xlsxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]);
+    const xlsxBytes = makeFakeZipWithEntries(['[Content_Types].xml', 'xl/workbook.xml']);
     const xlsxSha = computeSha256Hex(xlsxBytes);
     const xlsxRes = await handleMediaRequest(
       new Request('https://media.sintetize.local/upload', {
@@ -330,6 +383,23 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
       nowMs,
     );
     expect(xlsxRes.status).toBe(201);
+
+    // ZIP malicioso (ex: .jar disfarçado de .xlsx) deve ser rejeitado com 415
+    const disguisedJarBytes = makeFakeZipWithEntries(['META-INF/MANIFEST.MF', 'Evil.class']);
+    const disguisedJarSha = computeSha256Hex(disguisedJarBytes);
+    const disguisedJarRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/upload', {
+        method: 'PUT',
+        headers: {
+          Authorization: makeUploadAuthHeader(sk, disguisedJarSha, 'comm-1', nowMs),
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+        body: new Uint8Array(disguisedJarBytes),
+      }),
+      env,
+      nowMs,
+    );
+    expect(disguisedJarRes.status).toBe(415);
 
     const zipRes = await handleMediaRequest(
       new Request('https://media.sintetize.local/upload', {
@@ -449,9 +519,13 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
       ADMIN_TOKEN: 'top-secret-token',
     };
     const sk = generateSecretKey();
+    const attackerSk = generateSecretKey();
     const nowMs = 1_760_000_000_000;
     const priv = ed25519.utils.randomPrivateKey();
     const pub = await ed25519.getPublicKeyAsync(priv);
+    const attackerPriv = ed25519.utils.randomPrivateKey();
+    const attackerPub = await ed25519.getPublicKeyAsync(attackerPriv);
+    const commGc = buildAnchoredCommunityId('comm-gc', bytesToHex(pub));
 
     // Sobe 2 arquivos: um será fixado por proposta .stze e o outro ficará órfão
     const pinnedWebp = makeFakeWebp(200);
@@ -462,7 +536,7 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
     await handleMediaRequest(
       new Request('https://media.sintetize.local/upload', {
         method: 'PUT',
-        headers: { Authorization: makeUploadAuthHeader(sk, pinnedSha, 'comm-gc', nowMs) },
+        headers: { Authorization: makeUploadAuthHeader(sk, pinnedSha, commGc, nowMs) },
         body: new Uint8Array(pinnedWebp),
       }),
       env,
@@ -471,21 +545,30 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
     await handleMediaRequest(
       new Request('https://media.sintetize.local/upload', {
         method: 'PUT',
-        headers: { Authorization: makeUploadAuthHeader(sk, orphanSha, 'comm-gc', nowMs) },
+        headers: { Authorization: makeUploadAuthHeader(sk, orphanSha, commGc, nowMs) },
         body: new Uint8Array(orphanPdf),
       }),
       env,
       nowMs,
     );
 
-    // Publica .cmnt configurando MEDIA_ORPHAN_DAYS = 5 dias
+    // PDF deve ser servido sempre como attachment (isolamento de execução)
+    const pdfGetRes = await handleMediaRequest(
+      new Request(`https://media.sintetize.local/${orphanSha}`, { method: 'GET' }),
+      env,
+      nowMs,
+    );
+    expect(pdfGetRes.status).toBe(200);
+    expect(pdfGetRes.headers.get('Content-Disposition')).toBe('attachment');
+
+    // Publica .cmnt ancorado configurando MEDIA_ORPHAN_DAYS = 5 dias
     const cmntBytes = await packDocument(
       {
         docType: DocType.CONFIG,
         authorPub: pub,
         seq: 1,
         blocks: [
-          createScopeBlock('comm-gc'),
+          createScopeBlock(commGc),
           createConfigKindBlock(ConfigKind.COMMUNITY),
           createTitleBlock('Comunidade GC'),
           createQuorumPctBlock(51),
@@ -495,7 +578,10 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
       },
       priv,
     );
-    const cmntPinRes = await handleMediaRequest(
+    const cmntDocId = computeSha256Hex(cmntBytes);
+
+    // POST /pin sem Authorization deve ser rejeitado com 401
+    const anonPinRes = await handleMediaRequest(
       new Request('https://media.sintetize.local/pin', {
         method: 'POST',
         body: new Uint8Array(cmntBytes),
@@ -503,7 +589,61 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
       env,
       nowMs + 1000,
     );
+    expect(anonPinRes.status).toBe(401);
+
+    // Atacante não-fundador não pode alterar política de retenção da comunidade
+    const forgedCmnt = await packDocument(
+      {
+        docType: DocType.CONFIG,
+        authorPub: attackerPub,
+        seq: 1,
+        blocks: [
+          createScopeBlock(commGc),
+          createConfigKindBlock(ConfigKind.COMMUNITY),
+          createTitleBlock('Política Falsa'),
+          createQuorumPctBlock(51),
+          createMediaOrphanDaysBlock(1),
+          createTimestampBlock(nowMs + 500),
+        ],
+      },
+      attackerPriv,
+    );
+    const forgedCmntRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/pin', {
+        method: 'POST',
+        headers: {
+          Authorization: makePinAuthHeader(
+            attackerSk,
+            computeSha256Hex(forgedCmnt),
+            commGc,
+            nowMs + 500,
+          ),
+        },
+        body: new Uint8Array(forgedCmnt),
+      }),
+      env,
+      nowMs + 500,
+    );
+    expect(forgedCmntRes.status).toBe(200);
+    expect(
+      ((await forgedCmntRes.json()) as { updatedPolicyDays: number | null }).updatedPolicyDays,
+    ).toBeNull();
+
+    const cmntPinRes = await handleMediaRequest(
+      new Request('https://media.sintetize.local/pin', {
+        method: 'POST',
+        headers: {
+          Authorization: makePinAuthHeader(sk, cmntDocId, commGc, nowMs + 1000),
+        },
+        body: new Uint8Array(cmntBytes),
+      }),
+      env,
+      nowMs + 1000,
+    );
     expect(cmntPinRes.status).toBe(200);
+    expect(
+      ((await cmntPinRes.json()) as { updatedPolicyDays: number | null }).updatedPolicyDays,
+    ).toBe(5);
 
     // Publica proposta .stze citando apenas pinnedSha
     const propBytes = await packDocument(
@@ -512,7 +652,7 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
         authorPub: pub,
         seq: 1,
         blocks: [
-          createScopeBlock('comm-gc/reforma'),
+          createScopeBlock(`${commGc}/reforma`),
           createTitleBlock('Reforma com foto'),
           createFieldMediaBlock({
             fieldId: 'foto-1',
@@ -526,9 +666,13 @@ describe('Sintetize Media Worker (R2 + Blossom + Pinning + GC)', () => {
       },
       priv,
     );
+    const propDocId = computeSha256Hex(propBytes);
     const pinRes = await handleMediaRequest(
       new Request('https://media.sintetize.local/pin', {
         method: 'POST',
+        headers: {
+          Authorization: makePinAuthHeader(sk, propDocId, commGc, nowMs + 2000),
+        },
         body: new Uint8Array(propBytes),
       }),
       env,

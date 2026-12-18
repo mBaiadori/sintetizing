@@ -28,6 +28,7 @@ import {
   StoredPacketRecord,
 } from '@sintetizing/storage';
 import {
+  buildAnchoredCommunityId,
   calculateDocId,
   ConfigKind,
   createActiveCmntHashBlock,
@@ -402,17 +403,10 @@ function buildOptionalProfileBlocks(identity: LocalIdentity): TLVBlock[] {
   return blocks;
 }
 
-function slugifyCommunityId(title: string): string {
-  const base = title
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 28);
-  const rand = crypto.getRandomValues(new Uint8Array(3));
-  const suffix = Array.from(rand, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${base || 'comunidade'}-${suffix}`;
+function slugifyCommunityId(title: string, founderPubHex: string): string {
+  const rand = crypto.getRandomValues(new Uint8Array(2));
+  const salt = Array.from(rand, (b) => b.toString(16).padStart(2, '0')).join('');
+  return buildAnchoredCommunityId(title, founderPubHex, salt);
 }
 
 function slugifyCategory(communityId: string, title: string): string {
@@ -651,6 +645,45 @@ export function useExplorer(options?: UseExplorerOptions) {
           }
         }
         const remoteDocIds = new Set<string>();
+        let syncRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+        let pendingProjectionRefresh = false;
+        let pendingWorkshopRefresh = false;
+
+        const flushSyncRefresh = async (): Promise<void> => {
+          if (syncRefreshTimer) {
+            clearTimeout(syncRefreshTimer);
+            syncRefreshTimer = null;
+          }
+          if (cancelled || (!pendingProjectionRefresh && !pendingWorkshopRefresh)) {
+            return;
+          }
+          const runProj = pendingProjectionRefresh;
+          const runWorkshops = pendingWorkshopRefresh;
+          pendingProjectionRefresh = false;
+          pendingWorkshopRefresh = false;
+          if (runProj) {
+            const nextProj = await refreshProjection(selectedCommunity.communityId);
+            if (!cancelled) {
+              await refreshWorkshops(selectedCommunity.communityId, nextProj);
+            }
+          } else if (runWorkshops) {
+            await refreshWorkshops(selectedCommunity.communityId, projectionRef.current);
+          }
+        };
+
+        const scheduleSyncRefresh = (needsProjection: boolean): void => {
+          if (needsProjection) {
+            pendingProjectionRefresh = true;
+          } else {
+            pendingWorkshopRefresh = true;
+          }
+          if (!syncRefreshTimer) {
+            syncRefreshTimer = setTimeout(() => {
+              void flushSyncRefresh();
+            }, 140);
+          }
+        };
+
         sub = transport.subscribeCommunity({
           relays,
           communityId: selectedCommunity.communityId,
@@ -666,7 +699,7 @@ export function useExplorer(options?: UseExplorerOptions) {
               knownIds.add(decoded.docIdHex);
               await store.ingestChatPacket(selectedCommunity.communityId, decoded.rawBytes);
               if (!cancelled) {
-                await refreshWorkshops(selectedCommunity.communityId, projectionRef.current);
+                scheduleSyncRefresh(false);
               }
               return;
             }
@@ -676,46 +709,52 @@ export function useExplorer(options?: UseExplorerOptions) {
             knownIds.add(decoded.docIdHex);
             const res = await store.savePacket(selectedCommunity.communityId, decoded.rawBytes);
             if (res.isNew && !cancelled) {
-              const nextProj = await refreshProjection(selectedCommunity.communityId);
-              if (!cancelled) {
-                await refreshWorkshops(selectedCommunity.communityId, nextProj);
-              }
+              scheduleSyncRefresh(true);
             }
           },
           onEose: () => {
             if (cancelled) {
               return;
             }
+            void flushSyncRefresh();
             setSyncState('live');
             backfillTimer = setTimeout(() => {
               if (cancelled) {
                 return;
               }
-              for (const rec of stored) {
-                if (!remoteDocIds.has(rec.docIdHex)) {
-                  void transport
-                    .publishPacket(
-                      relays,
-                      selectedCommunity.communityId,
-                      rec.rawBytes,
-                      identity.privateKey,
-                    )
-                    .catch(() => {});
+              void (async () => {
+                for (const rec of stored) {
+                  if (cancelled) {
+                    return;
+                  }
+                  if (!remoteDocIds.has(rec.docIdHex)) {
+                    await transport
+                      .publishPacket(
+                        relays,
+                        selectedCommunity.communityId,
+                        rec.rawBytes,
+                        identity.privateKey,
+                      )
+                      .catch(() => {});
+                  }
                 }
-              }
-              for (const chatPkt of storedChatPackets) {
-                const pktId = bytesToHex(calculateDocId(chatPkt));
-                if (!remoteDocIds.has(pktId)) {
-                  void transport
-                    .publishPacket(
-                      relays,
-                      selectedCommunity.communityId,
-                      chatPkt,
-                      identity.privateKey,
-                    )
-                    .catch(() => {});
+                for (const chatPkt of storedChatPackets) {
+                  if (cancelled) {
+                    return;
+                  }
+                  const pktId = bytesToHex(calculateDocId(chatPkt));
+                  if (!remoteDocIds.has(pktId)) {
+                    await transport
+                      .publishPacket(
+                        relays,
+                        selectedCommunity.communityId,
+                        chatPkt,
+                        identity.privateKey,
+                      )
+                      .catch(() => {});
+                  }
                 }
-              }
+              })();
             }, 120);
           },
           onError: (err) => {
@@ -724,6 +763,17 @@ export function useExplorer(options?: UseExplorerOptions) {
             }
           },
         });
+
+        const prevSub = sub;
+        sub = {
+          close: (reason?: string) => {
+            if (syncRefreshTimer) {
+              clearTimeout(syncRefreshTimer);
+              syncRefreshTimer = null;
+            }
+            prevSub.close(reason);
+          },
+        };
       } catch (err: unknown) {
         if (!cancelled) {
           setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -768,7 +818,10 @@ export function useExplorer(options?: UseExplorerOptions) {
       if (saved.universe === 'stze' || saved.universe === 'cmnt' || saved.universe === 'memb') {
         const mediaUrl = resolveMediaServerUrl(nextProj?.activeConfig?.mediaServerUrl);
         if (mediaUrl) {
-          void notifyMediaServerPin(mediaUrl, rawBytes);
+          void notifyMediaServerPin(mediaUrl, rawBytes, {
+            communityId,
+            ed25519PrivateKey: identity.privateKey,
+          });
         }
       }
 
@@ -923,7 +976,7 @@ export function useExplorer(options?: UseExplorerOptions) {
         if (!identity) {
           throw new Error('Crie sua identidade primeiro.');
         }
-        const communityId = slugifyCommunityId(input.title);
+        const communityId = slugifyCommunityId(input.title, identity.publicKeyHex);
         const relays = normalizeRelayList(input.relays);
         const nowMs = Date.now();
 
@@ -1594,7 +1647,7 @@ export function useExplorer(options?: UseExplorerOptions) {
           identity.privateKey,
         );
         await publishAndStore(selectedCommunity.communityId, selectedCommunity.relays, rawBytes);
-        setStatusMessage('Apoio (Pick) registrado para a organização.');
+        return 'Apoio registrado para a organização.';
       }),
     [identity, publishAndStore, runAction, selectedCommunity],
   );
@@ -1993,10 +2046,10 @@ export function useExplorer(options?: UseExplorerOptions) {
         );
         return {
           result: res.docIdHex,
-          status:
+          message:
             operation === InvestmentOperation.REDEMPTION
-              ? 'Resgate .invt enviado para pick da comunidade.'
-              : 'Aporte .invt enviado para pick da comunidade.',
+              ? 'Resgate .invt enviado para apoio da comunidade.'
+              : 'Aporte .invt enviado para apoio da comunidade.',
         };
       }),
     [
@@ -2329,6 +2382,21 @@ export function useExplorer(options?: UseExplorerOptions) {
       runAction(async () => {
         const store = storeRef.current!;
         await store.clearAll();
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.clear();
+          } catch {
+            // Ignora erro de storage bloqueado
+          }
+          try {
+            window.sessionStorage.clear();
+          } catch {
+            // Ignora erro de storage bloqueado
+          }
+        }
+        if (typeof caches !== 'undefined') {
+          await caches.delete('sintetize-media-v1').catch(() => {});
+        }
         setStoredIdentity(null);
         setCommunities([]);
         setSelectedCommunityId(null);

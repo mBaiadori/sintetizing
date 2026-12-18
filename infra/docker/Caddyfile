@@ -2,26 +2,54 @@ sintetize.org, www.sintetize.org, www.sintetize.app {
 	redir https://sintetize.app{uri} permanent
 }
 
+{$MEDIA_SITE_ADDRESS:media.sintetize.app} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	request_body {
+		max_size 3MB
+	}
+
+	reverse_proxy media:8787 {
+		header_up X-Real-IP {remote_host}
+		header_up -CF-Connecting-IP
+	}
+}
+
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 
 	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "SAMEORIGIN"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
 		-Server
 	}
 
 	@relay path /relay /relay/* /push /push/* /health
 	handle @relay {
+		request_body {
+			max_size 256KB
+		}
 		reverse_proxy relay:8080 {
 			header_up X-Real-IP {remote_host}
+			header_up -CF-Connecting-IP
 		}
 	}
 
 	handle_path /media/* {
+		request_body {
+			max_size 3MB
+		}
 		reverse_proxy media:8787 {
 			header_up X-Real-IP {remote_host}
+			header_up -CF-Connecting-IP
 		}
 	}
 

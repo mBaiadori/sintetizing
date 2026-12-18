@@ -1,12 +1,11 @@
 import { bytesToHex } from '@noble/hashes/utils';
-import { computeProposalContentHashFromDocument } from '@sintetizing/domain';
 import {
   type BinaryDocument,
   calculateDocId,
-  decodeTLVBlocks,
-  DocType,
+  readUtf8Block,
   RELAY_INFRA_DEFAULTS,
   type RelayInfraLimits,
+  Tag,
   unpackAndVerifyDocument,
   WIRE_CONSTANTS,
 } from '@sintetizing/wire';
@@ -17,6 +16,7 @@ import { type Event, type Filter, matchFilters, validateEvent, verifyEvent } fro
 import { WebSocket, WebSocketServer } from 'ws';
 import {
   base64ToBytes,
+  isNostrKindConsistentWithDocType,
   SINTETIZE_CHAT_NOSTR_KIND,
   SINTETIZE_DRAFT_NOSTR_KIND,
   SINTETIZE_NOSTR_KIND,
@@ -30,7 +30,16 @@ const SINTETIZE_GUARDED_KINDS = new Set<number>([
   SINTETIZE_DRAFT_NOSTR_KIND,
 ]);
 
+const SINTETIZE_ALLOWED_KINDS = new Set<number>([
+  SINTETIZE_NOSTR_KIND,
+  SINTETIZE_CHAT_NOSTR_KIND,
+  SINTETIZE_DRAFT_NOSTR_KIND,
+  SINTETIZE_PREFS_NOSTR_KIND,
+]);
+
 const RATE_WINDOW_MS = 60_000;
+const MAX_WS_BUFFERED_BYTES = 4 * 1024 * 1024;
+const MAX_REQ_REPLAY_EVENTS = 10_000;
 
 export interface LocalNostrRelayOptions {
   readonly port?: number;
@@ -40,6 +49,7 @@ export interface LocalNostrRelayOptions {
   readonly limits?: Partial<RelayInfraLimits>;
   readonly enforceSintetizeGuardian?: boolean;
   readonly allowedCommunities?: readonly string[];
+  readonly allowedOrigins?: readonly string[];
 }
 
 interface ClientSubscription {
@@ -90,57 +100,47 @@ function getTag(event: Event, name: string): string {
   return findTagValue(event, name) ?? '-';
 }
 
-function extractProposalContentKey(event: Event): string | null {
-  if (event.kind !== SINTETIZE_NOSTR_KIND) {
-    return null;
+function isTrustedProxyAddress(remoteAddress: string | undefined): boolean {
+  if (!remoteAddress) {
+    return false;
   }
-  const commTag = findTagValue(event, 't');
-  if (!commTag) {
-    return null;
+  const clean = remoteAddress
+    .trim()
+    .toLowerCase()
+    .replace(/^::ffff:/, '');
+  if (clean === '::1' || clean === '127.0.0.1' || clean.startsWith('127.')) {
+    return true;
   }
-  try {
-    const rawBytes = base64ToBytes(event.content);
-    if (
-      rawBytes.length < WIRE_CONSTANTS.HEADER_SIZE ||
-      rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE
-    ) {
-      return null;
-    }
-    if (rawBytes[1] !== DocType.PROPOSAL) {
-      return null;
-    }
-    const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
-    const doc: BinaryDocument = {
-      version: rawBytes[0]!,
-      docType: rawBytes[1]!,
-      authorPub: rawBytes.slice(2, 34),
-      seq: view.getUint32(34, false),
-      signature: rawBytes.slice(38, 102),
-      blocks: decodeTLVBlocks(rawBytes.slice(WIRE_CONSTANTS.HEADER_SIZE)),
-    };
-    const parsed = computeProposalContentHashFromDocument(doc);
-    if (!parsed) {
-      return null;
-    }
-    return `${commTag}:${parsed.scope}:${parsed.contentHashHex}`;
-  } catch {
-    return null;
+  if (
+    clean.startsWith('10.') ||
+    clean.startsWith('192.168.') ||
+    clean.startsWith('fc') ||
+    clean.startsWith('fd')
+  ) {
+    return true;
   }
+  const match172 = /^172\.(\d{1,3})\./.exec(clean);
+  if (match172) {
+    const second = Number(match172[1]);
+    return second >= 16 && second <= 31;
+  }
+  return false;
 }
 
+/**
+ * Extrai o IP real do cliente com proteção contra spoofing:
+ * aceita `X-Real-IP` somente quando a conexão veio do proxy confiável local/Docker (Caddy),
+ * ignorando `CF-Connecting-IP` e `X-Forwarded-For` forjáveis por clientes externos.
+ */
 function extractClientIp(req: IncomingMessage): string {
-  const cfIp = req.headers['cf-connecting-ip'];
-  if (typeof cfIp === 'string' && cfIp.trim()) {
-    return cfIp.trim();
-  }
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) {
-      return first;
+  const remote = req.socket.remoteAddress;
+  if (isTrustedProxyAddress(remote)) {
+    const realIp = req.headers['x-real-ip'];
+    if (typeof realIp === 'string' && realIp.trim().length > 0 && realIp.trim().length <= 64) {
+      return realIp.trim();
     }
   }
-  return req.socket.remoteAddress ?? 'unknown';
+  return remote ?? 'unknown';
 }
 
 /**
@@ -156,10 +156,11 @@ export class LocalNostrRelay {
   private readonly limits: RelayInfraLimits;
   private readonly enforceSintetizeGuardian: boolean;
   private readonly allowedCommunities: ReadonlySet<string> | null;
+  private readonly allowedOrigins: readonly string[] | null;
 
   private readonly events = new Map<string, Event>();
   private readonly seenPacketHashes = new Set<string>();
-  private readonly seenProposalContentKeys = new Set<string>();
+  private readonly communityNostrPubs = new Map<string, Set<string>>();
   private readonly subscriptions = new Map<WebSocket, Map<string, ClientSubscription>>();
   private readonly clientIpByWs = new Map<WebSocket, string>();
   private readonly connectionsByIp = new Map<string, number>();
@@ -183,9 +184,21 @@ export class LocalNostrRelay {
       options?.allowedCommunities && options.allowedCommunities.length > 0
         ? new Set(options.allowedCommunities)
         : null;
+    this.allowedOrigins =
+      options?.allowedOrigins && options.allowedOrigins.length > 0 ? options.allowedOrigins : null;
     this.pushService = new RelayPushService({
       dataDir: options?.dataDir,
       onLog: options?.onLog,
+      allowedOrigins: options?.allowedOrigins,
+      resolveClientIp: extractClientIp,
+      isKnownCommunityParticipant: (communityId, nostrPubkey) => {
+        const known = this.communityNostrPubs.get(communityId);
+        // Se a comunidade já possui histórico no relay, exige que o assinante seja participante conhecido.
+        if (!known || known.size === 0) {
+          return true;
+        }
+        return known.has(nostrPubkey);
+      },
     });
 
     if (options?.dataDir) {
@@ -328,6 +341,16 @@ export class LocalNostrRelay {
         ws.ping();
       }
     }
+    for (const [ip, win] of this.ipRateWindows.entries()) {
+      if (nowMs - win.windowStartMs >= RATE_WINDOW_MS) {
+        this.ipRateWindows.delete(ip);
+      }
+    }
+    for (const [pub, win] of this.pubRateWindows.entries()) {
+      if (nowMs - win.windowStartMs >= RATE_WINDOW_MS) {
+        this.pubRateWindows.delete(pub);
+      }
+    }
   }
 
   private checkIpRateLimit(ip: string, byteLength: number, nowMs: number): string | null {
@@ -369,6 +392,10 @@ export class LocalNostrRelay {
       return 'invalid: created_at exceeds future clock skew';
     }
 
+    if (this.enforceSintetizeGuardian && !SINTETIZE_ALLOWED_KINDS.has(candidate.kind)) {
+      return `blocked: unsupported event kind ${candidate.kind}`;
+    }
+
     if (this.allowedCommunities && candidate.kind !== SINTETIZE_PREFS_NOSTR_KIND) {
       const commTag = findTagValue(candidate, 't');
       if (!commTag || !this.allowedCommunities.has(commTag)) {
@@ -377,15 +404,35 @@ export class LocalNostrRelay {
     }
 
     if (this.enforceSintetizeGuardian && SINTETIZE_GUARDED_KINDS.has(candidate.kind)) {
+      if (candidate.content.length > WIRE_CONSTANTS.MAX_PACKET_SIZE * 1.5) {
+        return 'invalid: TLV payload out of size bounds';
+      }
+      const commTag = findTagValue(candidate, 't');
+      if (!commTag || commTag.length < 3 || commTag.length > 128) {
+        return 'invalid: missing or invalid t (communityId) tag';
+      }
+      const declaredHash = findTagValue(candidate, 'h');
+      if (!declaredHash || !/^[0-9a-f]{64}$/i.test(declaredHash)) {
+        return 'invalid: missing or malformed h tag';
+      }
+
       let rawBytes: Uint8Array;
       try {
         rawBytes = base64ToBytes(candidate.content);
       } catch {
         return 'invalid: malformed base64 TLV payload';
       }
-      if (rawBytes.length === 0 || rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE) {
+      if (
+        rawBytes.length < WIRE_CONSTANTS.HEADER_SIZE ||
+        rawBytes.length > WIRE_CONSTANTS.MAX_PACKET_SIZE
+      ) {
         return 'invalid: TLV payload out of size bounds';
       }
+      const actualDocId = bytesToHex(calculateDocId(rawBytes));
+      if (declaredHash.toLowerCase() !== actualDocId) {
+        return 'invalid: h tag mismatch with TLV docId';
+      }
+
       let doc: BinaryDocument;
       try {
         doc = await unpackAndVerifyDocument(rawBytes);
@@ -393,22 +440,16 @@ export class LocalNostrRelay {
         const msg = err instanceof Error ? err.message : 'TLV verification failed';
         return `invalid: ${msg}`;
       }
-      const declaredHash = findTagValue(candidate, 'h');
-      if (declaredHash !== null) {
-        const actualDocId = bytesToHex(calculateDocId(rawBytes));
-        if (declaredHash.toLowerCase() !== actualDocId) {
-          return 'invalid: h tag mismatch with TLV docId';
-        }
+      if (!isNostrKindConsistentWithDocType(candidate.kind, doc.docType)) {
+        return 'invalid: nostr event kind does not match TLV docType';
       }
-      if (doc.docType === DocType.PROPOSAL) {
-        const commTag = findTagValue(candidate, 't');
-        const parsed = computeProposalContentHashFromDocument(doc);
-        if (commTag && parsed) {
-          const contentKey = `${commTag}:${parsed.scope}:${parsed.contentHashHex}`;
-          if (this.seenProposalContentKeys.has(contentKey)) {
-            return 'duplicate: identical proposal content already exists in this subject';
-          }
-        }
+      const scopeBlock = doc.blocks.find((b) => b.tag === Tag.SCOPE);
+      if (!scopeBlock) {
+        return 'invalid: TLV document missing SCOPE tag';
+      }
+      const scope = readUtf8Block(scopeBlock);
+      if (scope !== commTag && !scope.startsWith(`${commTag}/`)) {
+        return 'invalid: TLV SCOPE does not match envelope t tag';
       }
     }
 
@@ -455,9 +496,16 @@ export class LocalNostrRelay {
     if (packetHash !== '-') {
       this.seenPacketHashes.add(packetHash);
     }
-    const proposalKey = extractProposalContentKey(candidate);
-    if (proposalKey !== null) {
-      this.seenProposalContentKeys.add(proposalKey);
+    if (SINTETIZE_GUARDED_KINDS.has(candidate.kind)) {
+      const commTag = findTagValue(candidate, 't');
+      if (commTag) {
+        let pubs = this.communityNostrPubs.get(commTag);
+        if (!pubs) {
+          pubs = new Set<string>();
+          this.communityNostrPubs.set(commTag, pubs);
+        }
+        pubs.add(candidate.pubkey);
+      }
     }
     return true;
   }
@@ -475,7 +523,9 @@ export class LocalNostrRelay {
       try {
         const parsed: unknown = JSON.parse(trimmed);
         if (isSignedNostrEvent(parsed) && verifyEvent(parsed)) {
-          this.insertVerifiedEvent(parsed);
+          if (this.insertVerifiedEvent(parsed)) {
+            void this.pushService.hydrateMetadataFromEvent(parsed).catch(() => {});
+          }
         }
       } catch {
         // ignora linha inválida em disco
@@ -492,9 +542,23 @@ export class LocalNostrRelay {
 
   private handleHttp(req: IncomingMessage, res: ServerResponse): void {
     if (req.url === '/health') {
+      const reqOrigin =
+        typeof req.headers['origin'] === 'string' ? req.headers['origin'].trim() : '';
+      let allowOrigin = '*';
+      if (
+        this.allowedOrigins &&
+        this.allowedOrigins.length > 0 &&
+        !this.allowedOrigins.includes('*')
+      ) {
+        allowOrigin =
+          reqOrigin && this.allowedOrigins.includes(reqOrigin)
+            ? reqOrigin
+            : this.allowedOrigins[0]!;
+      }
       res.writeHead(200, {
         'content-type': 'application/json',
-        'access-control-allow-origin': '*',
+        'access-control-allow-origin': allowOrigin,
+        ...(allowOrigin !== '*' ? { vary: 'Origin' } : {}),
       });
       res.end(
         JSON.stringify({
@@ -573,7 +637,9 @@ export class LocalNostrRelay {
       const isNew = this.insertVerifiedEvent(candidate);
       if (isNew) {
         this.persistEvent(candidate);
-        void this.pushService.handleAcceptedRelayEvent(candidate);
+        void this.pushService.handleAcceptedRelayEvent(candidate).catch((err: unknown) => {
+          this.log(`push error: ${err instanceof Error ? err.message : String(err)}`);
+        });
         this.log(
           `EVENT kind=${candidate.kind} t=${getTag(candidate, 't')} u=${getTag(candidate, 'u')} h=${packetHash.slice(0, 12)}`,
         );
@@ -604,9 +670,19 @@ export class LocalNostrRelay {
         return;
       }
       subMap.set(subId, { ws, subId, filters });
+      const explicitLimit = filters.reduce<number | null>((acc, f) => {
+        if (typeof f.limit === 'number' && Number.isInteger(f.limit) && f.limit > 0) {
+          return acc === null ? f.limit : Math.max(acc, f.limit);
+        }
+        return acc;
+      }, null);
+      const maxToDeliver = Math.min(explicitLimit ?? MAX_REQ_REPLAY_EVENTS, MAX_REQ_REPLAY_EVENTS);
       const ordered = Array.from(this.events.values()).sort((a, b) => a.created_at - b.created_at);
       let delivered = 0;
       for (const evt of ordered) {
+        if (delivered >= maxToDeliver || ws.bufferedAmount >= MAX_WS_BUFFERED_BYTES) {
+          break;
+        }
         if (matchFilters(filters, evt)) {
           sendJson(ws, ['EVENT', subId, evt]);
           delivered += 1;

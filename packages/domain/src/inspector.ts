@@ -16,7 +16,10 @@ import {
   parseInviteProof,
   readActiveMembersTableBlock,
   readAdvancedParamBlock,
+  readAuthorAvatarBlock,
   readConfigKindBlock,
+  readContactEmailBlock,
+  readContactPhoneBlock,
   readCosignaturesBlock,
   readCurrencyBlock,
   readDeadlineBlock,
@@ -98,6 +101,8 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.ADVANCED_PARAM]: 'ADVANCED_PARAM',
   [Tag.KEPT_MERKLE_ROOT]: 'KEPT_MERKLE_ROOT',
   [Tag.PRUNED_MERKLE_ROOT]: 'PRUNED_MERKLE_ROOT',
+  [Tag.REVOKED_KEY_PUB]: 'REVOKED_KEY_PUB',
+  [Tag.RECOMMENDED_RELAY]: 'RECOMMENDED_RELAY',
   [Tag.TEMPLATE_HASH]: 'TEMPLATE_HASH',
   [Tag.SUBJECT_HASH]: 'SUBJECT_HASH',
   [Tag.FIELD_METRIC]: 'FIELD_METRIC',
@@ -105,6 +110,9 @@ const TAG_NAMES: Readonly<Record<number, string>> = {
   [Tag.INVITE_ENDORSEMENTS]: 'INVITE_ENDORSEMENTS',
   [Tag.ORG_ACTION]: 'ORG_ACTION',
   [Tag.FIELD_SUMMARY]: 'FIELD_SUMMARY',
+  [Tag.AUTHOR_AVATAR]: 'AUTHOR_AVATAR',
+  [Tag.CONTACT_EMAIL]: 'CONTACT_EMAIL',
+  [Tag.CONTACT_PHONE]: 'CONTACT_PHONE',
 };
 
 function shortHex(hex: string): string {
@@ -132,7 +140,24 @@ function decodeBlockForDisplay(block: TLVBlock): DecodedBlockView {
     case Tag.ACTIVE_CMNT_HASH:
     case Tag.KEPT_MERKLE_ROOT:
     case Tag.PRUNED_MERKLE_ROOT:
+    case Tag.REVOKED_KEY_PUB:
       displayValue = shortHex(bytesToHex(block.value));
+      break;
+
+    case Tag.RECOMMENDED_RELAY:
+      displayValue = readUtf8Block(block);
+      break;
+
+    case Tag.AUTHOR_AVATAR:
+      displayValue = shortHex(readAuthorAvatarBlock(block));
+      break;
+
+    case Tag.CONTACT_EMAIL:
+      displayValue = readContactEmailBlock(block);
+      break;
+
+    case Tag.CONTACT_PHONE:
+      displayValue = readContactPhoneBlock(block);
       break;
 
     case Tag.TIMESTAMP: {

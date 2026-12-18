@@ -770,6 +770,10 @@ export function shouldDeliverAlert(
     return 'skip';
   }
 
+  if (isUrgent) {
+    return 'send_now';
+  }
+
   if (prefs.frequency === 'daily' || prefs.frequency === 'weekly') {
     return 'queue_digest';
   }

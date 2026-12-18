@@ -11,7 +11,7 @@ Cada pessoa tem **1 voz**, as ideias podem ser melhoradas por qualquer membro e 
 1. **Crie seu perfil:** Ao abrir o aplicativo (no celular ou no computador, funcionando até sem internet), escolha seu nome de exibição. Seu acesso fica guardado com segurança no próprio aparelho.
 2. **Entre em uma comunidade:** Peça um **convite** (link ou código) para alguém que já participa e toque para entrar.
 3. **Ou crie a sua:** Dê um nome, escreva uma descrição simples (o estatuto/combinado do grupo) e defina as regras iniciais.
-4. **Escolha pessoas de confiança:** Indique alguns membros próximos para ajudar caso você perca o celular um dia.
+4. **Proteção da identidade _(roadmap)_:** O suporte a contatos de confiança e recuperação social de conta está planejado para uma próxima fase. Até lá, trate o dispositivo onde sua chave foi criada como seu cofre principal.
 
 ---
 
@@ -24,8 +24,8 @@ Para manter a comunidade real e evitar perfis falsos, a entrada e a saída segue
   - Apenas **membros ativos** podem convidar (quem está inativo ou já saiu não consegue convidar).
   - A comunidade escolhe nas regras se **qualquer membro ativo** pode convidar ou se apenas **quem fundou a comunidade** envia convites.
 - **Proteção extra quando o grupo cresce:**
-  - Nos **primeiros 5 membros**, basta o convite de quem já está dentro.
-  - Acima de **5 membros ativos** (quando qualquer membro pode convidar), entram duas travas de segurança:
+  - Nos **primeiros 10 membros** _(ajustável nas regras da comunidade)_, basta o convite de quem já está dentro.
+  - Acima desse limite inicial (quando qualquer membro pode convidar), entram duas travas de segurança:
     1. **Confirmação em dupla:** outra pessoa ativa (diferente de quem convidou) precisa confirmar a entrada do novo membro.
     2. **Rodízio de convites:** quem acabou de convidar aguarda algumas entradas antes de poder convidar outra pessoa — evitando que alguém encha o grupo de contas falsas.
 - **Saída voluntária e volta:**
@@ -45,7 +45,7 @@ Para manter a comunidade real e evitar perfis falsos, a entrada e a saída segue
 - **Seu Apoio (1 por assunto) e Proteção de Prazo:** Você escolhe a proposta que acha melhor e **pode trocar seu apoio** a qualquer momento antes do encerramento. Se houver uma virada perto do fim do prazo, o sistema prorroga o encerramento automaticamente para ninguém ser pego de surpresa.
 - **Modelos prontos:** Use modelos da própria comunidade para abrir propostas mais rápido (orçamentos, compras, regras, etc.).
 - **Investimentos e Participações _(opcional)_:** Se a comunidade ativar essa função, dá para registrar entradas e resgates de recursos. Cada registro só vira oficial após atingir o apoio da comunidade, e todo mundo acompanha sua porcentagem de participação com transparência.
-- **Comunidades em rede (Federações):** Várias comunidades (ex.: blocos de um condomínio ou associações vizinhas) podem colaborar em decisões conjuntas sem perder a autonomia interna de cada uma.
+- **Comunidades em rede / Federações _(visão futura / em estudo)_:** A colaboração entre múltiplas comunidades autônomas em rede será modelada em uma fase dedicada.
 
 ---
 
@@ -63,8 +63,7 @@ No Sintetize **não existe administrador com superpoderes**.
 - **Sem travar por quem sumiu:** Se alguém ficar muito tempo sem participar, essa pessoa para de pesar na contagem do quórum automaticamente. No instante em que voltar e apoiar algo, volta a contar normalmente.
 - **Navegação sem poluição:** Tópicos ou pedidos sem apoio de ninguém ficam separados da lista principal (com um botão caso você queira vê-los). Assim, mesmo se alguém tentar criar dezenas de assuntos repetidos, o que importa continua fácil de achar.
 - **Limpeza periódica (Ciclos):** De tempos em tempos, a comunidade fecha um resumo oficial do período, guardando todas as decisões aprovadas e deixando o ruído antigo fora do caminho para o app continuar leve.
-- **Perdeu o celular ou suspeita de invasão?**
-  - **Trocou ou perdeu o aparelho:** Ao entrar novamente e conectar na comunidade, todo o histórico público volta automaticamente.
-  - **Conta invadida / acesso comprometido:** Use a opção de **congelamento de emergência** na sua conta e peça apoio aos seus contatos de confiança e à comunidade para assumir com um novo acesso seguro.
+- **Perdeu o celular ou suspeita de invasão? _(roadmap)_**
+  - O backup criptografado da identidade, o congelamento de emergência e a recuperação assistida por contatos de confiança estão no plano de evolução do aplicativo.
 
 ---

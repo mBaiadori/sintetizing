@@ -73,9 +73,13 @@ function buildEndorsementDigest(communityId: string, proofBytes: Uint8Array): Ui
   return sha256(payload);
 }
 
+const MAX_VALID_DATE_MS = 8_640_000_000_000_000;
+
 function assertValidTimestampMs(value: number, label: string): void {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new Error(`${label} inválido: esperado inteiro positivo em milissegundos.`);
+  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_VALID_DATE_MS) {
+    throw new Error(
+      `${label} inválido: esperado inteiro em milissegundos dentro do intervalo seguro.`,
+    );
   }
 }
 
@@ -130,10 +134,20 @@ export function parseInviteProof(bytes: Uint8Array): ParsedInviteProof {
     );
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const issuedRaw = view.getBigUint64(32, false);
+  const expiresRaw = view.getBigUint64(40, false);
+  if (issuedRaw > BigInt(MAX_VALID_DATE_MS) || expiresRaw > BigInt(MAX_VALID_DATE_MS)) {
+    throw new Error('INVITE_PROOF inválido: timestamp fora do intervalo seguro de data.');
+  }
+  const issuedAtMs = Number(issuedRaw);
+  const expiresAtMs = Number(expiresRaw);
+  if (expiresAtMs < issuedAtMs) {
+    throw new Error('INVITE_PROOF inválido: expiresAtMs anterior a issuedAtMs.');
+  }
   return {
     inviterPub: bytes.slice(0, 32),
-    issuedAtMs: Number(view.getBigUint64(32, false)),
-    expiresAtMs: Number(view.getBigUint64(40, false)),
+    issuedAtMs,
+    expiresAtMs,
     nonce: view.getUint32(48, false),
     signature: bytes.slice(52, 116),
   };
@@ -149,7 +163,12 @@ export async function verifyInviteProof(
   if (bytes.length !== INVITE_PROOF_SIZE) {
     return null;
   }
-  const parsed = parseInviteProof(bytes);
+  let parsed: ParsedInviteProof;
+  try {
+    parsed = parseInviteProof(bytes);
+  } catch {
+    return null;
+  }
   const digest = buildInviteDigest(communityId, bytes.subarray(0, INVITE_HEADER_SIZE));
   const valid = await ed25519.verifyAsync(parsed.signature, digest, parsed.inviterPub);
   return valid ? parsed : null;

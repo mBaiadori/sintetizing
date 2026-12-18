@@ -178,6 +178,10 @@ export function computeDeterministicCuration(params: {
   const envById = new Map<string, VerifiedEnvelope>(eligible.map((e) => [e.docIdHex, e]));
 
   for (const env of proposalEnvs) {
+    if (env.doc.docType === DocType.EXECUTION) {
+      setDisposition(env.docIdHex, 'KEPT', 'APPROVED_OR_CONSENSUS');
+      continue;
+    }
     const view = proposalById.get(env.docIdHex);
     if (!view || view.isVotingOpen || view.status === 'OPEN') {
       setDisposition(env.docIdHex, 'KEPT', 'OPEN_ITEM');
