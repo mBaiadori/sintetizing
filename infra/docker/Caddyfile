@@ -63,7 +63,7 @@ sintetize.org, www.sintetize.org, www.sintetize.app {
 		@nocache path / /index.html /sw.js /manifest.webmanifest
 		header @nocache Cache-Control "no-cache"
 
-		@assets path /assets/*
+		@assets path /assets/* /fonts/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
 
 		try_files {path} /index.html

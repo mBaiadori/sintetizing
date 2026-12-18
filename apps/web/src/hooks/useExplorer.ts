@@ -19,7 +19,9 @@ import {
 } from '@sintetizing/network';
 import {
   CommunityRecord,
+  decryptIdentityBackup,
   DraftFieldInput,
+  exportEncryptedIdentityBackup,
   HiddenDocRecord,
   LocalIdentity,
   ProposalDraftRecord,
@@ -101,7 +103,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GENERAL_CATEGORY_ID } from '../utils/format.js';
 import {
   clearStagedMediaFile,
-  getStagedMediaFile,
+  loadStagedMediaFile,
   notifyMediaServerPin,
   prepareAvatarFileForUpload,
   type PreparedMediaFile,
@@ -970,6 +972,40 @@ export function useExplorer(options?: UseExplorerOptions) {
     [runAction],
   );
 
+  const exportIdentityBackup = useCallback(
+    (passphrase: string) =>
+      runActionWithResult(async () => {
+        const current = storedIdentity;
+        if (!current) {
+          throw new Error('Nenhuma identidade local disponível para backup.');
+        }
+        const json = await exportEncryptedIdentityBackup(current, passphrase);
+        return {
+          result: json,
+          message: 'Backup criptografado da identidade gerado com sucesso.',
+        };
+      }),
+    [runActionWithResult, storedIdentity],
+  );
+
+  const importIdentityBackup = useCallback(
+    (rawJson: string, passphrase: string) =>
+      runActionWithResult(async () => {
+        const restored = await decryptIdentityBackup(rawJson, passphrase);
+        const saved = await storeRef.current!.importIdentity(restored);
+        setStoredIdentity(saved);
+        if (selectedCommunity) {
+          const nextProj = await refreshProjection(selectedCommunity.communityId);
+          await refreshWorkshops(selectedCommunity.communityId, nextProj);
+        }
+        return {
+          result: true,
+          message: `Identidade "${saved.displayName}" restaurada com sucesso.`,
+        };
+      }),
+    [refreshProjection, refreshWorkshops, runActionWithResult, selectedCommunity],
+  );
+
   const createCommunity = useCallback(
     (input: CreateCommunityInput) =>
       runAction(async () => {
@@ -1436,7 +1472,7 @@ export function useExplorer(options?: UseExplorerOptions) {
         if (field.kind !== 'MEDIA' || !field.sha256) {
           continue;
         }
-        const staged = getStagedMediaFile(field.sha256);
+        const staged = await loadStagedMediaFile(field.sha256);
         if (staged) {
           pendingBySha.set(staged.sha256, staged);
         }
@@ -2396,6 +2432,7 @@ export function useExplorer(options?: UseExplorerOptions) {
         }
         if (typeof caches !== 'undefined') {
           await caches.delete('sintetize-media-v1').catch(() => {});
+          await caches.delete('sintetize-staged-media-v1').catch(() => {});
         }
         setStoredIdentity(null);
         setCommunities([]);
@@ -2460,6 +2497,8 @@ export function useExplorer(options?: UseExplorerOptions) {
     errorMessage,
     generatedInviteCode,
     createIdentity,
+    exportIdentityBackup,
+    importIdentityBackup,
     createCommunity,
     proposeConfigVersion,
     supportConfigVersion,

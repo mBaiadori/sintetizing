@@ -8,7 +8,12 @@ import {
 import type { ProposalDraftRecord } from '@sintetizing/storage';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SaveDraftInput } from '../hooks/useExplorer.js';
-import { formatDateMs, formatDeadlineShort, formatValueAmount } from '../utils/format.js';
+import {
+  formatDateMs,
+  formatDeadlineShort,
+  formatValueAmount,
+  isSafeHttpUrl,
+} from '../utils/format.js';
 import {
   ACCEPTED_MEDIA_FILE_INPUT,
   fetchVerifiedMediaBytes,
@@ -821,14 +826,18 @@ export function ProposalSingleFieldRenderer({
               {renderedLabel ?? markText(linkTitle)}
               {videoProvider ? ` · Vídeo externo (${videoProvider})` : ''}
             </span>
-            <a
-              href={field.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="proposal-field-link__url"
-            >
-              {markText(field.url)}
-            </a>
+            {isSafeHttpUrl(field.url) ? (
+              <a
+                href={field.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="proposal-field-link__url"
+              >
+                {markText(field.url)}
+              </a>
+            ) : (
+              <span className="proposal-field-link__url">{markText(field.url)}</span>
+            )}
           </div>
         </div>
       );
@@ -932,16 +941,19 @@ export function ProposalSingleFieldRenderer({
                   {resolveProposalById ? ' (não sincronizado localmente)' : ''}
                 </span>
               ))}
-            {field.url && (
-              <a
-                href={field.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="proposal-field-link__url"
-              >
-                {markText(field.url)}
-              </a>
-            )}
+            {field.url &&
+              (isSafeHttpUrl(field.url) ? (
+                <a
+                  href={field.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="proposal-field-link__url"
+                >
+                  {markText(field.url)}
+                </a>
+              ) : (
+                <span className="proposal-field-link__url">{markText(field.url)}</span>
+              ))}
           </div>
         </div>
       );

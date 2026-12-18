@@ -11,7 +11,7 @@ Cada pessoa tem **1 voz**, as ideias podem ser melhoradas por qualquer membro e 
 1. **Crie seu perfil:** Ao abrir o aplicativo (no celular ou no computador, funcionando até sem internet), escolha seu nome de exibição. Seu acesso fica guardado com segurança no próprio aparelho.
 2. **Entre em uma comunidade:** Peça um **convite** (link ou código) para alguém que já participa e toque para entrar.
 3. **Ou crie a sua:** Dê um nome, escreva uma descrição simples (o estatuto/combinado do grupo) e defina as regras iniciais.
-4. **Proteção da identidade _(roadmap)_:** O suporte a contatos de confiança e recuperação social de conta está planejado para uma próxima fase. Até lá, trate o dispositivo onde sua chave foi criada como seu cofre principal.
+4. **Faça backup da sua identidade:** No seu **Perfil**, exporte uma cópia criptografada (`.stze-key.json`) protegida por senha para poder restaurar sua chave se trocar ou perder o celular. _(Contatos de confiança e recuperação social assistida estão previstos para uma fase futura.)_
 
 ---
 
@@ -63,7 +63,8 @@ No Sintetize **não existe administrador com superpoderes**.
 - **Sem travar por quem sumiu:** Se alguém ficar muito tempo sem participar, essa pessoa para de pesar na contagem do quórum automaticamente. No instante em que voltar e apoiar algo, volta a contar normalmente.
 - **Navegação sem poluição:** Tópicos ou pedidos sem apoio de ninguém ficam separados da lista principal (com um botão caso você queira vê-los). Assim, mesmo se alguém tentar criar dezenas de assuntos repetidos, o que importa continua fácil de achar.
 - **Limpeza periódica (Ciclos):** De tempos em tempos, a comunidade fecha um resumo oficial do período, guardando todas as decisões aprovadas e deixando o ruído antigo fora do caminho para o app continuar leve.
-- **Perdeu o celular ou suspeita de invasão? _(roadmap)_**
-  - O backup criptografado da identidade, o congelamento de emergência e a recuperação assistida por contatos de confiança estão no plano de evolução do aplicativo.
+- **Trocou ou perdeu o celular?**
+  - **Com backup criptografado:** Na tela inicial (ou no seu Perfil), importe seu arquivo `.stze-key.json` com sua senha para restaurar a mesma chave de assinatura.
+  - **Conta invadida / congelamento de emergência _(roadmap)_:** O congelamento de emergência e a recuperação assistida por contatos de confiança estão previstos para uma próxima fase.
 
 ---

@@ -1,10 +1,13 @@
-const CACHE_NAME = 'sintetize-pwa-v4';
+const CACHE_NAME = 'sintetize-pwa-v5';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/icon-192.svg',
   '/icon-512.svg',
+  '/fonts/roboto-latin.woff2',
+  '/fonts/roboto-latin-ext.woff2',
+  '/fonts/material-symbols-rounded.woff2',
 ];
 
 self.addEventListener('install', (event) => {

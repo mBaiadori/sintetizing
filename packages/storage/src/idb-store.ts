@@ -214,6 +214,38 @@ export class SintetizeLocalStore {
     return normalizeIdentity(identity);
   }
 
+  public async importIdentity(input: {
+    readonly displayName: string;
+    readonly privateKey: Uint8Array;
+    readonly createdAtMs?: number | undefined;
+    readonly avatarSha256?: string | null | undefined;
+    readonly contactEmail?: string | null | undefined;
+    readonly contactPhone?: string | null | undefined;
+  }): Promise<LocalIdentity> {
+    if (input.privateKey.length !== 32) {
+      throw new Error('Chave privada inválida: esperado 32 bytes Ed25519.');
+    }
+    const privateKey = new Uint8Array(input.privateKey);
+    const publicKey = await ed25519.getPublicKeyAsync(privateKey);
+    const identity: LocalIdentity = {
+      id: 'self',
+      displayName: input.displayName.trim() || 'Membro',
+      publicKey,
+      privateKey,
+      publicKeyHex: bytesToHex(publicKey),
+      createdAtMs: input.createdAtMs ?? Date.now(),
+      avatarSha256: input.avatarSha256 ?? null,
+      contactEmail: input.contactEmail ?? null,
+      contactPhone: input.contactPhone ?? null,
+    };
+
+    const db = await this.open();
+    const tx = db.transaction(STORE_IDENTITY, 'readwrite');
+    await awaitRequest(tx.objectStore(STORE_IDENTITY).put(identity));
+    await awaitTransaction(tx);
+    return normalizeIdentity(identity);
+  }
+
   public async updateDisplayName(displayName: string): Promise<LocalIdentity> {
     return this.updateProfile({ displayName });
   }

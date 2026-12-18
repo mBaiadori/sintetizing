@@ -8,6 +8,7 @@ export const IMAGE_WEBP_QUALITIES = [0.7, 0.58, 0.45] as const;
 export const ACCEPTED_MEDIA_FILE_INPUT =
   'image/png,image/jpeg,image/webp,application/pdf,.md,.txt,.csv,.json,.bib,.ris,.docx,.xlsx,.odt,.ods,text/markdown,text/plain,text/csv,application/json';
 const MEDIA_CACHE_NAME = 'sintetize-media-v1';
+const STAGED_MEDIA_CACHE_NAME = 'sintetize-staged-media-v1';
 const MEDIA_OVERRIDE_STORAGE_KEY = 'sintetize:media-server-url';
 
 const MIME_TO_EXT: Readonly<Record<MediaMimeType, string>> = {
@@ -217,12 +218,35 @@ function detectDocumentSpec(
 
 const stagedMediaBySha = new Map<string, PreparedMediaFile>();
 
+function stagedCacheRequestUrl(sha256Hex: string): string {
+  return `https://staged.sintetize.local/${sha256Hex.trim().toLowerCase()}`;
+}
+
 /**
- * Prepara a mídia localmente e guarda em memória até o envio efetivo do documento.
+ * Prepara a mídia localmente e persiste em RAM + Cache API até o envio efetivo do documento
+ * (sobrevive a recarregamentos de página enquanto o usuário edita rascunhos locais).
  */
 export async function stageMediaFileForUpload(file: File): Promise<PreparedMediaFile> {
   const prepared = await prepareMediaFileForUpload(file);
   stagedMediaBySha.set(prepared.sha256, prepared);
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(STAGED_MEDIA_CACHE_NAME);
+      const body = new Uint8Array(prepared.bytes).buffer;
+      await cache.put(
+        stagedCacheRequestUrl(prepared.sha256),
+        new Response(body, {
+          headers: {
+            'Content-Type': prepared.mimeType,
+            'X-Sintetize-Label': encodeURIComponent(prepared.label),
+            'X-Sintetize-Original-Size': String(prepared.originalSizeBytes),
+          },
+        }),
+      );
+    } catch {
+      // Cache API indisponível — fallback em memória continua ativo
+    }
+  }
   return prepared;
 }
 
@@ -230,8 +254,61 @@ export function getStagedMediaFile(sha256Hex: string): PreparedMediaFile | undef
   return stagedMediaBySha.get(sha256Hex.trim().toLowerCase());
 }
 
+export async function loadStagedMediaFile(
+  sha256Hex: string,
+): Promise<PreparedMediaFile | undefined> {
+  const cleanSha = sha256Hex.trim().toLowerCase();
+  const inMemory = stagedMediaBySha.get(cleanSha);
+  if (inMemory) {
+    return inMemory;
+  }
+  if (typeof caches === 'undefined') {
+    return undefined;
+  }
+  try {
+    const cache = await caches.open(STAGED_MEDIA_CACHE_NAME);
+    const cached = await cache.match(stagedCacheRequestUrl(cleanSha));
+    if (!cached) {
+      return undefined;
+    }
+    const bytes = new Uint8Array(await cached.arrayBuffer());
+    const computedSha = bytesToHex(sha256(bytes));
+    if (computedSha !== cleanSha) {
+      await cache.delete(stagedCacheRequestUrl(cleanSha));
+      return undefined;
+    }
+    const mimeRaw = cached.headers.get('Content-Type') ?? '';
+    if (!Object.prototype.hasOwnProperty.call(MEDIA_MIME_MAX_BYTES, mimeRaw)) {
+      return undefined;
+    }
+    const rawLabel = cached.headers.get('X-Sintetize-Label');
+    const label = rawLabel ? decodeURIComponent(rawLabel) : 'Anexo';
+    const rawOrig = Number(cached.headers.get('X-Sintetize-Original-Size'));
+    const originalSizeBytes = Number.isFinite(rawOrig) && rawOrig > 0 ? rawOrig : bytes.length;
+    const restored: PreparedMediaFile = {
+      bytes,
+      sha256: cleanSha,
+      mimeType: mimeRaw as MediaMimeType,
+      sizeBytes: bytes.length,
+      originalSizeBytes,
+      label,
+    };
+    stagedMediaBySha.set(cleanSha, restored);
+    return restored;
+  } catch {
+    return undefined;
+  }
+}
+
 export function clearStagedMediaFile(sha256Hex: string): void {
-  stagedMediaBySha.delete(sha256Hex.trim().toLowerCase());
+  const cleanSha = sha256Hex.trim().toLowerCase();
+  stagedMediaBySha.delete(cleanSha);
+  if (typeof caches !== 'undefined') {
+    void caches
+      .open(STAGED_MEDIA_CACHE_NAME)
+      .then((cache) => cache.delete(stagedCacheRequestUrl(cleanSha)))
+      .catch(() => {});
+  }
 }
 
 /**

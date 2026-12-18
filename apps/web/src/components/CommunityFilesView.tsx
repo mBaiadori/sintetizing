@@ -9,7 +9,7 @@ import {
 } from '@sintetizing/domain';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import type { CreateProposalInput, PublishSharedDraftInput } from '../hooks/useExplorer.js';
-import { formatDateMs } from '../utils/format.js';
+import { formatDateMs, isSafeHttpUrl } from '../utils/format.js';
 import {
   ACCEPTED_MEDIA_FILE_INPUT,
   fetchVerifiedMediaBytes,
@@ -742,14 +742,20 @@ export function CommunityFilesView({
                       </div>
 
                       <div className="proposal-list-row__sub min-w-0">
-                        <a
-                          href={video.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="md-label-medium min-w-0 text-primary no-underline [overflow-wrap:anywhere] hover:underline"
-                        >
-                          {video.url}
-                        </a>
+                        {isSafeHttpUrl(video.url) ? (
+                          <a
+                            href={video.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="md-label-medium min-w-0 text-primary no-underline [overflow-wrap:anywhere] hover:underline"
+                          >
+                            {video.url}
+                          </a>
+                        ) : (
+                          <span className="md-label-medium min-w-0 [overflow-wrap:anywhere]">
+                            {video.url}
+                          </span>
+                        )}
                         <span className="proposal-list-row__meta gov-tabular">
                           · {video.usageCount} {video.usageCount === 1 ? 'uso' : 'usos'}
                         </span>
@@ -759,15 +765,17 @@ export function CommunityFilesView({
                     </div>
 
                     <div className="proposal-list-row__actions">
-                      <a
-                        href={video.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn--outlined btn--sm"
-                      >
-                        <MaterialIcon name="open_in_new" />
-                        <span>Abrir vídeo</span>
-                      </a>
+                      {isSafeHttpUrl(video.url) && (
+                        <a
+                          href={video.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn--outlined btn--sm"
+                        >
+                          <MaterialIcon name="open_in_new" />
+                          <span>Abrir vídeo</span>
+                        </a>
+                      )}
                       <OverflowMenu
                         items={videoOverflowItems}
                         label={`Mais ações de ${video.latestLabel}`}

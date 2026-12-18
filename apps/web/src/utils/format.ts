@@ -128,3 +128,25 @@ export function getPickLockNotice(
 
   return null;
 }
+
+/**
+ * Defesa em profundidade na camada de renderização: garante que links externos
+ * utilizem exclusivamente esquemas `http:` ou `https:` válidos.
+ */
+export function isSafeHttpUrl(raw: string | null | undefined): boolean {
+  if (!raw) {
+    return false;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+}

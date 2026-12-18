@@ -8,7 +8,7 @@
     "build": "pnpm --recursive --filter \"./packages/*\" run build && pnpm --filter @sintetizing/media-worker run build && pnpm --filter @sintetizing/web run build",
     "build:staging": "pnpm --recursive --filter \"./packages/*\" run build && pnpm --filter @sintetizing/media-worker run build && pnpm --filter @sintetizing/web run build:staging",
     "typecheck": "pnpm --recursive exec tsc --noEmit",
-    "test": "pnpm --filter @sintetizing/wire test && pnpm --filter @sintetizing/domain test && pnpm --filter @sintetizing/network test && pnpm --filter @sintetizing/media-worker test",
+    "test": "pnpm --filter @sintetizing/wire test && pnpm --filter @sintetizing/domain test && pnpm --filter @sintetizing/storage test && pnpm --filter @sintetizing/network test && pnpm --filter @sintetizing/media-worker test",
     "dev:relay": "pnpm --filter @sintetizing/network start",
     "dev:media": "pnpm --filter @sintetizing/media-worker build && pnpm --filter @sintetizing/media-worker dev",
     "dev:web": "pnpm --filter @sintetizing/web dev",

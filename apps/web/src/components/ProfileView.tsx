@@ -7,6 +7,7 @@ import type { LocalIdentity } from '@sintetizing/storage';
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDateMs, shortHex } from '../utils/format.js';
 import { buildMemberCommunityReport } from '../utils/member-metrics.js';
+import { IdentityBackupCard } from './IdentityBackupCard.js';
 import { MaterialIcon, type MaterialIconName } from './MaterialIcon.js';
 import { Badge, Button, Field, Input, MemberAvatar, type BadgeProps } from './ui/index.js';
 
@@ -28,6 +29,8 @@ export interface ProfileViewProps {
   readonly sidebarCollapsed: boolean;
   readonly onToggleSidebar: () => void;
   readonly onUpdateProfile: (input: ProfileUpdatePayload) => Promise<void>;
+  readonly onExportIdentityBackup: (passphrase: string) => Promise<string | null>;
+  readonly onImportIdentityBackup: (rawJson: string, passphrase: string) => Promise<boolean | null>;
   readonly onOpenProposal: (scope: string, targetHashHex: string) => void;
   readonly onOpenTemplate: (categoryId: string | null, templateId: string) => void;
   readonly onOpenInvestments: () => void;
@@ -121,6 +124,8 @@ export function ProfileView({
   sidebarCollapsed,
   onToggleSidebar,
   onUpdateProfile,
+  onExportIdentityBackup,
+  onImportIdentityBackup,
   onOpenProposal,
   onOpenTemplate,
   onOpenInvestments,
@@ -554,6 +559,14 @@ export function ProfileView({
                 </div>
               </div>
             </details>
+
+            <IdentityBackupCard
+              mode="profile"
+              displayName={identity.displayName}
+              isBusy={isBusy}
+              onExportBackup={onExportIdentityBackup}
+              onImportBackup={onImportIdentityBackup}
+            />
           </section>
 
           {!projection ? (
